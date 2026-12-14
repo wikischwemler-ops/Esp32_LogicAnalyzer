@@ -14,7 +14,7 @@ public readonly record struct Hit(HitKind Kind, int Index);
 /// <summary>Zeichnet Zeitlineal, Kanalspuren, Dekoderzeilen und Cursor; Zoom und Verschieben mit der Maus.</summary>
 public sealed class WaveformView : FrameworkElement
 {
-    public const double RulerHeight = 30, NameWidth = 120, TraceHeight = 34, DecoderRowHeight = 24, DecoderGap = 6;
+    public const double RulerHeight = 30, NameWidth = 150, TraceHeight = 34, DecoderRowHeight = 24, DecoderGap = 8, DecoderHeader = 20;
 
     private Capture? _capture;
     private string[] _names = [];
@@ -64,9 +64,12 @@ public sealed class WaveformView : FrameworkElement
     protected override Size MeasureOverride(Size available)
     {
         double h = RulerHeight + VisibleChannels().Count() * TraceHeight
-                   + _decoders.Sum(d => DecoderGap + d.Decoder.Rows.Length * DecoderRowHeight) + 8;
+                   + _decoders.Sum(DecoderHeight) + 8;
         return new Size(double.IsInfinity(available.Width) ? 600 : available.Width, h);
     }
+
+    /// <summary>Höhe eines Dekoders: Abstand, Kopfzeile, Ergebniszeilen.</summary>
+    private static double DecoderHeight(DecoderInstance d) => DecoderGap + DecoderHeader + d.Decoder.Rows.Length * DecoderRowHeight;
 
     private IEnumerable<int> VisibleChannels()
     {
@@ -171,8 +174,9 @@ public sealed class WaveformView : FrameworkElement
         }
         for (int d = 0; d < _decoders.Count; d++)
         {
-            double h = DecoderGap + _decoders[d].Decoder.Rows.Length * DecoderRowHeight;
-            if (p.Y < y + h) return new Hit(p.X < NameWidth ? HitKind.DecoderName : HitKind.Trace, d);
+            double h = DecoderHeight(_decoders[d]);
+            // Kopfzeile und Namensspalte öffnen den Dialog
+            if (p.Y < y + h) return new Hit(p.X < NameWidth || p.Y < y + DecoderGap + DecoderHeader ? HitKind.DecoderName : HitKind.Trace, d);
             y += h;
         }
         return new Hit(HitKind.None, -1);
@@ -184,19 +188,22 @@ public sealed class WaveformView : FrameworkElement
     {
         double w = ActualWidth, h = ActualHeight;
         dc.DrawRectangle(Theme.Background, null, new Rect(0, 0, w, h));
+        dc.DrawRectangle(Theme.NamePanel, null, new Rect(0, 0, NameWidth, h));
         if (_capture == null)
         {
-            DrawText(dc, "Keine Aufnahme. Gerät wählen und Start drücken – oder „Demo-Gerät“ ausprobieren.", NameWidth + 16, RulerHeight + 20, Theme.TextDim, 13);
             DrawRuler(dc, w);
+            DrawText(dc, "Noch keine Aufnahme", NameWidth + 24, RulerHeight + 28, Theme.Text, 16);
+            DrawText(dc, "Gerät wählen (ein angeschlossener ESP32 wird selbst erkannt) und ▶ Start drücken.", NameWidth + 24, RulerHeight + 54, Theme.TextDim, 13);
+            DrawText(dc, "„Erkennen“ findet danach UART, I²C und SPI samt Pins, Baudrate und Modus.", NameWidth + 24, RulerHeight + 74, Theme.TextDim, 13);
             return;
         }
 
         var traceClip = new RectangleGeometry(new Rect(NameWidth, 0, Math.Max(0, w - NameWidth), h));
         double y = RulerHeight;
-        int row = 0;
         foreach (int ch in VisibleChannels())
         {
-            if (row++ % 2 == 1) dc.DrawRectangle(Theme.RowAlt, null, new Rect(0, y, w, TraceHeight));
+            dc.DrawRectangle(Theme.Tint(ch, 0x10), null, new Rect(NameWidth, y, Math.Max(0, w - NameWidth), TraceHeight));
+            dc.DrawLine(Theme.RowLine, new Point(NameWidth, y + TraceHeight - 0.5), new Point(w, y + TraceHeight - 0.5));
             dc.PushClip(traceClip);
             DrawChannel(dc, ch, y);
             dc.Pop();
@@ -208,13 +215,18 @@ public sealed class WaveformView : FrameworkElement
         {
             var dec = _decoders[d];
             y += DecoderGap;
-            dc.DrawLine(Theme.Separator, new Point(0, y - DecoderGap / 2), new Point(w, y - DecoderGap / 2));
+            double blockH = DecoderHeader + dec.Decoder.Rows.Length * DecoderRowHeight;
+            dc.DrawRectangle(Theme.DecoderBand, null, new Rect(NameWidth, y, Math.Max(0, w - NameWidth), blockH));
+            dc.DrawLine(Theme.Separator, new Point(0, y - 0.5), new Point(w, y - 0.5));
+            DrawDecoderHeader(dc, dec, y, w);
+            y += DecoderHeader;
             for (int r = 0; r < dec.Decoder.Rows.Length; r++)
             {
-                DrawDecoderName(dc, dec, r, y);
+                string rowName = dec.Decoder.Rows[r] == dec.Decoder.Name ? "Daten" : dec.Decoder.Rows[r];
+                DrawText(dc, rowName, 14, y + 5, Theme.TextDim, 11.5, maxWidth: NameWidth - 18);
                 dc.PushClip(traceClip);
                 if (r == 0 && dec.Error != null)
-                    DrawText(dc, "⚠ " + dec.Error, NameWidth + 8, y + 4, Theme.Frozen(Color.FromRgb(0xFF, 0x8A, 0x8A)), 12);
+                    DrawText(dc, "⚠ " + dec.Error + " – Doppelklick auf die Kopfzeile: Pins festlegen", NameWidth + 8, y + 4, Theme.ErrorText, 12);
                 else
                     DrawAnnotations(dc, dec, r, y);
                 dc.Pop();
@@ -222,7 +234,7 @@ public sealed class WaveformView : FrameworkElement
             }
         }
 
-        dc.DrawLine(Theme.Separator, new Point(NameWidth, RulerHeight), new Point(NameWidth, h));
+        dc.DrawLine(Theme.Separator, new Point(NameWidth - 0.5, RulerHeight), new Point(NameWidth - 0.5, h));
         dc.PushClip(traceClip);
         if (_capture.TriggerIndex >= 0)
         {
@@ -234,23 +246,42 @@ public sealed class WaveformView : FrameworkElement
         DrawRuler(dc, w);
     }
 
+    /// <summary>Links: eigener Name (falls vergeben) und ein Fähnchen in Kanalfarbe mit der Kanalnummer.</summary>
     private void DrawChannelName(DrawingContext dc, int ch, double y)
     {
-        dc.DrawRectangle(Theme.NamePanel, null, new Rect(0, y, NameWidth, TraceHeight));
-        var color = Theme.Frozen(Theme.Channel[ch % 16]);
-        dc.DrawRoundedRectangle(color, null, new Rect(6, y + 8, 5, TraceHeight - 16), 2, 2);
+        const double tagW = 40, tagH = 20, tip = 8;
+        double right = NameWidth - 6, top = y + (TraceHeight - tagH) / 2;
+        var fill = Theme.Frozen(Theme.Channel[ch % 16]);
+        var geo = new StreamGeometry();
+        using (var g = geo.Open())
+        {
+            double x0 = right - tagW - tip;
+            g.BeginFigure(new Point(x0, top), true, true);
+            g.LineTo(new Point(right - tip, top), true, false);
+            g.LineTo(new Point(right, top + tagH / 2), true, false);
+            g.LineTo(new Point(right - tip, top + tagH), true, false);
+            g.LineTo(new Point(x0, top + tagH), true, false);
+        }
+        geo.Freeze();
+        dc.DrawGeometry(fill, null, geo);
+        var label = Text($"D{ch}", Theme.TextOnColor, 11.5, mono: true);
+        label.SetFontWeight(FontWeights.Bold);
+        dc.DrawText(label, new Point(right - tip - tagW + (tagW - label.Width) / 2, top + (tagH - label.Height) / 2));
+
         string name = ch < _names.Length && !string.IsNullOrWhiteSpace(_names[ch]) ? _names[ch] : $"D{ch}";
-        DrawText(dc, name, 18, y + TraceHeight / 2 - 9, Theme.Text, 13, maxWidth: NameWidth - 44);
         if (name != $"D{ch}")
-            DrawText(dc, $"D{ch}", NameWidth - 30, y + TraceHeight / 2 - 8, Theme.TextDim, 11, mono: true);
+            DrawText(dc, name, 10, y + TraceHeight / 2 - 9, Theme.Text, 12.5, maxWidth: NameWidth - tagW - tip - 22);
     }
 
-    private void DrawDecoderName(DrawingContext dc, DecoderInstance dec, int r, double y)
+    /// <summary>Kopfzeile eines Dekoders: Name fett, dahinter was erkannt bzw. eingestellt ist.</summary>
+    private void DrawDecoderHeader(DrawingContext dc, DecoderInstance dec, double y, double w)
     {
-        dc.DrawRectangle(Theme.NamePanel, null, new Rect(0, y, NameWidth, DecoderRowHeight));
-        string row = dec.Decoder.Rows[r];
-        string label = r > 0 ? row : row == dec.Decoder.Name ? row : $"{dec.Decoder.Name}: {row}";
-        DrawText(dc, label, 10, y + 4, r == 0 ? Theme.Text : Theme.TextDim, 12, maxWidth: NameWidth - 14);
+        var name = Text(dec.Decoder.Name, Theme.Text, 12.5);
+        name.SetFontWeight(FontWeights.SemiBold);
+        dc.DrawText(name, new Point(10, y + 2));
+        string info = dec.Error == null ? dec.Summary : "";
+        if (dec.IsAuto) info = (info.Length > 0 ? info + "   " : "") + "· Auto";
+        if (info.Length > 0) DrawText(dc, info, NameWidth + 8, y + 3, Theme.TextDim, 11.5, maxWidth: Math.Max(10, w - NameWidth - 16));
     }
 
     private void DrawChannel(DrawingContext dc, int ch, double top)
@@ -258,8 +289,9 @@ public sealed class WaveformView : FrameworkElement
         var cap = _capture!;
         double yHigh = top + 7, yLow = top + TraceHeight - 7;
         var color = Theme.Channel[ch % 16];
-        var pen = new Pen(new SolidColorBrush(color), 1.3); pen.Freeze();
-        var dense = new SolidColorBrush(Color.FromArgb(0xB0, color.R, color.G, color.B)); dense.Freeze();
+        var pen = new Pen(new SolidColorBrush(color), 1.5); pen.Freeze();
+        var dense = new SolidColorBrush(Color.FromArgb(0x90, color.R, color.G, color.B)); dense.Freeze();
+        var highs = new List<Rect>(); // Fläche unter High-Pegel
 
         long s0 = Math.Max(0, (long)Math.Floor(_viewStart));
         long s1 = Math.Min(cap.Length, (long)Math.Ceiling(_viewStart + VisibleSamples) + 1);
@@ -270,6 +302,8 @@ public sealed class WaveformView : FrameworkElement
 
         var geo = new StreamGeometry();
         var blocks = new List<Rect>();
+        double highFrom = lev ? left : double.NaN;
+        void EndHigh(double x) { if (!double.IsNaN(highFrom) && x > highFrom) highs.Add(new Rect(highFrom, yHigh, x - highFrom, yLow - yHigh)); highFrom = double.NaN; }
         using (var g = geo.Open())
         {
             g.BeginFigure(new Point(left, lev ? yHigh : yLow), false, false);
@@ -288,6 +322,7 @@ public sealed class WaveformView : FrameworkElement
                 {
                     lev = !lev;
                     g.LineTo(new Point(x, lev ? yHigh : yLow), true, false);
+                    if (lev) highFrom = x; else EndHigh(x);
                     lastX = x;
                 }
                 else
@@ -295,8 +330,10 @@ public sealed class WaveformView : FrameworkElement
                     // viele Wechsel in einem Pixel: als Block zeichnen
                     int last = edges[k2 - 1];
                     double xe = Math.Max(px + 1, X(last));
+                    EndHigh(x);
                     blocks.Add(new Rect(x, yHigh, Math.Max(1, xe - x), yLow - yHigh));
                     lev = cap.Bit(ch, last);
+                    if (lev) highFrom = xe;
                     g.BeginFigure(new Point(xe, lev ? yHigh : yLow), false, false);
                     lastX = xe;
                 }
@@ -304,7 +341,15 @@ public sealed class WaveformView : FrameworkElement
             }
             if (right > lastX) g.LineTo(new Point(right, lev ? yHigh : yLow), true, false);
         }
+        EndHigh(right);
         geo.Freeze();
+        if (highs.Count > 0)
+        {
+            var hg = new GeometryGroup();
+            foreach (var r in highs) hg.Children.Add(new RectangleGeometry(r));
+            hg.Freeze();
+            dc.DrawGeometry(Theme.Tint(ch, 0x22), null, hg);
+        }
         dc.DrawGeometry(null, pen, geo);
         if (blocks.Count > 0)
         {
@@ -334,10 +379,10 @@ public sealed class WaveformView : FrameworkElement
             if (x1 - x0 < 1) x1 = x0 + 1;
             if (x1 <= lastRight) continue; // dicht an dicht: zusammenfassen
             x0 = Math.Max(x0, lastRight);
-            var color = Theme.Annotation[(int)a.Kind % Theme.Annotation.Length];
-            var rect = new Rect(x0, top + 2, x1 - x0, DecoderRowHeight - 4);
-            dc.DrawRoundedRectangle(Theme.Frozen(color), null, rect, Math.Min(4, rect.Width / 2), 4);
-            var ft = Text(a.Text, Theme.Text, 11, mono: true);
+            var (fill, border, textBrush) = Theme.Annotation[(int)a.Kind % Theme.Annotation.Length];
+            var rect = new Rect(x0 + 0.5, top + 3.5, Math.Max(1, x1 - x0 - 1), DecoderRowHeight - 7);
+            dc.DrawRoundedRectangle(fill, rect.Width > 4 ? border : null, rect, Math.Min(4, rect.Width / 2), 4);
+            var ft = Text(a.Text, textBrush, 11, mono: true);
             if (ft.Width + 6 <= rect.Width)
                 dc.DrawText(ft, new Point(rect.X + (rect.Width - ft.Width) / 2, rect.Y + (rect.Height - ft.Height) / 2));
             lastRight = x1;
@@ -368,15 +413,32 @@ public sealed class WaveformView : FrameworkElement
         {
             double x = X(t * rate + origin);
             dc.DrawLine(Theme.Tick, new Point(x, RulerHeight - 10), new Point(x, RulerHeight));
-            DrawText(dc, Units.Time(t, digits), x + 3, 4, Theme.TextDim, 11);
+            DrawText(dc, Units.Time(t, digits), x + 3, 3, Theme.TextDim, 11);
             for (int m = 1; m < 5; m++)
             {
                 double xm = X((t + step * m / 5) * rate + origin);
                 dc.DrawLine(Theme.Tick, new Point(xm, RulerHeight - 4), new Point(xm, RulerHeight));
             }
         }
+        if (_capture.TriggerIndex >= 0)
+        {
+            double tx = X(_capture.TriggerIndex);
+            if (tx >= NameWidth && tx <= w)
+            {
+                var tri = new StreamGeometry();
+                using (var g = tri.Open())
+                {
+                    g.BeginFigure(new Point(tx - 6, RulerHeight - 9), true, true);
+                    g.LineTo(new Point(tx + 6, RulerHeight - 9), true, false);
+                    g.LineTo(new Point(tx, RulerHeight - 1), true, false);
+                }
+                tri.Freeze();
+                dc.DrawGeometry(Theme.TriggerMark, null, tri);
+            }
+        }
         dc.DrawRectangle(Theme.Ruler, null, new Rect(0, 0, NameWidth, RulerHeight));
-        DrawText(dc, Units.Frequency(rate) + " · " + Units.Count(_capture.Length), 8, 7, Theme.TextDim, 11, maxWidth: NameWidth - 10);
+        dc.DrawLine(Theme.Separator, new Point(NameWidth - 0.5, 0), new Point(NameWidth - 0.5, RulerHeight));
+        DrawText(dc, Units.Frequency(rate) + " · " + Units.Count(_capture.Length), 10, 8, Theme.TextDim, 11, maxWidth: NameWidth - 14);
         if (_cursorsOn)
         {
             DrawCursorFlag(dc, X(_cursorA), "A", Theme.CursorA.Brush);
@@ -387,8 +449,8 @@ public sealed class WaveformView : FrameworkElement
     private void DrawCursorFlag(DrawingContext dc, double x, string label, Brush b)
     {
         if (x < NameWidth || x > ActualWidth) return;
-        dc.DrawRectangle(b, null, new Rect(x - 8, RulerHeight - 16, 16, 16));
-        DrawText(dc, label, x - 4, RulerHeight - 16, Theme.Background, 11);
+        dc.DrawRoundedRectangle(b, null, new Rect(x - 8, RulerHeight - 17, 16, 16), 3, 3);
+        DrawText(dc, label, x - 4, RulerHeight - 17, Theme.TextOnColor, 11);
     }
 
     private static double NiceStep(double raw)

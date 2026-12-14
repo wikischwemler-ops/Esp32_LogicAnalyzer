@@ -195,8 +195,14 @@ public sealed class DecoderInstance(Decoder decoder)
             if (Decoder.SupportsAutoChannel && map.ContainsValue(AutoChannel))
             {
                 var fixedMap = map.Where(kv => kv.Value >= 0).ToDictionary(kv => kv.Key, kv => kv.Value);
-                var found = Decoder.AutoDetect(capture, fixedMap, Options, Exclude)
-                    ?? throw new InvalidOperationException($"Kein {Decoder.Name}-Signal gefunden");
+                var found = Decoder.AutoDetect(capture, fixedMap, Options, Exclude);
+                if (found == null && Effective.Count > 0 && Error == null)
+                {
+                    // schon einmal gefunden, in dieser Aufnahme aber nichts: Pins behalten, Zeile bleibt leer
+                    Result = Decoder.Decode(capture, Effective, Options);
+                    return;
+                }
+                if (found == null) throw new InvalidOperationException($"Kein {Decoder.Name}-Signal gefunden");
                 foreach (var key in map.Keys.ToList())
                     if (map[key] == AutoChannel) map[key] = found.TryGetValue(key, out var v) ? v : -1;
             }

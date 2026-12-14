@@ -169,6 +169,23 @@ public class DecoderTests
         Assert.NotNull(spi.Error); // UART-Kopie ist kein SPI
     }
 
+    [Fact] // Dauerlauf: einmal gefundene Pins bleiben, auch wenn eine Aufnahme kein Paket enthält
+    public void Auto_behaelt_Pins_bei_leerer_Aufnahme()
+    {
+        var w = new SignalWriter(new ushort[20_000], 1e6);
+        w.Uart(3, 500, 115200, Encoding.ASCII.GetBytes("Hallo"));
+        var inst = new DecoderInstance(new UartDecoder());
+        inst.Channels["rx"] = DecoderInstance.AutoChannel;
+        inst.Run(new Capture(w.Samples, 1e6, 8));
+        Assert.Equal(3, inst.Effective["rx"]);
+        var leer = new ushort[20_000];
+        for (int i = 0; i < leer.Length; i++) leer[i] = 1 << 3; // Ruhepegel high, kein Paket
+        inst.Run(new Capture(leer, 1e6, 8));
+        Assert.Null(inst.Error);
+        Assert.Empty(inst.Result);
+        Assert.Equal(3, inst.Effective["rx"]);
+    }
+
     [Fact] // vom Nutzer festgelegte Pins bleiben, nur der Rest wird gesucht
     public void Spi_behaelt_festgelegte_Pins()
     {

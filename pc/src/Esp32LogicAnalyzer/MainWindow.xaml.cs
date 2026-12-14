@@ -205,7 +205,8 @@ public partial class MainWindow : Window
             var settings = new CaptureSettings(count, rate, trig, EdgeBox.SelectedIndex == 0, trig >= 0 ? 1 : 20);
             var progress = new Progress<string>(Status);
             int round = 0;
-            bool detectOnce = _decoders.Count == 0;
+            // ohne Dekoder: in jeder Aufnahme suchen, bis etwas gefunden ist (Pakete kommen oft nur ab und zu)
+            bool detect = _decoders.Count == 0;
             // Dauerlauf: Aufnahme wiederholen bis Stopp oder Standbild
             do
             {
@@ -213,7 +214,7 @@ public partial class MainWindow : Window
                 if (cap == null || _frozen) break; // Standbild: diese Aufnahme nicht mehr zeigen
                 round++;
                 SetCapture(cap, keepNames: true, fit: round == 1 || AutoscaleToggle.IsChecked == true);
-                if (detectOnce) { detectOnce = false; DetectProtocols(quiet: true); }
+                if (detect && _decoders.Count == 0) DetectProtocols(quiet: true);
                 _filePath = null;
                 UpdateTitle();
                 Status($"Aufnahme{(ContinuousToggle.IsChecked == true ? $" {round}" : "")}: {Units.Count(cap.Length)} Samples mit {Units.Frequency(cap.SampleRate)} = {Units.Time(cap.Duration)}{DecoderStatus()}");
@@ -451,7 +452,7 @@ public partial class MainWindow : Window
         int n = _capture?.ChannelCount ?? 8;
         inst.SuggestChannels(_names, n);
         if (d.SupportsAutoChannel)
-            inst = NewAutoInstance(d); // Pins und Einstellungen sucht der Dekoder selbst; ändern per Klick auf die Dekoderzeile
+            inst = NewAutoInstance(d); // Pins und Einstellungen sucht der Dekoder selbst; ändern per Doppelklick auf die Dekoderzeile
         else if (Dialogs.EditDecoder(this, inst, n, _names, isNew: true) != Dialogs.DecoderResult.Ok) return;
         _decoders.Add(inst);
         RunDecoders();
@@ -483,17 +484,9 @@ public partial class MainWindow : Window
         string[] demoNames = ["UART TX", "SCL", "SDA", "SCK", "MOSI", "MISO", "CS", "Takt"];
         for (int i = 0; i < demoNames.Length; i++) _names[i] = demoNames[i];
         _decoders.Clear();
-        void Add(string id, params (string Key, int Ch)[] map)
-        {
-            var d = new DecoderInstance(DecoderRegistry.Find(id)!);
-            foreach (var (k, ch) in map) d.Channels[k] = ch;
-            _decoders.Add(d);
-        }
-        Add("uart", ("rx", 0));
-        Add("i2c", ("scl", 1), ("sda", 2));
-        Add("spi", ("clk", 3), ("mosi", 4), ("miso", 5), ("cs", 6));
         SetCapture(DemoDevice.Generate(100_000, 10e6), keepNames: true);
-        Status("Demo-Sitzung geladen");
+        DetectProtocols(quiet: true); // Pins, Baudrate und SPI-Modus findet die App selbst
+        Status("Demo-Sitzung geladen" + DecoderStatus());
     }
 
     public void ShowSeconds(double from, double to)
@@ -520,10 +513,12 @@ public partial class MainWindow : Window
             _decoders.Clear();
             _decoders.AddRange(s.Decoders);
             SetCapture(s.Capture, keepNames: true);
+            bool detect = _decoders.Count == 0;
+            if (detect) DetectProtocols(quiet: true); // ohne gespeicherte Dekoder selbst suchen
             _filePath = path;
             _settings.Folder = Path.GetDirectoryName(path);
             UpdateTitle();
-            Status($"Geöffnet: {Path.GetFileName(path)}");
+            Status($"Geöffnet: {Path.GetFileName(path)}" + (detect ? DecoderStatus() : ""));
         }
         catch (Exception ex) { Status("Öffnen fehlgeschlagen: " + ex.Message); }
     }

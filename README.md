@@ -31,7 +31,21 @@ pio run
 - Flashen über die Buchse „COM“: `pio run -t upload --upload-port COMx`
 - Nicht aus Git Bash bauen.
 
-## Belegung
+### Normaler ESP32 (4 MB, z. B. ESP32-DevKit mit CH340)
+Zum Ausprobieren ohne S3 gibt es das Profil `esp32-4mb` (16 Kanäle, bis 40 MHz, 32.000 Messpunkte):
+```powershell
+cd firmware
+pio run -e esp32-4mb -t upload --upload-port COMx
+```
+SUMP läuft hier über die USB-Buchse (UART0, 921600 Baud). Zum Testen ohne Schaltung sendet die Firmware selbst Signale:
+GPIO23 = Kanal 10 gibt alle 500 ms „Hallo ESP32“ mit 115200 Baud aus, GPIO22 = Kanal 9 einen Takt mit 1 kHz.
+Abschalten mit `CONFIG_LA_TESTSIGNAL` in `firmware/sdkconfig.defaults.esp32`.
+
+| Kanal | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| GPIO | 4 | 5 | 13 | 14 | 16 | 17 | 18 | 19 | 21 | 22 | 23 | 25 | 26 | 27 | 32 | 33 |
+
+## Belegung ESP32-S3
 | Kanal | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
 |---|---|---|---|---|---|---|---|---|
 | GPIO | 4 | 5 | 6 | 7 | 15 | 16 | 17 | 18 |
@@ -42,26 +56,30 @@ pio run
 - Eingänge nur 3,3 V. Für 5-V-Signale einen 74LVC245 an 3,3 V vorschalten.
 
 ## Stand
-Die Firmware baut fehlerfrei (Flash 865 KB, RAM 11 %). Auf dem Board ist sie noch nicht getestet.
-Die PC-Oberfläche läuft mit dem Demo-Gerät; COM und WLAN sind gegen ein nachgebildetes Gerät getestet, am echten Board noch nicht.
+Am normalen ESP32 (Profil `esp32-4mb`) über USB getestet (14.12.2026): Die App findet das Gerät selbst, nimmt auf, erkennt UART samt Baudrate und dekodiert „Hallo ESP32“; der Dauerlauf läuft.
+Die Firmware für den ESP32-S3 baut, ist am S3 aber noch nicht getestet. WLAN ist noch nicht am Board getestet.
 
 ## PC-Oberfläche „Esp32 LogicAnalyzer“ (Windows)
 Eigene Windows-App in `pc/` (C#, WPF, .NET 10), nachgebaut nach dem Vorbild der bekannten
 Open-Source-Oberflächen für Logic Analyzer. Kein fremder Code, eigene Gestaltung.
 
 ![Übersicht mit Demo-Aufnahme und drei Dekodern](docs/images/uebersicht.png)
-*Demo-Aufnahme: UART, I²C, SPI und ein Takt, darunter die Dekoderzeilen.*
+*Demo-Aufnahme: I²C, SPI und UART hat die App selbst gefunden – Pins, Baudrate und SPI-Modus stehen in der Kopfzeile jedes Dekoders.*
 
 ![I²C vergrößert](docs/images/i2c.png)
 *Vergrößert: I²C-Schreibzugriff auf Adresse 0x3C mit ACKs.*
 
 ![Messcursor](docs/images/uart-cursor.png)
-*Zwei Cursor messen eine UART-Bitfolge: Δt und Frequenz stehen unten rechts.*
+*Zwei Cursor messen ein UART-Zeichen: 86,8 µs = 10 Bit bei 115200 Baud.*
 
-- **Geräte:** Demo-Gerät ohne Hardware, ESP32 über COM (SUMP, 921600 Baud, Buchse „COM“) oder über WLAN (Websocket `ws://<IP>/la/ws`)
-- **Aufnahme:** Sampleanzahl, Abtastrate (nur Werte, die das Gerät kann), Trigger auf einen Kanal mit steigender oder fallender Flanke
+![Aufnahme vom ESP32](docs/images/esp32-board.png)
+*Echte Aufnahme vom normalen ESP32 (Testsignale der Firmware): Takt 1 kHz und „Hallo ESP32\r\n“ mit 115200 Baud.*
+
+- **Geräte:** Demo-Gerät ohne Hardware, ESP32 über COM (SUMP, 921600 Baud) oder über WLAN (Websocket `ws://<IP>/la/ws`). Beim Start und beim Aufklappen der Geräteliste fragt die App alle COM-Ports mit dem SUMP-Kennungsbefehl ab und wählt einen gefundenen Logic Analyzer selbst aus.
+- **Aufnahme:** Sampleanzahl, Abtastrate (nur Werte, die das Gerät kann), Trigger auf einen Kanal mit steigender oder fallender Flanke. **Auto-Trigger** (an): kommt in etwa 1 s keine Flanke, wird trotzdem aufgenommen. **⟳ Dauer:** eine Aufnahme nach der anderen wie beim Oszilloskop; Zoomen oder Verschieben hält das Bild an (Standbild), Start setzt fort. **Autoscale:** jede Aufnahme ganz zeigen.
+- **Erkennen:** sucht UART, I²C und SPI in der Aufnahme und legt die Dekoder an – Pins, UART-Baudrate und SPI-Modus werden aus dem Signal bestimmt. Im Dauerlauf ohne Dekoder geschieht das selbst. Pins lassen sich festlegen (Doppelklick auf die Kopfzeile des Dekoders, je Pin „Auto“ oder ein Kanal); der Rest wird weiter gesucht.
 - **Ansicht:** Zoom mit Mausrad an der Mausposition, Ziehen zum Verschieben, Shift+Mausrad, Knöpfe ＋/－/Alles, zwei Cursor mit Δt und 1/Δt
-- **Dekoder:** UART (Baudrate, Datenbits, Parität, Stoppbits, Ruhepegel), I²C (Start, Stopp, Adresse, ACK/NACK), SPI (Modus 0–3, MSB/LSB, Wortbreite, CS)
+- **Dekoder:** UART (Baudrate auto oder fest, Datenbits, Parität, Stoppbits, Ruhepegel), I²C (Start, Stopp, Adresse, ACK/NACK), SPI (Modus auto oder 0–3, MSB/LSB, Wortbreite, CS)
 - **Kanäle:** Doppelklick auf den Namen zum Umbenennen, Rechtsklick für Ausblenden und Trigger
 - **Dateien:** eigenes Format `.lacap` mit Kanalnamen und Dekodern, Export als VCD
 - **Tasten:** Leertaste Start/Stopp, Strg+O/S/E, +/−, Pos1 = alles, C = Cursor
