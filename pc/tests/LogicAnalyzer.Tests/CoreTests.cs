@@ -182,6 +182,20 @@ public class DecoderTests
         Assert.Equal("Hallo", string.Concat(inst.Result.Select(a => a.Text.Split('\'')[1])));
     }
 
+    [Fact] // Trigger auf steigende Flanke trifft mitten in ein Zeichen: der Dekoder findet den Zeichentakt wieder
+    public void Uart_findet_Takt_wenn_Aufnahme_mitten_im_Zeichen_beginnt()
+    {
+        var w = new SignalWriter(new ushort[20_000], 1e6);
+        w.Uart(3, 500, 115200, Encoding.ASCII.GetBytes("Hallo ESP32"));
+        var cut = w.Samples[(500 + 35)..]; // 35 µs = mitten im ersten Zeichen, erste steigende Flanke
+        var inst = new DecoderInstance(new UartDecoder());
+        inst.Channels["rx"] = 3;
+        inst.Run(new Capture(cut, 1e6, 8, triggerIndex: 0));
+        string text = string.Concat(inst.Result.Where(a => a.Kind == AnnotationKind.Data).Select(a => a.Text.Split('\'')[1]));
+        Assert.EndsWith("allo ESP32", text);
+        Assert.DoesNotContain(inst.Result, a => a.Kind == AnnotationKind.Error);
+    }
+
     [Fact] // Dauerlauf: einmal gefundene Pins bleiben, auch wenn eine Aufnahme kein Paket enthält
     public void Auto_behaelt_Pins_bei_leerer_Aufnahme()
     {

@@ -42,6 +42,10 @@ public sealed class I2cDecoder : Decoder
         int acks = list.Count(a => a.Kind == AnnotationKind.Ack);
         int nacks = list.Count(a => a.Text == "NACK");
         if (addr == 0 || acks == 0 || acks < nacks) return 0;
+        // Bei echtem I²C wechselt SDA bei hohem SCL nur für Start und Stopp (je Übertragung etwa zwei- bis dreimal).
+        // Wechselt SDA dort viel öfter, ist es kein I²C-Paar (z. B. UART-Leitung und ein freier Takt).
+        int startStop = c.Edges(sda).Count(i => c.Bit(scl, i));
+        if (startStop > 3 * addr + 2) return 0;
         return Math.Max(0, 2 * acks + addr - 3 * nacks);
     }
 

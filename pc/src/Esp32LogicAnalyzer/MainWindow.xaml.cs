@@ -50,6 +50,7 @@ public partial class MainWindow : Window
         View.UserNavigated += (_, _) => FreezeIfRunning();
         View.CursorsChanged += (_, _) => UpdateCursorText();
         View.NameDoubleClick += View_NameDoubleClick;
+        TriggerBox.SelectionChanged += (_, _) => SuggestEdge();
         View.MouseRightButtonUp += View_MouseRightButtonUp;
         Closing += (_, _) => { SaveSettings(); _runCts?.Cancel(); };
         PreviewKeyDown += Window_PreviewKeyDown;
@@ -200,26 +201,25 @@ public partial class MainWindow : Window
             int count = SamplesBox.SelectedItem is ComboBoxItem { Tag: int c } ? c : 100_000;
             double rate = RateBox.SelectedItem is ComboBoxItem { Tag: double r } ? r : 10e6;
             int trig = TriggerBox.SelectedIndex - 1;
-            bool auto = trig >= 0 && AutoTriggerToggle.IsChecked == true;
             // Die Firmware wartet höchstens 1 s auf die Flanke (CONFIG_ANALYZER_TIMEOUT), danach wird neu gestartet
             var settings = new CaptureSettings(count, rate, trig, EdgeBox.SelectedIndex == 0, trig >= 0 ? 1 : 20);
             var progress = new Progress<string>(Status);
             int round = 0;
             // ohne Dekoder: in jeder Aufnahme suchen, bis etwas gefunden ist (Pakete kommen oft nur ab und zu)
             bool detect = _decoders.Count == 0;
-            // Dauerlauf: Aufnahme wiederholen bis Stopp oder Standbild
+            // Auto und Normal: Aufnahme wiederholen bis Stopp oder Standbild; Einzel: genau eine
             do
             {
-                var cap = await CaptureOnce(dev, settings, auto, progress, ct);
+                var cap = await CaptureOnce(dev, settings, ModeAuto.IsChecked == true, progress, ct);
                 if (cap == null || _frozen) break; // Standbild: diese Aufnahme nicht mehr zeigen
                 round++;
                 SetCapture(cap, keepNames: true, fit: round == 1 || AutoscaleToggle.IsChecked == true);
                 if (detect && _decoders.Count == 0) DetectProtocols(quiet: true);
                 _filePath = null;
                 UpdateTitle();
-                Status($"Aufnahme{(ContinuousToggle.IsChecked == true ? $" {round}" : "")}: {Units.Count(cap.Length)} Samples mit {Units.Frequency(cap.SampleRate)} = {Units.Time(cap.Duration)}{DecoderStatus()}");
-                if (ContinuousToggle.IsChecked == true) await Task.Delay(30, ct);
-            } while (ContinuousToggle.IsChecked == true && !_frozen);
+                Status($"Aufnahme{(Running ? $" {round}" : "")}: {Units.Count(cap.Length)} Samples mit {Units.Frequency(cap.SampleRate)} = {Units.Time(cap.Duration)}{DecoderStatus()}");
+                if (Running) await Task.Delay(30, ct);
+            } while (Running && !_frozen);
             if (_frozen) Status("Standbild – Dauerlauf angehalten. ▶ Start setzt fort.");
         }
         catch (OperationCanceledException) { Status(_frozen ? "Standbild – Dauerlauf angehalten. ▶ Start setzt fort." : "Gestoppt"); }
@@ -257,6 +257,22 @@ public partial class MainWindow : Window
         }
     }
 
+    /// <summary>Trigger auf einer UART-Leitung: fallende Flanke vorschlagen, denn das Startbit beginnt fallend.</summary>
+    private void SuggestEdge()
+    {
+        int ch = TriggerBox.SelectedIndex - 1;
+        if (ch < 0) return;
+        bool uart = _decoders.Any(d => d.Decoder.Id == "uart" && d.Error == null && d.Effective.TryGetValue("rx", out var rx) && rx == ch);
+        if (uart && EdgeBox.SelectedIndex != 1)
+        {
+            EdgeBox.SelectedIndex = 1;
+            Status($"D{ch} ist eine UART-Leitung – Trigger auf fallende Flanke (Startbit) gestellt");
+        }
+    }
+
+    /// <summary>Auto und Normal laufen wie am Oszilloskop dauernd, Einzel nimmt einmal auf.</summary>
+    private bool Running => ModeSingle.IsChecked != true;
+
     private string DecoderStatus()
     {
         var ok = _decoders.Where(d => d.Error == null && d.Result.Count > 0).Select(d => $"{d.Decoder.Name} ({d.Summary})").ToList();
@@ -266,7 +282,7 @@ public partial class MainWindow : Window
     /// <summary>Standbild: Zoomt oder verschiebt der Nutzer im Dauerlauf, bleibt das aktuelle Bild stehen.</summary>
     private void FreezeIfRunning()
     {
-        if (_runCts == null || ContinuousToggle.IsChecked != true || _frozen) return;
+        if (_runCts == null || !Running || _frozen) return;
         _frozen = true; // laufende Aufnahme endet noch sauber, wird aber nicht mehr angezeigt
         Status("Standbild – Dauerlauf hält an …");
     }
@@ -363,8 +379,8 @@ public partial class MainWindow : Window
         else
         {
             double vis = View.VisibleSamples;
-            HScroll.Minimum = 0;
-            HScroll.Maximum = Math.Max(0, cap.Length - vis);
+            HScroll.Minimum = View.MinViewStart;
+            HScroll.Maximum = View.MaxViewStart;
             HScroll.ViewportSize = vis;
             HScroll.LargeChange = vis * 0.9;
             HScroll.SmallChange = vis / 10;
