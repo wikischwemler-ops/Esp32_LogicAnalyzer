@@ -1,0 +1,118 @@
+using System.Text;
+
+namespace LogicAnalyzer.Core.Devices;
+
+/// <summary>
+/// SUMP-Protokoll (Openbench Logic Sniffer), so wie es die ESP32-Firmware versteht:
+/// Kurzbefehle 1 Byte, lange Befehle 1 Byte + 4 Byte (little endian).
+/// </summary>
+public static class SumpProtocol
+{
+    public const double BaseClock = 100_000_000;
+
+    public const byte Reset = 0x00, Arm = 0x01, Query = 0x02, Metadata = 0x04;
+    public const byte SetDivider = 0x80, SetReadDelay = 0x81, SetFlags = 0x82, SetBigReadCount = 0x83;
+    public const byte TriggerMask0 = 0xC0, TriggerValues0 = 0xC1, TriggerConfig0 = 0xC2;
+
+    public static byte[] Long(byte cmd, uint value) =>
+        [cmd, (byte)value, (byte)(value >> 8), (byte)(value >> 16), (byte)(value >> 24)];
+
+    /// <summary>Teiler zum Basistakt: Rate = 100 MHz / (Teiler + 1).</summary>
+    public static uint Divider(double sampleRate) =>
+        (uint)Math.Clamp(Math.Round(BaseClock / sampleRate) - 1, 0, 0xFFFFFF);
+
+    public static double RateFromDivider(uint divider) => BaseClock / (divider + 1);
+
+    /// <summary>Sampleanzahl auf ein Vielfaches von 4 aufrunden.</summary>
+    public static int AlignCount(int count) => Math.Max(4, (count + 3) / 4 * 4);
+
+    /// <summary>Befehle für eine Aufnahme bis einschließlich „Arm“.</summary>
+    public static List<byte[]> CaptureCommands(CaptureSettings s, int channels)
+    {
+        int count = AlignCount(s.SampleCount);
+        uint quarter = (uint)(count / 4 - 1);
+        var cmds = new List<byte[]>
+        {
+            Long(SetDivider, Divider(s.SampleRate)),
+        };
+        if (quarter <= 0xFFFF)
+            cmds.Add(Long(SetReadDelay, quarter | (quarter << 16)));
+        else
+            cmds.Add(Long(SetBigReadCount, quarter));
+
+        // Kanalgruppen 2–4 abschalten (8 Kanäle) bzw. 3–4 (16 Kanäle); die Firmware ignoriert es
+        uint flags = channels > 8 ? 0x30u : 0x38u;
+        cmds.Add(Long(SetFlags, flags));
+
+        uint mask = 0, values = 0;
+        if (s.TriggerChannel >= 0)
+        {
+            mask = 1u << s.TriggerChannel;
+            values = s.TriggerRising ? mask : 0;
+        }
+        cmds.Add(Long(TriggerMask0, mask));
+        cmds.Add(Long(TriggerValues0, values));
+        cmds.Add(Long(TriggerConfig0, 0x0800_0000)); // Stufe 0 startet die Aufnahme
+        cmds.Add([Arm]);
+        return cmds;
+    }
+
+    /// <summary>Metadaten-Antwort in Felder zerlegen.</summary>
+    public sealed record Meta(string Name, string Firmware, long SampleMemoryBytes, double MaxSampleRate, int Probes, int ProtocolVersion);
+
+    public static Meta ParseMetadata(IReadOnlyList<byte> data)
+    {
+        string name = "", fw = "";
+        long mem = 0; double rate = 0; int probes = 0, proto = 0;
+        int i = 0;
+        while (i < data.Count)
+        {
+            byte key = data[i++];
+            if (key == 0x00) break;
+            if (key <= 0x1F)
+            {
+                var sb = new StringBuilder();
+                while (i < data.Count && data[i] != 0) sb.Append((char)data[i++]);
+                i++; // Null-Byte
+                if (key == 0x01) name = sb.ToString();
+                else if (key == 0x02) fw = sb.ToString();
+            }
+            else if (key <= 0x3F)
+            {
+                if (i + 4 > data.Count) break;
+                uint v = (uint)(data[i] << 24 | data[i + 1] << 16 | data[i + 2] << 8 | data[i + 3]);
+                i += 4;
+                if (key == 0x21) mem = v;
+                else if (key == 0x23) rate = v;
+                else if (key == 0x20) probes = (int)v;
+            }
+            else if (key <= 0x5F)
+            {
+                if (i >= data.Count) break;
+                byte v = data[i++];
+                if (key == 0x40) probes = v;
+                else if (key == 0x41) proto = v;
+            }
+            else break;
+        }
+        return new Meta(name, fw, mem, rate, probes, proto);
+    }
+
+    /// <summary>
+    /// Rohdaten einer SUMP-Aufnahme auspacken: das letzte Sample kommt zuerst,
+    /// bei mehr als 8 Kanälen 2 Byte je Sample (little endian).
+    /// </summary>
+    public static ushort[] UnpackReversed(ReadOnlySpan<byte> data, int channels, int count)
+    {
+        int bps = channels > 8 ? 2 : 1;
+        var result = new ushort[count];
+        for (int k = 0; k < count; k++)
+        {
+            int src = k * bps;
+            if (src + bps > data.Length) break;
+            ushort v = bps == 2 ? (ushort)(data[src] | data[src + 1] << 8) : data[src];
+            result[count - 1 - k] = v;
+        }
+        return result;
+    }
+}

@@ -1,0 +1,467 @@
+using System.Globalization;
+using System.Windows;
+using System.Windows.Input;
+using System.Windows.Media;
+using LogicAnalyzer.Core;
+using LogicAnalyzer.Core.Decoders;
+
+namespace Esp32LogicAnalyzer;
+
+/// <summary>Was unter der Maus liegt.</summary>
+public enum HitKind { None, ChannelName, DecoderName, Trace, Ruler }
+public readonly record struct Hit(HitKind Kind, int Index);
+
+/// <summary>Zeichnet Zeitlineal, Kanalspuren, Dekoderzeilen und Cursor; Zoom und Verschieben mit der Maus.</summary>
+public sealed class WaveformView : FrameworkElement
+{
+    public const double RulerHeight = 30, NameWidth = 120, TraceHeight = 34, DecoderRowHeight = 24, DecoderGap = 6;
+
+    private Capture? _capture;
+    private string[] _names = [];
+    private bool[] _visible = [];
+    private IReadOnlyList<DecoderInstance> _decoders = [];
+
+    private double _viewStart;          // Sample am linken Rand
+    private double _spp = 1;            // Samples je Pixel
+    private bool _cursorsOn;
+    private double _cursorA, _cursorB;  // Sample-Positionen
+
+    private Point? _dragFrom; private double _dragStartView; private int _dragCursor; // 0 = keiner, 1 = A, 2 = B
+    private readonly Typeface _face = new("Segoe UI");
+    private readonly Typeface _mono = new("Consolas");
+
+    public event EventHandler? ViewChanged;
+    public event EventHandler? CursorsChanged;
+    public event EventHandler<Hit>? NameDoubleClick;
+
+    public WaveformView()
+    {
+        Focusable = true;
+        ClipToBounds = true;
+        SnapsToDevicePixels = true;
+    }
+
+    public Capture? Capture => _capture;
+    public double ViewStart => _viewStart;
+    public double SamplesPerPixel => _spp;
+    public double TraceWidth => Math.Max(10, ActualWidth - NameWidth);
+    public double VisibleSamples => TraceWidth * _spp;
+    public bool CursorsOn => _cursorsOn;
+    public double CursorA => _cursorA;
+    public double CursorB => _cursorB;
+
+    public void SetData(Capture? capture, string[] names, bool[] visible, IReadOnlyList<DecoderInstance> decoders, bool fit)
+    {
+        _capture = capture; _names = names; _visible = visible; _decoders = decoders;
+        if (fit) ZoomFit(); else { Clamp(); Changed(); }
+        InvalidateMeasure();
+    }
+
+    public void Refresh() { InvalidateMeasure(); InvalidateVisual(); }
+
+    protected override Size MeasureOverride(Size available)
+    {
+        double h = RulerHeight + VisibleChannels().Count() * TraceHeight
+                   + _decoders.Sum(d => DecoderGap + d.Decoder.Rows.Length * DecoderRowHeight) + 8;
+        return new Size(double.IsInfinity(available.Width) ? 600 : available.Width, h);
+    }
+
+    private IEnumerable<int> VisibleChannels()
+    {
+        if (_capture == null) yield break;
+        for (int ch = 0; ch < _capture.ChannelCount; ch++)
+            if (ch >= _visible.Length || _visible[ch]) yield return ch;
+    }
+
+    // ---------- Ansicht steuern ----------
+
+    public void ZoomFit()
+    {
+        if (_capture == null) return;
+        _spp = Math.Max(_capture.Length / TraceWidth, 1.0 / 64);
+        _viewStart = 0;
+        Changed();
+    }
+
+    public void ZoomAt(double factor, double xPixel)
+    {
+        if (_capture == null) return;
+        double anchor = _viewStart + (xPixel - NameWidth) * _spp;
+        double maxSpp = Math.Max(_capture.Length / TraceWidth, 1.0 / 64);
+        _spp = Math.Clamp(_spp / factor, 1.0 / 64, maxSpp);
+        _viewStart = anchor - (xPixel - NameWidth) * _spp;
+        Clamp();
+        Changed();
+    }
+
+    public void Zoom(double factor) => ZoomAt(factor, NameWidth + TraceWidth / 2);
+
+    /// <summary>Ansicht auf einen Sample-Bereich setzen.</summary>
+    public void ShowRange(double from, double to)
+    {
+        if (_capture == null || to <= from) return;
+        _spp = Math.Max((to - from) / TraceWidth, 1.0 / 64);
+        _viewStart = from;
+        Clamp();
+        Changed();
+    }
+
+    public void ScrollTo(double sample)
+    {
+        _viewStart = sample;
+        Clamp();
+        Changed();
+    }
+
+    public void SetCursors(bool on)
+    {
+        _cursorsOn = on;
+        if (on && _capture != null)
+        {
+            _cursorA = _viewStart + VisibleSamples / 3;
+            _cursorB = _viewStart + VisibleSamples * 2 / 3;
+        }
+        InvalidateVisual();
+        CursorsChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    public void SetCursorPositions(double a, double b)
+    {
+        _cursorA = a; _cursorB = b;
+        InvalidateVisual();
+        CursorsChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void Clamp()
+    {
+        if (_capture == null) { _viewStart = 0; return; }
+        double max = Math.Max(0, _capture.Length - VisibleSamples);
+        _viewStart = Math.Clamp(_viewStart, 0, max);
+    }
+
+    private void Changed()
+    {
+        InvalidateVisual();
+        ViewChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    protected override void OnRenderSizeChanged(SizeChangedInfo info)
+    {
+        base.OnRenderSizeChanged(info);
+        if (info.WidthChanged) { Clamp(); Changed(); }
+    }
+
+    private double X(double sample) => NameWidth + (sample - _viewStart) / _spp;
+    private double SampleAt(double x) => _viewStart + (x - NameWidth) * _spp;
+
+    // ---------- Treffer ----------
+
+    public Hit HitTest(Point p)
+    {
+        if (p.Y < RulerHeight) return new Hit(HitKind.Ruler, -1);
+        double y = RulerHeight;
+        foreach (int ch in VisibleChannels())
+        {
+            if (p.Y < y + TraceHeight) return new Hit(p.X < NameWidth ? HitKind.ChannelName : HitKind.Trace, ch);
+            y += TraceHeight;
+        }
+        for (int d = 0; d < _decoders.Count; d++)
+        {
+            double h = DecoderGap + _decoders[d].Decoder.Rows.Length * DecoderRowHeight;
+            if (p.Y < y + h) return new Hit(p.X < NameWidth ? HitKind.DecoderName : HitKind.Trace, d);
+            y += h;
+        }
+        return new Hit(HitKind.None, -1);
+    }
+
+    // ---------- Zeichnen ----------
+
+    protected override void OnRender(DrawingContext dc)
+    {
+        double w = ActualWidth, h = ActualHeight;
+        dc.DrawRectangle(Theme.Background, null, new Rect(0, 0, w, h));
+        if (_capture == null)
+        {
+            DrawText(dc, "Keine Aufnahme. Gerät wählen und Start drücken – oder „Demo-Gerät“ ausprobieren.", NameWidth + 16, RulerHeight + 20, Theme.TextDim, 13);
+            DrawRuler(dc, w);
+            return;
+        }
+
+        var traceClip = new RectangleGeometry(new Rect(NameWidth, 0, Math.Max(0, w - NameWidth), h));
+        double y = RulerHeight;
+        int row = 0;
+        foreach (int ch in VisibleChannels())
+        {
+            if (row++ % 2 == 1) dc.DrawRectangle(Theme.RowAlt, null, new Rect(0, y, w, TraceHeight));
+            dc.PushClip(traceClip);
+            DrawChannel(dc, ch, y);
+            dc.Pop();
+            DrawChannelName(dc, ch, y);
+            y += TraceHeight;
+        }
+
+        for (int d = 0; d < _decoders.Count; d++)
+        {
+            var dec = _decoders[d];
+            y += DecoderGap;
+            dc.DrawLine(Theme.Separator, new Point(0, y - DecoderGap / 2), new Point(w, y - DecoderGap / 2));
+            for (int r = 0; r < dec.Decoder.Rows.Length; r++)
+            {
+                DrawDecoderName(dc, dec, r, y);
+                dc.PushClip(traceClip);
+                if (r == 0 && dec.Error != null)
+                    DrawText(dc, "⚠ " + dec.Error, NameWidth + 8, y + 4, Theme.Frozen(Color.FromRgb(0xFF, 0x8A, 0x8A)), 12);
+                else
+                    DrawAnnotations(dc, dec, r, y);
+                dc.Pop();
+                y += DecoderRowHeight;
+            }
+        }
+
+        dc.DrawLine(Theme.Separator, new Point(NameWidth, RulerHeight), new Point(NameWidth, h));
+        dc.PushClip(traceClip);
+        if (_capture.TriggerIndex >= 0)
+        {
+            double tx = X(_capture.TriggerIndex);
+            dc.DrawLine(Theme.Trigger, new Point(tx, RulerHeight), new Point(tx, h));
+        }
+        if (_cursorsOn) DrawCursors(dc, h);
+        dc.Pop();
+        DrawRuler(dc, w);
+    }
+
+    private void DrawChannelName(DrawingContext dc, int ch, double y)
+    {
+        dc.DrawRectangle(Theme.NamePanel, null, new Rect(0, y, NameWidth, TraceHeight));
+        var color = Theme.Frozen(Theme.Channel[ch % 16]);
+        dc.DrawRoundedRectangle(color, null, new Rect(6, y + 8, 5, TraceHeight - 16), 2, 2);
+        string name = ch < _names.Length && !string.IsNullOrWhiteSpace(_names[ch]) ? _names[ch] : $"D{ch}";
+        DrawText(dc, name, 18, y + TraceHeight / 2 - 9, Theme.Text, 13, maxWidth: NameWidth - 44);
+        if (name != $"D{ch}")
+            DrawText(dc, $"D{ch}", NameWidth - 30, y + TraceHeight / 2 - 8, Theme.TextDim, 11, mono: true);
+    }
+
+    private void DrawDecoderName(DrawingContext dc, DecoderInstance dec, int r, double y)
+    {
+        dc.DrawRectangle(Theme.NamePanel, null, new Rect(0, y, NameWidth, DecoderRowHeight));
+        string row = dec.Decoder.Rows[r];
+        string label = r > 0 ? row : row == dec.Decoder.Name ? row : $"{dec.Decoder.Name}: {row}";
+        DrawText(dc, label, 10, y + 4, r == 0 ? Theme.Text : Theme.TextDim, 12, maxWidth: NameWidth - 14);
+    }
+
+    private void DrawChannel(DrawingContext dc, int ch, double top)
+    {
+        var cap = _capture!;
+        double yHigh = top + 7, yLow = top + TraceHeight - 7;
+        var color = Theme.Channel[ch % 16];
+        var pen = new Pen(new SolidColorBrush(color), 1.3); pen.Freeze();
+        var dense = new SolidColorBrush(Color.FromArgb(0xB0, color.R, color.G, color.B)); dense.Freeze();
+
+        long s0 = Math.Max(0, (long)Math.Floor(_viewStart));
+        long s1 = Math.Min(cap.Length, (long)Math.Ceiling(_viewStart + VisibleSamples) + 1);
+        if (s0 >= s1) return;
+        var edges = cap.Edges(ch);
+        bool lev = cap.Bit(ch, (int)s0);
+        double left = Math.Max(NameWidth, X(s0)), right = Math.Min(ActualWidth, X(s1));
+
+        var geo = new StreamGeometry();
+        var blocks = new List<Rect>();
+        using (var g = geo.Open())
+        {
+            g.BeginFigure(new Point(left, lev ? yHigh : yLow), false, false);
+            double lastX = left;
+            int k = Capture.FirstEdgeAtOrAfter(edges, s0 + 1);
+            while (k < edges.Length && edges[k] < s1)
+            {
+                double x = X(edges[k]);
+                int px = (int)Math.Floor(x);
+                // alle Flanken bis zum Ende dieses Pixels überspringen
+                long nextPixelSample = (long)Math.Ceiling(SampleAt(px + 1));
+                int k2 = Math.Max(k + 1, Capture.FirstEdgeAtOrAfter(edges, nextPixelSample));
+                int n = k2 - k;
+                g.LineTo(new Point(x, lev ? yHigh : yLow), true, false);
+                if (n == 1)
+                {
+                    lev = !lev;
+                    g.LineTo(new Point(x, lev ? yHigh : yLow), true, false);
+                    lastX = x;
+                }
+                else
+                {
+                    // viele Wechsel in einem Pixel: als Block zeichnen
+                    int last = edges[k2 - 1];
+                    double xe = Math.Max(px + 1, X(last));
+                    blocks.Add(new Rect(x, yHigh, Math.Max(1, xe - x), yLow - yHigh));
+                    lev = cap.Bit(ch, last);
+                    g.BeginFigure(new Point(xe, lev ? yHigh : yLow), false, false);
+                    lastX = xe;
+                }
+                k = k2;
+            }
+            if (right > lastX) g.LineTo(new Point(right, lev ? yHigh : yLow), true, false);
+        }
+        geo.Freeze();
+        dc.DrawGeometry(null, pen, geo);
+        if (blocks.Count > 0)
+        {
+            var bg = new GeometryGroup();
+            foreach (var b in blocks) bg.Children.Add(new RectangleGeometry(b));
+            bg.Freeze();
+            dc.DrawGeometry(dense, null, bg);
+        }
+    }
+
+    private void DrawAnnotations(DrawingContext dc, DecoderInstance dec, int row, double top)
+    {
+        var list = dec.Result;
+        if (list.Count == 0) return;
+        double vs = _viewStart, ve = _viewStart + VisibleSamples;
+        // erstes Element, das rechts vom linken Rand endet (Liste nach Start sortiert)
+        int lo = 0, hi = list.Count;
+        while (lo < hi) { int mid = (lo + hi) >>> 1; if (list[mid].Start < vs) lo = mid + 1; else hi = mid; }
+        int first = Math.Max(0, lo - 8);
+        double lastRight = double.NegativeInfinity;
+        for (int i = first; i < list.Count; i++)
+        {
+            var a = list[i];
+            if (a.Start > ve) break;
+            if (a.Row != row || a.End < vs) continue;
+            double x0 = X(a.Start), x1 = X(a.End);
+            if (x1 - x0 < 1) x1 = x0 + 1;
+            if (x1 <= lastRight) continue; // dicht an dicht: zusammenfassen
+            x0 = Math.Max(x0, lastRight);
+            var color = Theme.Annotation[(int)a.Kind % Theme.Annotation.Length];
+            var rect = new Rect(x0, top + 2, x1 - x0, DecoderRowHeight - 4);
+            dc.DrawRoundedRectangle(Theme.Frozen(color), null, rect, Math.Min(4, rect.Width / 2), 4);
+            var ft = Text(a.Text, Theme.Text, 11, mono: true);
+            if (ft.Width + 6 <= rect.Width)
+                dc.DrawText(ft, new Point(rect.X + (rect.Width - ft.Width) / 2, rect.Y + (rect.Height - ft.Height) / 2));
+            lastRight = x1;
+        }
+    }
+
+    private void DrawCursors(DrawingContext dc, double h)
+    {
+        double xa = X(_cursorA), xb = X(_cursorB);
+        dc.DrawRectangle(Theme.CursorBand, null, new Rect(Math.Min(xa, xb), RulerHeight, Math.Abs(xb - xa), h - RulerHeight));
+        dc.DrawLine(Theme.CursorA, new Point(xa, RulerHeight), new Point(xa, h));
+        dc.DrawLine(Theme.CursorB, new Point(xb, RulerHeight), new Point(xb, h));
+    }
+
+    private void DrawRuler(DrawingContext dc, double w)
+    {
+        dc.DrawRectangle(Theme.Ruler, null, new Rect(0, 0, w, RulerHeight));
+        dc.DrawLine(Theme.Separator, new Point(0, RulerHeight - 0.5), new Point(w, RulerHeight - 0.5));
+        if (_capture == null) return;
+        double rate = _capture.SampleRate;
+        double origin = _capture.TriggerIndex >= 0 ? _capture.TriggerIndex : 0;
+        double secPerPx = _spp / rate;
+        double step = NiceStep(secPerPx * 110);
+        double tStart = (_viewStart - origin) / rate, tEnd = tStart + TraceWidth * secPerPx;
+        double t = Math.Ceiling(tStart / step) * step;
+        int digits = Math.Max(0, (int)-Math.Floor(Math.Log10(step)) % 3 + 1);
+        for (; t <= tEnd; t += step)
+        {
+            double x = X(t * rate + origin);
+            dc.DrawLine(Theme.Tick, new Point(x, RulerHeight - 10), new Point(x, RulerHeight));
+            DrawText(dc, Units.Time(t, digits), x + 3, 4, Theme.TextDim, 11);
+            for (int m = 1; m < 5; m++)
+            {
+                double xm = X((t + step * m / 5) * rate + origin);
+                dc.DrawLine(Theme.Tick, new Point(xm, RulerHeight - 4), new Point(xm, RulerHeight));
+            }
+        }
+        dc.DrawRectangle(Theme.Ruler, null, new Rect(0, 0, NameWidth, RulerHeight));
+        DrawText(dc, Units.Frequency(rate) + " · " + Units.Count(_capture.Length), 8, 7, Theme.TextDim, 11, maxWidth: NameWidth - 10);
+        if (_cursorsOn)
+        {
+            DrawCursorFlag(dc, X(_cursorA), "A", Theme.CursorA.Brush);
+            DrawCursorFlag(dc, X(_cursorB), "B", Theme.CursorB.Brush);
+        }
+    }
+
+    private void DrawCursorFlag(DrawingContext dc, double x, string label, Brush b)
+    {
+        if (x < NameWidth || x > ActualWidth) return;
+        dc.DrawRectangle(b, null, new Rect(x - 8, RulerHeight - 16, 16, 16));
+        DrawText(dc, label, x - 4, RulerHeight - 16, Theme.Background, 11);
+    }
+
+    private static double NiceStep(double raw)
+    {
+        double exp = Math.Pow(10, Math.Floor(Math.Log10(raw)));
+        double f = raw / exp;
+        return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * exp;
+    }
+
+    private FormattedText Text(string s, Brush b, double size, bool mono = false) =>
+        new(s, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, mono ? _mono : _face, size, b,
+            VisualTreeHelper.GetDpi(this).PixelsPerDip);
+
+    private void DrawText(DrawingContext dc, string s, double x, double y, Brush b, double size, double maxWidth = 0, bool mono = false)
+    {
+        var ft = Text(s, b, size, mono);
+        if (maxWidth > 0) { ft.MaxTextWidth = maxWidth; ft.Trimming = TextTrimming.CharacterEllipsis; ft.MaxLineCount = 1; }
+        dc.DrawText(ft, new Point(x, y));
+    }
+
+    // ---------- Maus ----------
+
+    protected override void OnMouseWheel(MouseWheelEventArgs e)
+    {
+        if (_capture == null) return;
+        var p = e.GetPosition(this);
+        if (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))
+            ScrollTo(_viewStart - e.Delta / 120.0 * VisibleSamples / 10);
+        else
+            ZoomAt(e.Delta > 0 ? 1.25 : 0.8, Math.Max(p.X, NameWidth));
+        e.Handled = true;
+    }
+
+    protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
+    {
+        Focus();
+        var p = e.GetPosition(this);
+        if (e.ClickCount == 2)
+        {
+            var hit = HitTest(p);
+            if (hit.Kind is HitKind.ChannelName or HitKind.DecoderName) { NameDoubleClick?.Invoke(this, hit); e.Handled = true; return; }
+        }
+        if (_capture == null || p.X < NameWidth) return;
+        _dragCursor = 0;
+        if (_cursorsOn)
+        {
+            if (Math.Abs(p.X - X(_cursorA)) < 5) _dragCursor = 1;
+            else if (Math.Abs(p.X - X(_cursorB)) < 5) _dragCursor = 2;
+        }
+        _dragFrom = p; _dragStartView = _viewStart;
+        CaptureMouse();
+        e.Handled = true;
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        var p = e.GetPosition(this);
+        if (_dragFrom is { } from && IsMouseCaptured)
+        {
+            if (_dragCursor != 0)
+            {
+                double s = Math.Clamp(SampleAt(p.X), 0, _capture!.Length);
+                if (_dragCursor == 1) _cursorA = s; else _cursorB = s;
+                InvalidateVisual();
+                CursorsChanged?.Invoke(this, EventArgs.Empty);
+            }
+            else ScrollTo(_dragStartView - (p.X - from.X) * _spp);
+            return;
+        }
+        bool nearCursor = _cursorsOn && p.X >= NameWidth &&
+                          (Math.Abs(p.X - X(_cursorA)) < 5 || Math.Abs(p.X - X(_cursorB)) < 5);
+        Cursor = nearCursor ? Cursors.SizeWE : p.X >= NameWidth && _capture != null ? Cursors.Hand : Cursors.Arrow;
+    }
+
+    protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
+    {
+        _dragFrom = null; _dragCursor = 0;
+        if (IsMouseCaptured) ReleaseMouseCapture();
+    }
+}

@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Esp32LogicAnalyzer/Esp32LogicAnalyzer.csproj" />
+    <Project Path="src/LogicAnalyzer.Core/LogicAnalyzer.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/LogicAnalyzer.Tests/LogicAnalyzer.Tests.csproj" />
+  </Folder>
+</Solution>

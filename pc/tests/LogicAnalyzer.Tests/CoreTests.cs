@@ -1,0 +1,210 @@
+using System.Diagnostics;
+using System.Text;
+using LogicAnalyzer.Core;
+using LogicAnalyzer.Core.Decoders;
+using LogicAnalyzer.Core.Devices;
+using LogicAnalyzer.Core.Files;
+
+namespace LogicAnalyzer.Tests;
+
+public class SumpTests
+{
+    [Fact] // F-GER-002
+    public async Task Verbinden_liest_Kennung_und_Metadaten()
+    {
+        var fake = new FakeSumpStream(8, i => (ushort)i);
+        await using var dev = new SumpDevice(fake, "Test");
+        var info = await dev.ConnectAsync(CancellationToken.None);
+        Assert.Equal("ESP32", info.Name);
+        Assert.Equal(8, info.Channels);
+        Assert.Equal(80_000_000, info.MaxSampleRate);
+        Assert.Equal(140_000, info.MaxSamples);
+    }
+
+    [Theory] // F-AUF-001/002/004
+    [InlineData(8)]
+    [InlineData(16)]
+    public async Task Aufnahme_kommt_in_richtiger_Reihenfolge(int channels)
+    {
+        var fake = new FakeSumpStream(channels, i => (ushort)(i * 7));
+        await using var dev = new SumpDevice(fake, "Test");
+        await dev.ConnectAsync(CancellationToken.None);
+        var cap = await dev.CaptureAsync(new CaptureSettings(1000, 10_000_000, TriggerChannel: 3, TriggerRising: false), null, CancellationToken.None);
+        Assert.Equal(1000, cap.Length);
+        Assert.Equal(9u, fake.Divider);
+        Assert.Equal(10_000_000, cap.SampleRate);
+        Assert.Equal(8u, fake.TriggerMask);
+        Assert.Equal(0u, fake.TriggerValues);
+        ushort mask = (ushort)(channels > 8 ? 0xFFFF : 0xFF);
+        for (int i = 0; i < 1000; i++) Assert.Equal((ushort)(i * 7 & mask), cap.Samples[i]);
+    }
+
+    [Fact]
+    public void Grosse_Sampleanzahl_nutzt_Befehl_0x83()
+    {
+        var cmds = SumpProtocol.CaptureCommands(new CaptureSettings(1_000_000, 10e6), 8);
+        Assert.Contains(cmds, c => c[0] == 0x83);
+        Assert.DoesNotContain(cmds, c => c[0] == 0x81);
+        Assert.Equal(0x01, cmds[^1][0]);
+    }
+
+    [Fact] // F-GER-003
+    public void Entpacken_4_8_16_Kanaele()
+    {
+        Assert.Equal([0x2, 0x1, 0x4, 0x3], SamplePacking.Unpack([0x12, 0x34], 4, 4));
+        Assert.Equal([0x12, 0x34], SamplePacking.Unpack([0x12, 0x34], 8, 2));
+        Assert.Equal([0x3412], SamplePacking.Unpack([0x12, 0x34], 16, 1));
+    }
+
+    [Fact]
+    public void Websocket_Nachrichten_fuer_Aufnahme()
+    {
+        var m = WsProtocol.CaptureMessages(new CaptureSettings(5000, 2e6, 0, false, 10), 8, 4);
+        Assert.Contains("{\"rowID\":\"smp00\",\"rowVal\":\"5000\"}", m);
+        Assert.Contains("{\"rowID\":\"trg00\",\"rowVal\":\"4\"}", m);
+        Assert.Contains("{\"rowID\":\"edg00\",\"rowVal\":\"2\"}", m);
+        Assert.Equal("endcfg", m[^1]);
+        var p = WsProtocol.Parse("{\"rowID\":\"smp00\",\"rowVal\":\"140000\"}");
+        Assert.Null(p.Hdr);
+        Assert.Equal("140000", p.Val);
+    }
+}
+
+public class DecoderTests
+{
+    private static DecoderInstance Make(string id, Dictionary<string, int> ch, Dictionary<string, string>? opt = null)
+    {
+        var d = new DecoderInstance(DecoderRegistry.Find(id)!);
+        foreach (var kv in ch) d.Channels[kv.Key] = kv.Value;
+        if (opt != null) foreach (var kv in opt) d.Options[kv.Key] = kv.Value;
+        return d;
+    }
+
+    [Theory] // F-DEK-002
+    [InlineData(115200, 10e6)]
+    [InlineData(9600, 1e6)]
+    [InlineData(1_000_000, 16e6)]
+    public void Uart_dekodiert_Text(int baud, double rate)
+    {
+        var w = new SignalWriter(new ushort[(int)(rate / baud * 12 * 8) + 1000], rate);
+        w.Uart(0, 200, baud, Encoding.ASCII.GetBytes("Hallo"));
+        var d = Make("uart", new() { ["rx"] = 0 }, new() { ["baud"] = baud.ToString(), ["format"] = "ascii" });
+        d.Run(new Capture(w.Samples, rate, 8));
+        Assert.Null(d.Error);
+        Assert.Equal("'H' 'a' 'l' 'l' 'o'", string.Join(" ", d.Result.Select(a => a.Text)));
+    }
+
+    [Fact]
+    public void Uart_meldet_Paritaetsfehler()
+    {
+        var w = new SignalWriter(new ushort[3000], 1e6);
+        w.Uart(0, 100, 9600, [0x41], withParity: true, parityEven: false); // ungerade erzeugt
+        var d = Make("uart", new() { ["rx"] = 0 }, new() { ["baud"] = "9600", ["parity"] = "gerade" });
+        d.Run(new Capture(w.Samples, 1e6, 8));
+        Assert.Single(d.Result);
+        Assert.Equal(AnnotationKind.Error, d.Result[0].Kind);
+    }
+
+    [Fact] // F-DEK-003
+    public void I2c_dekodiert_Schreibzugriff()
+    {
+        var w = new SignalWriter(new ushort[20000], 10e6);
+        w.I2cWrite(1, 2, 500, 100_000, 0x3C, [0x00, 0xAF]);
+        var d = Make("i2c", new() { ["scl"] = 1, ["sda"] = 2 });
+        d.Run(new Capture(w.Samples, 10e6, 8));
+        Assert.Null(d.Error);
+        var texts = d.Result.Select(a => a.Text).ToList();
+        Assert.Equal(["S", "Adr. 0x3C W", "ACK", "Schreiben 0x00", "ACK", "Schreiben 0xAF", "ACK", "P"], texts);
+    }
+
+    [Fact] // F-DEK-004
+    public void Spi_dekodiert_MOSI_und_MISO()
+    {
+        var w = new SignalWriter(new ushort[5000], 10e6);
+        w.Spi(3, 4, 5, 6, 100, 1_000_000, [0x9F, 0x12], [0xFF, 0xEF]);
+        var d = Make("spi", new() { ["clk"] = 3, ["mosi"] = 4, ["miso"] = 5, ["cs"] = 6 });
+        d.Run(new Capture(w.Samples, 10e6, 8));
+        Assert.Null(d.Error);
+        Assert.Equal(["0x9F", "0x12"], d.Result.Where(a => a.Row == 0).Select(a => a.Text));
+        Assert.Equal(["0xFF", "0xEF"], d.Result.Where(a => a.Row == 1).Select(a => a.Text));
+    }
+
+    [Fact]
+    public void Fehlender_Kanal_ergibt_Meldung()
+    {
+        var d = Make("i2c", new() { ["scl"] = 1 });
+        d.Run(DemoDevice.Generate(1000, 1e6));
+        Assert.Contains("SDA", d.Error);
+    }
+
+    [Fact] // F-GER-004
+    public void Demo_Signale_lassen_sich_dekodieren()
+    {
+        var cap = DemoDevice.Generate(100_000, 10e6);
+        var uart = Make("uart", new() { ["rx"] = 0 }, new() { ["format"] = "ascii" });
+        uart.Run(cap);
+        Assert.Equal("Hallo ESP32!", string.Concat(uart.Result.Select(a => a.Text.Trim('\''))));
+        var i2c = Make("i2c", new() { ["scl"] = 1, ["sda"] = 2 });
+        i2c.Run(cap);
+        Assert.Contains(i2c.Result, a => a.Text == "Adr. 0x3C W");
+        var spi = Make("spi", new() { ["clk"] = 3, ["mosi"] = 4, ["miso"] = 5, ["cs"] = 6 });
+        spi.Run(cap);
+        Assert.Equal(["0x9F", "0x00", "0x00"], spi.Result.Where(a => a.Row == 0).Select(a => a.Text));
+    }
+}
+
+public class FileTests
+{
+    [Fact] // F-DAT-001
+    public void Speichern_und_Laden_ergibt_dasselbe()
+    {
+        var cap = DemoDevice.Generate(50_000, 10e6);
+        var dec = new DecoderInstance(DecoderRegistry.Find("uart")!);
+        dec.Channels["rx"] = 0; dec.Options["baud"] = "115200";
+        string path = Path.Combine(Path.GetTempPath(), $"la_test_{Guid.NewGuid():N}.lacap");
+        try
+        {
+            CaptureFile.Save(path, new Session { Capture = cap, ChannelNames = ["RX", "SCL"], ChannelVisible = [true, false], Decoders = [dec] });
+            var s = CaptureFile.Load(path);
+            Assert.Equal(cap.Samples, s.Capture.Samples);
+            Assert.Equal(cap.SampleRate, s.Capture.SampleRate);
+            Assert.Equal(["RX", "SCL"], s.ChannelNames);
+            Assert.False(s.ChannelVisible[1]);
+            Assert.Equal("uart", s.Decoders.Single().Decoder.Id);
+            Assert.Equal(0, s.Decoders[0].Channels["rx"]);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact] // F-DAT-002
+    public void Vcd_Export_enthaelt_Kanaele_und_Wechsel()
+    {
+        var cap = new Capture([0, 1, 1, 3, 2], 1e6, 2);
+        var sw = new StringWriter();
+        VcdExport.Write(sw, cap, ["A", "B"]);
+        string vcd = sw.ToString().Replace("\r", "");
+        Assert.Contains("$timescale 1 ns $end", vcd);
+        Assert.Contains("$var wire 1 ! A $end", vcd);
+        Assert.Contains("$var wire 1 \" B $end", vcd);
+        Assert.Contains("#0\n0!\n0\"", vcd);
+        Assert.Contains("#1000\n1!", vcd);
+        Assert.Contains("#3000\n1\"", vcd);
+        Assert.Contains("#4000\n0!", vcd);
+    }
+}
+
+public class PerformanceTests
+{
+    [Fact] // F-ANS-006 (Vorarbeit: Flanken für 16 Kanäle bei 1M Samples)
+    public void Flanken_fuer_eine_Million_Samples_schnell()
+    {
+        var s = new ushort[1_000_000];
+        for (int i = 0; i < s.Length; i++) s[i] = (ushort)(i / 3);
+        var cap = new Capture(s, 10e6, 16);
+        var sw = Stopwatch.StartNew();
+        for (int ch = 0; ch < 16; ch++) cap.Edges(ch);
+        sw.Stop();
+        Assert.True(sw.ElapsedMilliseconds < 1500, $"{sw.ElapsedMilliseconds} ms");
+        Assert.Equal(333_333, cap.Edges(0).Length);
+    }
+}

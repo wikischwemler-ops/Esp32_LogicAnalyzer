@@ -7,3 +7,10 @@ firmware/sdkconfig
 firmware/sdkconfig.*
 !firmware/sdkconfig.defaults
 !firmware/sdkconfig.secrets.example
+
+# .NET
+pc/**/bin/
+pc/**/obj/
+pc/**/TestResults/
+*.user
+.vs/

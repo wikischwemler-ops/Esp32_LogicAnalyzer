@@ -1,0 +1,52 @@
+namespace LogicAnalyzer.Core.Devices;
+
+/// <summary>Einstellungen einer Aufnahme.</summary>
+/// <param name="TriggerChannel">Kanal 0–15 oder -1 für sofortigen Start.</param>
+public sealed record CaptureSettings(
+    int SampleCount,
+    double SampleRate,
+    int TriggerChannel = -1,
+    bool TriggerRising = true,
+    int TimeoutSeconds = 20);
+
+/// <summary>Was das Gerät über sich meldet.</summary>
+public sealed record DeviceInfo(string Name, int Channels, double MaxSampleRate, long MaxSamples);
+
+public interface ILogicDevice : IAsyncDisposable
+{
+    string DisplayName { get; }
+    DeviceInfo? Info { get; }
+    Task<DeviceInfo> ConnectAsync(CancellationToken ct);
+    Task<Capture> CaptureAsync(CaptureSettings settings, IProgress<string>? progress, CancellationToken ct);
+    /// <summary>Kann das Gerät diese Abtastrate genau einstellen?</summary>
+    bool SupportsRate(double hz) => true;
+}
+
+public sealed class DeviceException(string message, Exception? inner = null) : Exception(message, inner);
+
+/// <summary>Packt die Rohbytes des ESP32 in Samples aus (vorwärts, wie über WLAN gesendet).</summary>
+public static class SamplePacking
+{
+    /// <param name="channels">4, 8 oder 16.</param>
+    public static ushort[] Unpack(ReadOnlySpan<byte> data, int channels, int sampleCount)
+    {
+        var result = new ushort[sampleCount];
+        switch (channels)
+        {
+            case 16:
+                for (int i = 0; i < sampleCount && 2 * i + 1 < data.Length; i++)
+                    result[i] = (ushort)(data[2 * i] | (data[2 * i + 1] << 8));
+                break;
+            case 4:
+                // zwei Samples je Byte, unteres Halbbyte zuerst
+                for (int i = 0; i < sampleCount && i / 2 < data.Length; i++)
+                    result[i] = (ushort)((i & 1) == 0 ? data[i / 2] & 0x0F : (data[i / 2] >> 4) & 0x0F);
+                break;
+            default:
+                for (int i = 0; i < sampleCount && i < data.Length; i++)
+                    result[i] = data[i];
+                break;
+        }
+        return result;
+    }
+}

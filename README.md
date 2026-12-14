@@ -43,6 +43,37 @@ pio run
 
 ## Stand
 Die Firmware baut fehlerfrei (Flash 865 KB, RAM 11 %). Auf dem Board ist sie noch nicht getestet.
+Die PC-Oberfläche läuft mit dem Demo-Gerät; COM und WLAN sind gegen ein nachgebildetes Gerät getestet, am echten Board noch nicht.
+
+## PC-Oberfläche „Esp32 LogicAnalyzer“ (Windows)
+Eigene Windows-App in `pc/` (C#, WPF, .NET 10), nachgebaut nach dem Vorbild der bekannten
+Open-Source-Oberflächen für Logic Analyzer. Kein fremder Code, eigene Gestaltung.
+
+![Übersicht mit Demo-Aufnahme und drei Dekodern](docs/images/uebersicht.png)
+*Demo-Aufnahme: UART, I²C, SPI und ein Takt, darunter die Dekoderzeilen.*
+
+![I²C vergrößert](docs/images/i2c.png)
+*Vergrößert: I²C-Schreibzugriff auf Adresse 0x3C mit ACKs.*
+
+![Messcursor](docs/images/uart-cursor.png)
+*Zwei Cursor messen eine UART-Bitfolge: Δt und Frequenz stehen unten rechts.*
+
+- **Geräte:** Demo-Gerät ohne Hardware, ESP32 über COM (SUMP, 921600 Baud, Buchse „COM“) oder über WLAN (Websocket `ws://<IP>/la/ws`)
+- **Aufnahme:** Sampleanzahl, Abtastrate (nur Werte, die das Gerät kann), Trigger auf einen Kanal mit steigender oder fallender Flanke
+- **Ansicht:** Zoom mit Mausrad an der Mausposition, Ziehen zum Verschieben, Shift+Mausrad, Knöpfe ＋/－/Alles, zwei Cursor mit Δt und 1/Δt
+- **Dekoder:** UART (Baudrate, Datenbits, Parität, Stoppbits, Ruhepegel), I²C (Start, Stopp, Adresse, ACK/NACK), SPI (Modus 0–3, MSB/LSB, Wortbreite, CS)
+- **Kanäle:** Doppelklick auf den Namen zum Umbenennen, Rechtsklick für Ausblenden und Trigger
+- **Dateien:** eigenes Format `.lacap` mit Kanalnamen und Dekodern, Export als VCD
+- **Tasten:** Leertaste Start/Stopp, Strg+O/S/E, +/−, Pos1 = alles, C = Cursor
+
+Bauen und testen (PowerShell, .NET-10-SDK):
+```powershell
+cd pc
+dotnet test tests\LogicAnalyzer.Tests
+dotnet run --project src\Esp32LogicAnalyzer -- --demo
+```
+
+Anforderungen, offene Fragen und Stand: `docs/anforderungen.md`, `docs/offene-fragen.md`, `docs/stand.md`.
 
 ## Branch-Namen
 Neue Branches nur zweistufig als `xxx/yyy`: `xxx` = Präfix (`feat`, `fix`, `docs`, `chore`, `refactor`, `test`, `ci` oder der Windows-Benutzer wie `hp840g6`), `yyy` = funktionaler Name, z. B. `feat/logic-analyzer`. Flache Namen wie `fix-xyz` und tiefere wie `feat/a/b` werden beim Push abgelehnt.
