@@ -36,6 +36,10 @@ public sealed class WaveformView : FrameworkElement
     /// <summary>Der Nutzer hat gezoomt oder verschoben (nicht bei automatischem Einpassen).</summary>
     public event EventHandler? UserNavigated;
 
+    private double? _sweep;
+    /// <summary>Laufender Punkt wie der Strahl am Oszilloskop (0..1 über die Breite), null = aus.</summary>
+    public double? Sweep { get => _sweep; set { _sweep = value; InvalidateVisual(); } }
+
     public WaveformView()
     {
         Focusable = true;
@@ -60,6 +64,14 @@ public sealed class WaveformView : FrameworkElement
 
     public void SetData(Capture? capture, string[] names, bool[] visible, IReadOnlyList<DecoderInstance> decoders, bool fit)
     {
+        // Ohne Einpassen: Ansicht relativ zum Trigger halten (wie die Horizontalposition am Oszilloskop).
+        // So bleibt bei jeder neuen Aufnahme der Trigger an derselben Stelle auf dem Bildschirm.
+        long oldTrig = _capture?.TriggerIndex ?? -1, newTrig = capture?.TriggerIndex ?? -1;
+        if (!fit && oldTrig >= 0 && newTrig >= 0)
+        {
+            long d = newTrig - oldTrig;
+            _viewStart += d; _cursorA += d; _cursorB += d; // auch die Cursor bleiben relativ zum Trigger
+        }
         _capture = capture; _names = names; _visible = visible; _decoders = decoders;
         if (fit) ZoomFit(); else { Clamp(); Changed(); }
         InvalidateMeasure();
@@ -106,7 +118,13 @@ public sealed class WaveformView : FrameworkElement
         UserNavigated?.Invoke(this, EventArgs.Empty);
     }
 
-    public void Zoom(double factor) => ZoomAt(factor, NameWidth + TraceWidth / 2);
+    public void Zoom(double factor)
+    {
+        double x = NameWidth + TraceWidth / 2;
+        if (_capture is { TriggerIndex: >= 0 } c && X(c.TriggerIndex) is var tx && tx >= NameWidth && tx <= NameWidth + TraceWidth)
+            x = tx; // Trigger bleibt beim Zoomen stehen
+        ZoomAt(factor, x);
+    }
 
     /// <summary>Ansicht auf einen Sample-Bereich setzen.</summary>
     public void ShowRange(double from, double to)
@@ -213,6 +231,7 @@ public sealed class WaveformView : FrameworkElement
             dc.DrawLine(Theme.RowLine, new Point(NameWidth, y + TraceHeight - 0.5), new Point(w, y + TraceHeight - 0.5));
             dc.PushClip(traceClip);
             DrawChannel(dc, ch, y);
+            if (_sweep is double sw) DrawSweepDot(dc, ch, y, sw);
             dc.Pop();
             DrawChannelName(dc, ch, y);
             y += TraceHeight;
@@ -317,6 +336,26 @@ public sealed class WaveformView : FrameworkElement
         string info = dec.Error == null ? dec.Summary : "";
         if (dec.IsAuto) info = (info.Length > 0 ? info + "   " : "") + "· Auto";
         if (info.Length > 0) DrawText(dc, info, NameWidth + 8, y + 3, Theme.TextDim, 11.5, maxWidth: Math.Max(10, w - NameWidth - 16));
+    }
+
+    /// <summary>Punkt in Kanalfarbe auf der Kurve, mit kurzem verblassendem Schweif.</summary>
+    private void DrawSweepDot(DrawingContext dc, int ch, double top, double sweep)
+    {
+        var cap = _capture!;
+        var color = Theme.Channel[ch % 16];
+        double yHigh = top + 7, yLow = top + TraceHeight - 7;
+        for (int k = 4; k >= 0; k--)
+        {
+            double x = NameWidth + (sweep - k * 0.012) * TraceWidth;
+            if (x < NameWidth) continue;
+            long smp = (long)SampleAt(x);
+            if (smp < 0 || smp >= cap.Length) continue;
+            double y = cap.Bit(ch, (int)smp) ? yHigh : yLow;
+            byte a = (byte)(k == 0 ? 0xFF : 0x70 - k * 0x14);
+            var b = new SolidColorBrush(Color.FromArgb(a, color.R, color.G, color.B)); b.Freeze();
+            double r = k == 0 ? 4.5 : 3.5 - k * 0.4;
+            dc.DrawEllipse(b, k == 0 ? Theme.SweepRing : null, new Point(x, y), r, r);
+        }
     }
 
     private void DrawChannel(DrawingContext dc, int ch, double top)

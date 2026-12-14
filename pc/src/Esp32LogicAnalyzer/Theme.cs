@@ -10,6 +10,7 @@ internal static class Theme
     public static readonly Brush Ruler = Frozen(Color.FromRgb(0xF6, 0xF7, 0xF9));
     /// <summary>Bereich ohne Daten (vor dem ersten bzw. nach dem letzten Sample).</summary>
     public static readonly Brush NoData = Frozen(Color.FromRgb(0xEC, 0xEE, 0xF2));
+    public static readonly Pen SweepRing = FrozenPen(Colors.White, 1.5);
     public static readonly Brush DecoderBand = Frozen(Color.FromRgb(0xFA, 0xFB, 0xFC));
     public static readonly Brush Text = Frozen(Color.FromRgb(0x1F, 0x24, 0x2E));
     public static readonly Brush TextDim = Frozen(Color.FromRgb(0x6A, 0x72, 0x80));

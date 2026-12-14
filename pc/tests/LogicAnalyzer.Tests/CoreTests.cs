@@ -231,6 +231,22 @@ public class DecoderTests
         Assert.DoesNotContain(inst.Result, a => a.Kind == AnnotationKind.Error);
     }
 
+    [Fact] // Dauertakt plus ein rauschender offener Eingang ist kein I²C
+    public void Dauertakt_mit_Stoerimpulsen_ist_kein_I2c()
+    {
+        var w = new SignalWriter(new ushort[20_000], 1e6);
+        w.Clock(9, 1000);
+        var s = w.Samples;
+        for (int i = 0; i < s.Length; i++) s[i] |= 1 << 14; // Ruhepegel high
+        foreach (int g in new[] { 3200, 3260, 7700, 7720, 12210, 12290 })
+            for (int i = g; i < g + 15; i++) s[i] &= unchecked((ushort)~(1 << 14)); // kurze Einbrüche
+        var inst = new DecoderInstance(new I2cDecoder());
+        inst.Channels["scl"] = DecoderInstance.AutoChannel;
+        inst.Channels["sda"] = DecoderInstance.AutoChannel;
+        inst.Run(new Capture(s, 1e6, 16));
+        Assert.NotNull(inst.Error);
+    }
+
     [Fact] // Dauerlauf: einmal gefundene Pins bleiben, auch wenn eine Aufnahme kein Paket enthält
     public void Auto_behaelt_Pins_bei_leerer_Aufnahme()
     {

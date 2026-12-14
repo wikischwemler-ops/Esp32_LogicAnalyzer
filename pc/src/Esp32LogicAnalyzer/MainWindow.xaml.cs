@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Media;
 using LogicAnalyzer.Core;
 using LogicAnalyzer.Core.Decoders;
 using LogicAnalyzer.Core.Devices;
@@ -37,7 +38,6 @@ public partial class MainWindow : Window
     private readonly List<DecoderInstance> _decoders = [];
     private string? _filePath;
     private bool _updatingScroll;
-    private bool _frozen;
 
     public MainWindow()
     {
@@ -49,7 +49,7 @@ public partial class MainWindow : Window
         foreach (ComboBoxItem it in PositionBox.Items)
             if ((string)it.Tag == _settings.TriggerPosition.ToString()) PositionBox.SelectedItem = it;
         View.ViewChanged += (_, _) => UpdateScrollBar();
-        View.UserNavigated += (_, _) => FreezeIfRunning();
+        View.UserNavigated += (_, _) => AutoscaleToggle.IsChecked = false; // wer zoomt oder schiebt, will die Ansicht behalten
         View.CursorsChanged += (_, _) => UpdateCursorText();
         View.NameDoubleClick += View_NameDoubleClick;
         TriggerBox.SelectionChanged += (_, _) => SuggestEdge();
@@ -195,39 +195,46 @@ public partial class MainWindow : Window
         if (_runCts != null) { _runCts.Cancel(); return; }
         _runCts = new CancellationTokenSource();
         var ct = _runCts.Token;
-        _frozen = false;
         RunButton.Content = "■ Stopp";
         try
         {
-            var dev = await EnsureDevice(ct);
-            int count = SamplesBox.SelectedItem is ComboBoxItem { Tag: int c } ? c : 100_000;
-            double rate = RateBox.SelectedItem is ComboBoxItem { Tag: double r } ? r : 10e6;
-            int trig = TriggerBox.SelectedIndex - 1;
-            // Die Firmware wartet höchstens 1 s auf die Flanke (CONFIG_ANALYZER_TIMEOUT), danach wird neu gestartet
-            // Vorlauf: Anteil der Aufnahme vor dem Trigger (Trigger-Position wie am Oszilloskop)
-            int percent = PositionBox.SelectedItem is ComboBoxItem { Tag: string p } ? int.Parse(p) : 0;
-            var settings = new CaptureSettings(count, rate, trig, EdgeBox.SelectedIndex == 0, trig >= 0 ? 1 : 20,
-                PreTriggerSamples: (int)((long)count * percent / 100));
-            var progress = new Progress<string>(Status);
-            int round = 0;
+            // Im Dauerlauf kein springender Fortschritt ("Empfange 38 %"), nur die erste Aufnahme zeigt ihn
+            int round = 0, failures = 0;
+            if (Running) StartRunIndicator();
+            var progress = new Progress<string>(m => { if (round == 0) Status(m); });
             // ohne Dekoder: in jeder Aufnahme suchen, bis etwas gefunden ist (Pakete kommen oft nur ab und zu)
             bool detect = _decoders.Count == 0;
-            // Auto und Normal: Aufnahme wiederholen bis Stopp oder Standbild; Einzel: genau eine
-            do
+            // Auto und Normal: laufen, bis der Nutzer stoppt – auch Übertragungsfehler beenden den Lauf nicht.
+            // Einzel: genau eine Aufnahme.
+            while (true)
             {
-                var cap = await CaptureOnce(dev, settings, ModeAuto.IsChecked == true, progress, ct);
-                if (cap == null || _frozen) break; // Standbild: diese Aufnahme nicht mehr zeigen
-                round++;
-                SetCapture(cap, keepNames: true, fit: round == 1 || AutoscaleToggle.IsChecked == true);
-                if (detect && _decoders.Count == 0) DetectProtocols(quiet: true);
-                _filePath = null;
-                UpdateTitle();
-                Status($"Aufnahme{(Running ? $" {round}" : "")}: {Units.Count(cap.Length)} Samples mit {Units.Frequency(cap.SampleRate)} = {Units.Time(cap.Duration)}{DecoderStatus()}");
-                if (Running) await Task.Delay(30, ct);
-            } while (Running && !_frozen);
-            if (_frozen) Status("Standbild – Dauerlauf angehalten. ▶ Start setzt fort.");
+                try
+                {
+                    var dev = await EnsureDevice(ct);
+                    var settings = CurrentSettings(); // Änderungen an Trigger, Position, Rate wirken sofort
+                    var cap = await CaptureOnce(dev, settings, ModeAuto.IsChecked == true, progress, ct);
+                    if (cap == null) break;
+                    round++; failures = 0;
+                    if (Running) NewRound();
+                    SetCapture(cap, keepNames: true, fit: View.Capture == null || AutoscaleToggle.IsChecked == true);
+                    if (detect && _decoders.Count == 0) DetectProtocols(quiet: true);
+                    _filePath = null;
+                    UpdateTitle();
+                    Status($"Aufnahme{(Running ? $" {round}" : "")}: {Units.Count(cap.Length)} Samples mit {Units.Frequency(cap.SampleRate)} = {Units.Time(cap.Duration)}{DecoderStatus()}");
+                    if (!Running) break;
+                    await Task.Delay(150, ct); // ruhiges Bild, etwa 2–3 Aufnahmen pro Sekunde
+                }
+                catch (Exception ex) when (Running && !ct.IsCancellationRequested)
+                {
+                    // Nur der Nutzer stoppt: jeder andere Fehler wird gemeldet, dann geht es weiter
+                    failures++;
+                    Status($"Übertragungsfehler ({ex.GetType().Name}: {ex.Message}) – verbinde neu und mache weiter …");
+                    if (_device != null) { await _device.DisposeAsync(); _device = null; _deviceKey = null; }
+                    await Task.Delay(Math.Min(3000, 300 * failures), ct);
+                }
+            }
         }
-        catch (OperationCanceledException) { Status(_frozen ? "Standbild – Dauerlauf angehalten. ▶ Start setzt fort." : "Gestoppt"); }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { Status("Gestoppt"); }
         catch (Exception ex)
         {
             Status("Fehler: " + ex.Message);
@@ -235,6 +242,7 @@ public partial class MainWindow : Window
         }
         finally
         {
+            StopRunIndicator();
             _runCts?.Dispose(); _runCts = null;
             RunButton.Content = "▶ Start";
         }
@@ -242,7 +250,7 @@ public partial class MainWindow : Window
 
     /// <summary>
     /// Eine Aufnahme. Trigger „Auto“: kommt keine Flanke, wird ohne Trigger aufgenommen.
-    /// Trigger „Normal“: es wird so lange neu gewartet, bis die Flanke kommt (oder Stopp/Standbild).
+    /// Trigger „Normal“: es wird so lange neu gewartet, bis die Flanke kommt (oder Stopp).
     /// </summary>
     private async Task<Capture?> CaptureOnce(ILogicDevice dev, CaptureSettings settings, bool auto, IProgress<string> progress, CancellationToken ct)
     {
@@ -251,7 +259,6 @@ public partial class MainWindow : Window
             try { return await dev.CaptureAsync(settings, progress, ct); }
             catch (NoDataException) when (settings.TriggerChannel >= 0)
             {
-                if (_frozen) return null;
                 if (auto)
                 {
                     Status("Kein Trigger – Auto-Aufnahme …");
@@ -275,6 +282,56 @@ public partial class MainWindow : Window
         }
     }
 
+    // ---------- Lauf-Anzeige: Strahlpunkt auf jeder Kurve und blinkende Lampe ----------
+    private readonly System.Windows.Threading.DispatcherTimer _sweepTimer = new() { Interval = TimeSpan.FromMilliseconds(33) };
+    private DateTime _sweepStart;
+    private int _rounds;
+    private const double SweepSeconds = 0.7;
+
+    private void StartRunIndicator()
+    {
+        _rounds = 0;
+        RunLamp.Visibility = Visibility.Visible;
+        RunLamp.Text = "● läuft";
+        RunLamp.Foreground = new SolidColorBrush(Color.FromRgb(0x2E, 0x9E, 0x55));
+        _sweepTimer.Tick -= SweepTick; _sweepTimer.Tick += SweepTick;
+        _sweepTimer.Start();
+    }
+
+    private void NewRound()
+    {
+        _rounds++;
+        _sweepStart = DateTime.Now; // jede neue Aufnahme startet den Strahl neu
+    }
+
+    private void StopRunIndicator()
+    {
+        _sweepTimer.Stop();
+        View.Sweep = null;
+        RunLamp.Visibility = Visibility.Collapsed;
+    }
+
+    private void SweepTick(object? sender, EventArgs e)
+    {
+        double t = (DateTime.Now - _sweepStart).TotalSeconds;
+        View.Sweep = _rounds > 0 && t < SweepSeconds ? t / SweepSeconds : null;
+        bool on = DateTime.Now.Millisecond < 600;
+        RunLamp.Text = $"{(on ? "●" : "○")} läuft · {_rounds}";
+    }
+
+    /// <summary>Aufnahme-Einstellungen aus der Leiste, bei jeder Aufnahme neu gelesen.</summary>
+    private CaptureSettings CurrentSettings()
+    {
+        int count = SamplesBox.SelectedItem is ComboBoxItem { Tag: int c } ? c : 100_000;
+        double rate = RateBox.SelectedItem is ComboBoxItem { Tag: double r } ? r : 10e6;
+        int trig = TriggerBox.SelectedIndex - 1;
+        // Vorlauf: Anteil der Aufnahme vor dem Trigger (Trigger-Position wie am Oszilloskop)
+        int percent = PositionBox.SelectedItem is ComboBoxItem { Tag: string p } ? int.Parse(p) : 0;
+        // Die Firmware wartet höchstens 1 s auf die Flanke (CONFIG_ANALYZER_TIMEOUT), danach wird neu gestartet
+        return new CaptureSettings(count, rate, trig, EdgeBox.SelectedIndex == 0, trig >= 0 ? 1 : 20,
+            PreTriggerSamples: (int)((long)count * percent / 100));
+    }
+
     /// <summary>Auto und Normal laufen wie am Oszilloskop dauernd, Einzel nimmt einmal auf.</summary>
     private bool Running => ModeSingle.IsChecked != true;
 
@@ -284,13 +341,6 @@ public partial class MainWindow : Window
         return ok.Count == 0 ? "" : " · " + string.Join(", ", ok);
     }
 
-    /// <summary>Standbild: Zoomt oder verschiebt der Nutzer im Dauerlauf, bleibt das aktuelle Bild stehen.</summary>
-    private void FreezeIfRunning()
-    {
-        if (_runCts == null || !Running || _frozen) return;
-        _frozen = true; // laufende Aufnahme endet noch sauber, wird aber nicht mehr angezeigt
-        Status("Standbild – Dauerlauf hält an …");
-    }
 
     /// <summary>
     /// Sucht in der aktuellen Aufnahme nacheinander I²C, SPI und UART auf noch freien Kanälen und fügt

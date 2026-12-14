@@ -244,6 +244,8 @@
         <Border DockPanel.Dock="Bottom" Background="#FFEEF1F5" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="10,5">
             <DockPanel>
                 <TextBlock x:Name="CursorText" DockPanel.Dock="Right" Foreground="{StaticResource Ink}" FontFamily="Consolas"/>
+                <TextBlock x:Name="RunLamp" DockPanel.Dock="Left" Margin="0,0,10,0" FontWeight="SemiBold" Visibility="Collapsed"
+                           ToolTip="Aufnahme läuft – Zähler der Aufnahmen"/>
                 <TextBlock x:Name="StatusText" Foreground="#FF4A5260" Text="Bereit" TextTrimming="CharacterEllipsis"/>
             </DockPanel>
         </Border>
