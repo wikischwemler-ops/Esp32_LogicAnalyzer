@@ -9,8 +9,17 @@ Logic Analyzer auf einem ESP32-S3 mit der offenen Firmware [ok-home/logic_analyz
 - **Leistung ESP32-S3:** 8 Kanäle bis 80 MHz (140.000 Messpunkte), mit PSRAM 8 Mio. Messpunkte bis 10 MHz
 - **5-V-Signale:** Eingangsstufe mit 74LVC245 an 3,3 V. Die GPIOs des ESP32-S3 vertragen nur 3,3 V.
 
+## Inhalt
+- `logic_analyzer/`: Quellcode von [ok-home/logic_analyzer](https://github.com/ok-home/logic_analyzer) (MIT-Lizenz, siehe `logic_analyzer/LICENSE`), als Git-Subtree übernommen, Stand `bfb15c2` vom 20.11.2026. Es ist eine ESP-IDF-Komponente mit Beispielprojekt in `logic_analyzer/logic_analyzer_example`.
+
+Auf neueren Stand bringen:
+```
+git remote add upstream-okhome https://github.com/ok-home/logic_analyzer.git
+git subtree pull --prefix=logic_analyzer upstream-okhome master --squash
+```
+
 ## Stand
-Das Repository ist angelegt. Firmware, Einstellungen und Schaltplan folgen, sobald die Boards da sind.
+Der Quellcode ist übernommen. Die Einstellungen für das diymore-Board (Pins, WLAN, SUMP), der Build und der Schaltplan der 5-V-Eingangsstufe folgen, sobald die Boards da sind.
 
 ## Branch-Namen
 Neue Branches nur zweistufig als `xxx/yyy`: `xxx` = Präfix (`feat`, `fix`, `docs`, `chore`, `refactor`, `test`, `ci` oder der Windows-Benutzer wie `hp840g6`), `yyy` = funktionaler Name, z. B. `feat/logic-analyzer`. Flache Namen wie `fix-xyz` und tiefere wie `feat/a/b` werden beim Push abgelehnt.
