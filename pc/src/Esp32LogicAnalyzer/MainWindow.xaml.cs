@@ -22,6 +22,10 @@ public partial class MainWindow : Window
 
     private const string DemoItem = "Demo-Gerät";
     private const string WlanItem = "WLAN (Websocket)";
+    private const string FoundSuffix = " – Logic Analyzer";
+    // COM-Port -> true, wenn dort ein SUMP-Gerät geantwortet hat (false: geprüft, keine Antwort)
+    private readonly Dictionary<string, bool> _probed = [];
+    private bool _scanning;
 
     private readonly Settings _settings = Settings.Load();
     private ILogicDevice? _device;
@@ -33,14 +37,17 @@ public partial class MainWindow : Window
     private readonly List<DecoderInstance> _decoders = [];
     private string? _filePath;
     private bool _updatingScroll;
+    private bool _frozen;
 
     public MainWindow()
     {
         InitializeComponent();
         FillDevices();
         FillLists(null);
+        Loaded += async (_, _) => await ScanPortsAsync(selectFound: true);
         HostBox.Text = _settings.Host;
         View.ViewChanged += (_, _) => UpdateScrollBar();
+        View.UserNavigated += (_, _) => FreezeIfRunning();
         View.CursorsChanged += (_, _) => UpdateCursorText();
         View.NameDoubleClick += View_NameDoubleClick;
         View.MouseRightButtonUp += View_MouseRightButtonUp;
@@ -53,16 +60,55 @@ public partial class MainWindow : Window
 
     private void FillDevices()
     {
-        string? keep = DeviceBox.SelectedItem as string ?? _settings.Device;
+        string? keep = DeviceBox.SelectedItem is string cur ? PortOf(cur) : PortOf(_settings.Device);
         DeviceBox.Items.Clear();
         DeviceBox.Items.Add(DemoItem);
         foreach (var p in SerialPort.GetPortNames().Distinct().OrderBy(p => p.Length).ThenBy(p => p))
-            DeviceBox.Items.Add(p);
+            DeviceBox.Items.Add(_probed.TryGetValue(p, out bool found) && found ? p + FoundSuffix : p);
         DeviceBox.Items.Add(WlanItem);
-        DeviceBox.SelectedItem = keep != null && DeviceBox.Items.Contains(keep) ? keep : DemoItem;
+        string? sel = DeviceBox.Items.Cast<string>().FirstOrDefault(i => PortOf(i) == keep);
+        DeviceBox.SelectedItem = sel ?? DemoItem;
     }
 
-    private void DeviceBox_DropDownOpened(object? sender, EventArgs e) => FillDevices();
+    /// <summary>„COM14 – Logic Analyzer“ -> „COM14“; andere Einträge bleiben unverändert.</summary>
+    private static string? PortOf(string? item) =>
+        item != null && item.EndsWith(FoundSuffix) ? item[..^FoundSuffix.Length] : item;
+
+    /// <summary>Prüft alle noch nicht geprüften COM-Ports mit der SUMP-Kennungsabfrage.</summary>
+    private async Task ScanPortsAsync(bool selectFound)
+    {
+        if (_scanning) return;
+        _scanning = true;
+        try
+        {
+            var ports = SerialPort.GetPortNames().Distinct()
+                .Where(p => !_probed.ContainsKey(p) && p != _deviceKey).ToList();
+            if (ports.Count == 0) return;
+            Status("Suche Logic Analyzer an den COM-Ports …");
+            var results = await Task.WhenAll(ports.Select(p =>
+                Task.Run(() => (p, ok: SumpDevice.Probe(p, TimeSpan.FromSeconds(1.5))))));
+            foreach (var (p, ok) in results) _probed[p] = ok;
+
+            var found = results.Where(r => r.ok).Select(r => r.p).ToList();
+            bool userChoseDevice = DeviceBox.SelectedItem is string cur && cur != DemoItem && PortOf(cur) != _settings.Device;
+            FillDevices();
+            if (found.Count > 0 && selectFound && !userChoseDevice && _device == null)
+            {
+                string? pick = found.Contains(_settings.Device ?? "") ? _settings.Device : found[0];
+                DeviceBox.SelectedItem = DeviceBox.Items.Cast<string>().FirstOrDefault(i => PortOf(i) == pick);
+            }
+            Status(found.Count > 0
+                ? "Logic Analyzer erkannt: " + string.Join(", ", found)
+                : "Kein Logic Analyzer an den COM-Ports gefunden");
+        }
+        finally { _scanning = false; }
+    }
+
+    private async void DeviceBox_DropDownOpened(object? sender, EventArgs e)
+    {
+        FillDevices();
+        await ScanPortsAsync(selectFound: false);
+    }
 
     private void DeviceBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -73,7 +119,7 @@ public partial class MainWindow : Window
     private void HostBox_TextChanged(object sender, TextChangedEventArgs e) { }
 
     private string CurrentDeviceKey() =>
-        DeviceBox.SelectedItem as string == WlanItem ? "ws:" + HostBox.Text.Trim() : DeviceBox.SelectedItem as string ?? DemoItem;
+        DeviceBox.SelectedItem as string == WlanItem ? "ws:" + HostBox.Text.Trim() : PortOf(DeviceBox.SelectedItem as string) ?? DemoItem;
 
     private async Task<ILogicDevice> EnsureDevice(CancellationToken ct)
     {
@@ -145,21 +191,37 @@ public partial class MainWindow : Window
     {
         if (_runCts != null) { _runCts.Cancel(); return; }
         _runCts = new CancellationTokenSource();
+        var ct = _runCts.Token;
+        _frozen = false;
         RunButton.Content = "■ Stopp";
         try
         {
-            var dev = await EnsureDevice(_runCts.Token);
+            var dev = await EnsureDevice(ct);
             int count = SamplesBox.SelectedItem is ComboBoxItem { Tag: int c } ? c : 100_000;
             double rate = RateBox.SelectedItem is ComboBoxItem { Tag: double r } ? r : 10e6;
-            var settings = new CaptureSettings(count, rate, TriggerBox.SelectedIndex - 1, EdgeBox.SelectedIndex == 0);
+            int trig = TriggerBox.SelectedIndex - 1;
+            bool auto = trig >= 0 && AutoTriggerToggle.IsChecked == true;
+            // Die Firmware wartet höchstens 1 s auf die Flanke (CONFIG_ANALYZER_TIMEOUT), danach wird neu gestartet
+            var settings = new CaptureSettings(count, rate, trig, EdgeBox.SelectedIndex == 0, trig >= 0 ? 1 : 20);
             var progress = new Progress<string>(Status);
-            var cap = await dev.CaptureAsync(settings, progress, _runCts.Token);
-            SetCapture(cap, keepNames: true);
-            _filePath = null;
-            UpdateTitle();
-            Status($"Aufnahme: {Units.Count(cap.Length)} Samples mit {Units.Frequency(cap.SampleRate)} = {Units.Time(cap.Duration)}");
+            int round = 0;
+            bool detectOnce = _decoders.Count == 0;
+            // Dauerlauf: Aufnahme wiederholen bis Stopp oder Standbild
+            do
+            {
+                var cap = await CaptureOnce(dev, settings, auto, progress, ct);
+                if (cap == null || _frozen) break; // Standbild: diese Aufnahme nicht mehr zeigen
+                round++;
+                SetCapture(cap, keepNames: true, fit: round == 1 || AutoscaleToggle.IsChecked == true);
+                if (detectOnce) { detectOnce = false; DetectProtocols(quiet: true); }
+                _filePath = null;
+                UpdateTitle();
+                Status($"Aufnahme{(ContinuousToggle.IsChecked == true ? $" {round}" : "")}: {Units.Count(cap.Length)} Samples mit {Units.Frequency(cap.SampleRate)} = {Units.Time(cap.Duration)}{DecoderStatus()}");
+                if (ContinuousToggle.IsChecked == true) await Task.Delay(30, ct);
+            } while (ContinuousToggle.IsChecked == true && !_frozen);
+            if (_frozen) Status("Standbild – Dauerlauf angehalten. ▶ Start setzt fort.");
         }
-        catch (OperationCanceledException) { Status("Abgebrochen"); }
+        catch (OperationCanceledException) { Status(_frozen ? "Standbild – Dauerlauf angehalten. ▶ Start setzt fort." : "Gestoppt"); }
         catch (Exception ex)
         {
             Status("Fehler: " + ex.Message);
@@ -172,19 +234,97 @@ public partial class MainWindow : Window
         }
     }
 
-    private void SetCapture(Capture cap, bool keepNames)
+    /// <summary>
+    /// Eine Aufnahme. Trigger „Auto“: kommt keine Flanke, wird ohne Trigger aufgenommen.
+    /// Trigger „Normal“: es wird so lange neu gewartet, bis die Flanke kommt (oder Stopp/Standbild).
+    /// </summary>
+    private async Task<Capture?> CaptureOnce(ILogicDevice dev, CaptureSettings settings, bool auto, IProgress<string> progress, CancellationToken ct)
+    {
+        while (true)
+        {
+            try { return await dev.CaptureAsync(settings, progress, ct); }
+            catch (NoDataException) when (settings.TriggerChannel >= 0)
+            {
+                if (_frozen) return null;
+                if (auto)
+                {
+                    Status("Kein Trigger – Auto-Aufnahme …");
+                    return await dev.CaptureAsync(settings with { TriggerChannel = -1 }, progress, ct);
+                }
+                Status($"Warte auf Trigger an D{settings.TriggerChannel} …");
+            }
+        }
+    }
+
+    private string DecoderStatus()
+    {
+        var ok = _decoders.Where(d => d.Error == null && d.Result.Count > 0).Select(d => $"{d.Decoder.Name} ({d.Summary})").ToList();
+        return ok.Count == 0 ? "" : " · " + string.Join(", ", ok);
+    }
+
+    /// <summary>Standbild: Zoomt oder verschiebt der Nutzer im Dauerlauf, bleibt das aktuelle Bild stehen.</summary>
+    private void FreezeIfRunning()
+    {
+        if (_runCts == null || ContinuousToggle.IsChecked != true || _frozen) return;
+        _frozen = true; // laufende Aufnahme endet noch sauber, wird aber nicht mehr angezeigt
+        Status("Standbild – Dauerlauf hält an …");
+    }
+
+    /// <summary>
+    /// Sucht in der aktuellen Aufnahme nacheinander I²C, SPI und UART auf noch freien Kanälen und fügt
+    /// für jeden Fund eine Dekoderzeile hinzu. Die Pins bleiben auf „Auto“ und lassen sich im Dialog festlegen.
+    /// </summary>
+    private void DetectProtocols(bool quiet)
+    {
+        if (_capture == null) { if (!quiet) Status("Erst eine Aufnahme machen, dann erkennen."); return; }
+        var used = new HashSet<int>(_decoders.SelectMany(d => d.Effective.Values).Where(v => v >= 0));
+        var found = new List<string>();
+        foreach (var id in new[] { "i2c", "spi", "uart", "uart", "uart" }) // bis zu drei UARTs
+        {
+            var d = DecoderRegistry.Find(id)!;
+            var inst = NewAutoInstance(d);
+            inst.Exclude.UnionWith(used);
+            inst.Run(_capture);
+            if (inst.Error != null || inst.Result.Count == 0) continue;
+            _decoders.Add(inst);
+            used.UnionWith(inst.Effective.Values.Where(v => v >= 0));
+            found.Add($"{d.Name} ({inst.Summary})");
+        }
+        View.Refresh();
+        if (!quiet || found.Count > 0)
+            Status(found.Count == 0 ? "Kein UART-, I²C- oder SPI-Signal erkannt" : "Erkannt: " + string.Join(", ", found));
+    }
+
+    private static DecoderInstance NewAutoInstance(LogicAnalyzer.Core.Decoders.Decoder d)
+    {
+        var inst = new DecoderInstance(d);
+        foreach (var c in d.Channels) inst.Channels[c.Key] = DecoderInstance.AutoChannel;
+        foreach (var o in d.Options) inst.Options[o.Key] = o.Default;
+        return inst;
+    }
+
+    private void Detect_Click(object sender, RoutedEventArgs e) => DetectProtocols(quiet: false);
+
+    private void SetCapture(Capture cap, bool keepNames, bool fit = true)
     {
         _capture = cap;
         if (!keepNames) { _names = Enumerable.Range(0, 16).Select(i => $"D{i}").ToArray(); _visible = Enumerable.Repeat(true, 16).ToArray(); }
         RunDecoders();
-        View.SetData(cap, _names, _visible, _decoders, fit: true);
+        View.SetData(cap, _names, _visible, _decoders, fit: fit);
         UpdateCursorText();
     }
 
     private void RunDecoders()
     {
         if (_capture == null) return;
-        foreach (var d in _decoders) d.Run(_capture);
+        var used = new HashSet<int>();
+        foreach (var d in _decoders)
+        {
+            d.Exclude.Clear();
+            d.Exclude.UnionWith(used);
+            d.Run(_capture);
+            used.UnionWith(d.Effective.Values.Where(v => v >= 0));
+        }
     }
 
     // ---------- Ansicht ----------
@@ -295,6 +435,8 @@ public partial class MainWindow : Window
     private void AddDecoder_Click(object sender, RoutedEventArgs e)
     {
         var menu = new ContextMenu { PlacementTarget = (UIElement)sender, Placement = PlacementMode.Bottom };
+        menu.Items.Add(MenuItem("Automatisch erkennen (I²C, SPI, UART)", () => DetectProtocols(quiet: false)));
+        menu.Items.Add(new Separator());
         foreach (var d in DecoderRegistry.All)
         {
             var dec = d;
@@ -308,9 +450,12 @@ public partial class MainWindow : Window
         var inst = new DecoderInstance(d);
         int n = _capture?.ChannelCount ?? 8;
         inst.SuggestChannels(_names, n);
-        if (Dialogs.EditDecoder(this, inst, n, _names, isNew: true) != Dialogs.DecoderResult.Ok) return;
+        if (d.SupportsAutoChannel)
+            inst = NewAutoInstance(d); // Pins und Einstellungen sucht der Dekoder selbst; ändern per Klick auf die Dekoderzeile
+        else if (Dialogs.EditDecoder(this, inst, n, _names, isNew: true) != Dialogs.DecoderResult.Ok) return;
         _decoders.Add(inst);
-        if (_capture != null) inst.Run(_capture);
+        RunDecoders();
+        if (_capture != null && inst.Error != null) Status($"{d.Name}: {inst.Error}");
         View.Refresh();
     }
 
@@ -319,7 +464,7 @@ public partial class MainWindow : Window
         var inst = _decoders[index];
         var r = Dialogs.EditDecoder(this, inst, _capture?.ChannelCount ?? 8, _names, isNew: false);
         if (r == Dialogs.DecoderResult.Remove) _decoders.RemoveAt(index);
-        else if (r == Dialogs.DecoderResult.Ok && _capture != null) inst.Run(_capture);
+        else if (r == Dialogs.DecoderResult.Ok) { inst.ResetAuto(); RunDecoders(); }
         View.Refresh();
     }
 
@@ -462,7 +607,7 @@ public partial class MainWindow : Window
 
     private void SaveSettings()
     {
-        _settings.Device = DeviceBox.SelectedItem as string;
+        _settings.Device = PortOf(DeviceBox.SelectedItem as string);
         _settings.Host = HostBox.Text.Trim();
         if (SamplesBox.SelectedItem is ComboBoxItem { Tag: int c }) _settings.Samples = c;
         if (RateBox.SelectedItem is ComboBoxItem { Tag: double r }) _settings.Rate = r;

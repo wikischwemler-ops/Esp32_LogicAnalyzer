@@ -1,4 +1,4 @@
-namespace LogicAnalyzer.Core.Decoders;
+﻿namespace LogicAnalyzer.Core.Decoders;
 
 public sealed class I2cDecoder : Decoder
 {
@@ -10,6 +10,43 @@ public sealed class I2cDecoder : Decoder
         new("addr", "Adressformat", "7 Bit", ["7 Bit", "8 Bit"]),
     ];
     public override string[] Rows { get; } = ["I²C"];
+
+    public override bool SupportsAutoChannel => true;
+
+    /// <summary>
+    /// Probiert alle Kanalpaare (SCL, SDA). Ein Paar zählt, wenn mindestens eine Adresse mit ACK entsteht;
+    /// es gewinnt das Paar mit den meisten ACKs (NACKs zählen dagegen).
+    /// </summary>
+    public override Dictionary<string, int>? AutoDetect(Capture c, IReadOnlyDictionary<string, int> fixedChannels,
+        IReadOnlyDictionary<string, string> options, IReadOnlySet<int> exclude)
+    {
+        var active = ActiveChannels(c, 6, exclude);
+        int fs = Fixed(fixedChannels, "scl"), fd = Fixed(fixedChannels, "sda");
+        int[] scls = fs >= 0 ? [fs] : active, sdas = fd >= 0 ? [fd] : active;
+        int bestScl = -1, bestSda = -1, bestScore = 0;
+        foreach (int scl in scls)
+            foreach (int sda in sdas)
+            {
+                if (scl == sda) continue;
+                int score = Score(c, scl, sda, options);
+                if (score > bestScore) { bestScore = score; bestScl = scl; bestSda = sda; }
+            }
+        return bestScl < 0 ? null : new() { ["scl"] = bestScl, ["sda"] = bestSda };
+    }
+
+    /// <summary>Wie gut passt das Paar? 0 = kein I²C.</summary>
+    internal int Score(Capture c, int scl, int sda, IReadOnlyDictionary<string, string> options)
+    {
+        var list = Decode(c, new Dictionary<string, int> { ["scl"] = scl, ["sda"] = sda }, options);
+        int addr = list.Count(a => a.Kind == AnnotationKind.Address);
+        int acks = list.Count(a => a.Kind == AnnotationKind.Ack);
+        int nacks = list.Count(a => a.Text == "NACK");
+        if (addr == 0 || acks == 0 || acks < nacks) return 0;
+        return Math.Max(0, 2 * acks + addr - 3 * nacks);
+    }
+
+    public override string Summary(Capture c, IReadOnlyDictionary<string, int> channels, IReadOnlyDictionary<string, string> options) =>
+        $"SCL D{Ch(channels, "scl")} · SDA D{Ch(channels, "sda")}";
 
     public override List<Annotation> Decode(Capture c, IReadOnlyDictionary<string, int> channels, IReadOnlyDictionary<string, string> options)
     {

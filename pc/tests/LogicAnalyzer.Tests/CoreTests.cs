@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Text;
 using LogicAnalyzer.Core;
 using LogicAnalyzer.Core.Decoders;
@@ -92,6 +92,109 @@ public class DecoderTests
         d.Run(new Capture(w.Samples, rate, 8));
         Assert.Null(d.Error);
         Assert.Equal("'H' 'a' 'l' 'l' 'o'", string.Join(" ", d.Result.Select(a => a.Text)));
+    }
+
+    [Theory] // Baudrate automatisch erkennen
+    [InlineData(115200, 10e6)]
+    [InlineData(9600, 1e6)]
+    [InlineData(57600, 4e6)]
+    [InlineData(1_000_000, 16e6)]
+    public void Uart_erkennt_Baudrate_selbst(int baud, double rate)
+    {
+        var w = new SignalWriter(new ushort[(int)(rate / baud * 14 * 12) + 1000], rate);
+        w.Uart(0, 200, baud, Encoding.ASCII.GetBytes("Hallo ESP32"));
+        var inst = Make("uart", new() { ["rx"] = 0 }, new() { ["baud"] = "auto", ["format"] = "ascii" });
+        inst.Run(new Capture(w.Samples, rate, 8));
+        Assert.Null(inst.Error);
+        Assert.Equal("'H' 'a' 'l' 'l' 'o' ' ' 'E' 'S' 'P' '3' '2'", string.Join(" ", inst.Result.Select(a => a.Text)));
+        Assert.Equal(baud, UartDecoder.DetectBaud(new Capture(w.Samples, rate, 8), 0));
+    }
+
+    [Fact] // Kanal und Baudrate ohne Vorgabe finden
+    public void Uart_findet_Kanal_und_Baudrate_selbst()
+    {
+        var w = new SignalWriter(new ushort[(int)(1e6 / 9600 * 14 * 8) + 1000], 1e6);
+        w.Uart(5, 200, 9600, Encoding.ASCII.GetBytes("Hi ESP"));
+        for (int i = 0; i < w.Samples.Length; i += 700) w.Samples[i] |= 1 << 2; // Störer auf Kanal 2
+        var inst = Make("uart", new() { ["rx"] = DecoderInstance.AutoChannel }, new() { ["format"] = "ascii" });
+        inst.Run(new Capture(w.Samples, 1e6, 8));
+        Assert.Null(inst.Error);
+        Assert.Equal(5, inst.Effective["rx"]);
+        Assert.Equal("'H' 'i' ' ' 'E' 'S' 'P'", string.Join(" ", inst.Result.Select(a => a.Text)));
+        Assert.Equal("D5 · 9600 Bd", inst.Summary);
+    }
+
+    [Fact] // alle drei Protokolle finden ihre Kanäle in der Demo-Aufnahme selbst
+    public void Demo_Protokolle_werden_automatisch_gefunden()
+    {
+        var cap = new DemoDevice().CaptureAsync(new CaptureSettings(100_000, 10e6), null, default).Result;
+        DecoderInstance Auto(string id)
+        {
+            var d = DecoderRegistry.Find(id)!;
+            var inst = new DecoderInstance(d);
+            foreach (var c in d.Channels) inst.Channels[c.Key] = DecoderInstance.AutoChannel;
+            inst.Run(cap);
+            Assert.Null(inst.Error);
+            return inst;
+        }
+        var uart = Auto("uart");
+        Assert.Equal(0, uart.Effective["rx"]);
+        var i2c = Auto("i2c");
+        Assert.Equal((1, 2), (i2c.Effective["scl"], i2c.Effective["sda"]));
+        Assert.Contains(i2c.Result, a => a.Text == "Adr. 0x3C W");
+        var spi = Auto("spi");
+        Assert.Equal((3, 4, 5, 6), (spi.Effective["clk"], spi.Effective["mosi"], spi.Effective["miso"], spi.Effective["cs"]));
+        Assert.Equal("0x9F 0x00 0x00", string.Join(" ", spi.Result.Where(a => a.Row == 0).Select(a => a.Text)));
+        Assert.Equal("0xFF 0xEF 0x40", string.Join(" ", spi.Result.Where(a => a.Row == 1).Select(a => a.Text)));
+        Assert.EndsWith("Modus 0", spi.Summary);
+    }
+
+    [Fact] // wie am echten ESP32: UART auf D10 (und als Kopie auf D0), 1-kHz-Takt auf D9
+    public void Takt_wird_nicht_als_Uart_erkannt()
+    {
+        const double rate = 1e6;
+        var w = new SignalWriter(new ushort[30_000], rate);
+        w.Clock(9, 1000);
+        w.Uart(10, 5000, 115200, Encoding.ASCII.GetBytes("Hallo ESP32\r\n"));
+        for (int i = 0; i < w.Samples.Length; i++) if ((w.Samples[i] >> 10 & 1) != 0) w.Samples[i] |= 1; // Brücke D10 -> D0
+        var cap = new Capture(w.Samples, rate, 16);
+        var uart = new DecoderInstance(new UartDecoder());
+        uart.Channels["rx"] = DecoderInstance.AutoChannel;
+        uart.Exclude.UnionWith([0, 10]); // beide UART-Leitungen schon vergeben
+        uart.Run(cap);
+        Assert.NotNull(uart.Error); // D9 (Takt) darf nicht als UART gelten
+        var spi = new DecoderInstance(new SpiDecoder());
+        foreach (var c in spi.Decoder.Channels) spi.Channels[c.Key] = DecoderInstance.AutoChannel;
+        spi.Run(cap);
+        Assert.NotNull(spi.Error); // UART-Kopie ist kein SPI
+    }
+
+    [Fact] // vom Nutzer festgelegte Pins bleiben, nur der Rest wird gesucht
+    public void Spi_behaelt_festgelegte_Pins()
+    {
+        var cap = new DemoDevice().CaptureAsync(new CaptureSettings(100_000, 10e6), null, default).Result;
+        var inst = new DecoderInstance(new SpiDecoder());
+        inst.Channels["clk"] = 3; inst.Channels["mosi"] = 5; // MOSI/MISO vertauscht festgelegt
+        inst.Channels["miso"] = DecoderInstance.AutoChannel; inst.Channels["cs"] = DecoderInstance.AutoChannel;
+        inst.Run(cap);
+        Assert.Null(inst.Error);
+        Assert.Equal((3, 5, 4, 6), (inst.Effective["clk"], inst.Effective["mosi"], inst.Effective["miso"], inst.Effective["cs"]));
+    }
+
+    [Fact] // CLK invertiert = Ruhepegel high, Daten wechseln auf steigender Flanke -> Modus 2
+    public void Spi_erkennt_Modus_aus_dem_Signal()
+    {
+        var w = new SignalWriter(new ushort[4000], 10e6);
+        w.Spi(0, 1, 2, 3, 200, 1e6, [0xA5, 0x3C], [0x5A, 0xC3]);
+        for (int i = 0; i < w.Samples.Length; i++) w.Samples[i] ^= 1; // CLK invertieren
+        var cap = new Capture(w.Samples, 10e6, 8);
+        Assert.Equal(2, SpiDecoder.DetectMode(cap, 0, 1, 2, 3));
+        var inst = new DecoderInstance(new SpiDecoder());
+        foreach (var c in inst.Decoder.Channels) inst.Channels[c.Key] = DecoderInstance.AutoChannel;
+        inst.Run(cap);
+        Assert.Null(inst.Error);
+        Assert.Equal("0xA5 0x3C", string.Join(" ", inst.Result.Where(a => a.Row == 0).Select(a => a.Text)));
+        Assert.Equal("0x5A 0xC3", string.Join(" ", inst.Result.Where(a => a.Row == 1).Select(a => a.Text)));
     }
 
     [Fact]

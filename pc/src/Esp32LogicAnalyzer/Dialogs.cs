@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
 using LogicAnalyzer.Core.Decoders;
 
@@ -64,10 +64,15 @@ internal static class Dialogs
         foreach (var c in d.Channels)
         {
             var cb = new ComboBox();
+            bool auto = d.SupportsAutoChannel;
             cb.Items.Add(c.Optional ? "– (nicht benutzt)" : "– bitte wählen");
+            if (auto) cb.Items.Add("Auto (im Signal suchen)");
+            int offset = auto ? 2 : 1;
             for (int i = 0; i < channelCount; i++)
                 cb.Items.Add(i < names.Count && !string.IsNullOrWhiteSpace(names[i]) && names[i] != $"D{i}" ? $"D{i} ({names[i]})" : $"D{i}");
-            cb.SelectedIndex = inst.Channels.TryGetValue(c.Key, out var v) && v >= 0 && v < channelCount ? v + 1 : 0;
+            inst.Channels.TryGetValue(c.Key, out var v);
+            cb.SelectedIndex = auto && v == DecoderInstance.AutoChannel ? 1 : v >= 0 && v < channelCount ? v + offset : 0;
+            cb.Tag = offset;
             chBoxes[c.Key] = cb;
             AddRow(c.Label + (c.Optional ? " (optional)" : ""), cb);
         }
@@ -94,7 +99,13 @@ internal static class Dialogs
         w.ShowDialog();
         if (result == DecoderResult.Ok)
         {
-            foreach (var (key, cb) in chBoxes) inst.Channels[key] = cb.SelectedIndex - 1;
+            foreach (var (key, cb) in chBoxes)
+            {
+                int offset = (int)cb.Tag;
+                inst.Channels[key] = cb.SelectedIndex == 0 ? -1
+                    : offset == 2 && cb.SelectedIndex == 1 ? DecoderInstance.AutoChannel
+                    : cb.SelectedIndex - offset;
+            }
             foreach (var (key, cb) in optBoxes) inst.Options[key] = cb.Text;
         }
         return result;

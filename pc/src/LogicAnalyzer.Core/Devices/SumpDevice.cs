@@ -1,4 +1,4 @@
-using System.IO.Ports;
+﻿using System.IO.Ports;
 using System.Text;
 
 namespace LogicAnalyzer.Core.Devices;
@@ -33,6 +33,44 @@ public sealed class SumpDevice : ILogicDevice
         return new SumpDevice(port.BaseStream, portName, port);
     }
 
+    /// <summary>
+    /// Schickt Reset und Kennungsabfrage an einen COM-Port und prüft, ob ein SUMP-Gerät („1ALS“) antwortet.
+    /// Der Port wird nur kurz geöffnet; ist er belegt oder bleibt die Antwort aus, ist das Ergebnis false.
+    /// </summary>
+    public static bool Probe(string portName, TimeSpan timeout, int baud = DefaultBaud)
+    {
+        try
+        {
+            using var port = new SerialPort(portName, baud, Parity.None, 8, StopBits.One)
+            {
+                ReadTimeout = 100, WriteTimeout = 500, DtrEnable = false, RtsEnable = false,
+            };
+            port.Open();
+            var end = DateTime.UtcNow + timeout;
+            var buf = new byte[4];
+            // Kennung kommt direkt nach der Abfrage; bei Zeitablauf Abfrage wiederholen
+            while (DateTime.UtcNow < end)
+            {
+                port.DiscardInBuffer();
+                port.Write([SumpProtocol.Reset, SumpProtocol.Reset, SumpProtocol.Reset, SumpProtocol.Reset, SumpProtocol.Reset, SumpProtocol.Query], 0, 6);
+                var round = DateTime.UtcNow.AddMilliseconds(300);
+                int got = 0;
+                while (got < 4 && DateTime.UtcNow < round)
+                {
+                    try { got += port.Read(buf, got, 4 - got); }
+                    catch (TimeoutException) { }
+                }
+                if (got == 4)
+                {
+                    string ids = Encoding.ASCII.GetString(buf);
+                    if (ids is "1ALS" or "1SLO") return true;
+                }
+            }
+            return false;
+        }
+        catch { return false; }
+    }
+
     public string DisplayName { get; }
     public DeviceInfo? Info { get; private set; }
 
@@ -63,9 +101,25 @@ public sealed class SumpDevice : ILogicDevice
         return Info;
     }, ct);
 
+    // Nach einem Abbruch kann der ESP32 noch auf den Trigger warten oder Daten senden: bis dahin nicht neu starten
+    private DateTime _quietAfter = DateTime.MinValue;
+
     public Task<Capture> CaptureAsync(CaptureSettings s, IProgress<string>? progress, CancellationToken ct) => Task.Run(() =>
     {
         var info = Info ?? throw new DeviceException("Nicht verbunden");
+        var wait = _quietAfter - DateTime.UtcNow;
+        if (wait > TimeSpan.Zero) Thread.Sleep(wait);
+        DrainUntilQuiet(TimeSpan.FromMilliseconds(60), TimeSpan.FromSeconds(5));
+        try { return CaptureCore(s, info, progress, ct); }
+        catch (OperationCanceledException)
+        {
+            _quietAfter = DateTime.UtcNow.AddSeconds(s.TimeoutSeconds + 0.3);
+            throw;
+        }
+    }, ct);
+
+    private Capture CaptureCore(CaptureSettings s, DeviceInfo info, IProgress<string>? progress, CancellationToken ct)
+    {
         int count = SumpProtocol.AlignCount(s.SampleCount);
         foreach (var cmd in SumpProtocol.CaptureCommands(s with { SampleCount = count }, info.Channels))
             Write(cmd);
@@ -73,12 +127,28 @@ public sealed class SumpDevice : ILogicDevice
 
         int bps = info.Channels > 8 ? 2 : 1;
         // Wartezeit auf den Trigger + Übertragung (10 Bit je Byte)
-        var budget = TimeSpan.FromSeconds(s.TimeoutSeconds + 2 + count * bps * 10.0 / DefaultBaud * 2);
+        var budget = TimeSpan.FromSeconds(s.TimeoutSeconds + 0.5 + count * bps * 10.0 / DefaultBaud * 2);
         var raw = ReadExact(count * bps, budget, ct, n => progress?.Report($"Empfange {n * 100L / (count * bps)} %"));
         var samples = SumpProtocol.UnpackReversed(raw, info.Channels, count);
         double rate = SumpProtocol.RateFromDivider(SumpProtocol.Divider(s.SampleRate));
         return new Capture(samples, rate, Math.Min(info.Channels, 16), s.TriggerChannel >= 0 ? 0 : -1);
-    }, ct);
+    }
+
+    /// <summary>Liest und verwirft, bis <paramref name="quiet"/> lang nichts mehr kommt (höchstens <paramref name="max"/>).</summary>
+    private void DrainUntilQuiet(TimeSpan quiet, TimeSpan max)
+    {
+        if (_owner is SerialPort sp && sp.IsOpen && sp.BytesToRead == 0) return;
+        var buf = new byte[4096];
+        var end = DateTime.UtcNow + max;
+        var lastData = DateTime.UtcNow;
+        while (DateTime.UtcNow < end && DateTime.UtcNow - lastData < quiet)
+        {
+            int n;
+            try { n = _stream.Read(buf, 0, buf.Length); }
+            catch (TimeoutException) { n = 0; }
+            if (n > 0) lastData = DateTime.UtcNow; else Thread.Sleep(5);
+        }
+    }
 
     private void Write(byte[] data)
     {
@@ -128,9 +198,9 @@ public sealed class SumpDevice : ILogicDevice
         {
             ct.ThrowIfCancellationRequested();
             if (DateTime.UtcNow > end)
-                throw new DeviceException(got == 0
-                    ? "Keine Antwort vom Gerät (Zeitüberschreitung)"
-                    : $"Übertragung unvollständig: {got} von {count} Byte");
+                throw got == 0
+                    ? new NoDataException("Keine Antwort vom Gerät (Zeitüberschreitung)")
+                    : new DeviceException($"Übertragung unvollständig: {got} von {count} Byte");
             int n;
             try { n = _stream.Read(buf, got, count - got); }
             catch (TimeoutException) { continue; }

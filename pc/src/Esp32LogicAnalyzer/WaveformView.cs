@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -33,6 +33,8 @@ public sealed class WaveformView : FrameworkElement
     public event EventHandler? ViewChanged;
     public event EventHandler? CursorsChanged;
     public event EventHandler<Hit>? NameDoubleClick;
+    /// <summary>Der Nutzer hat gezoomt oder verschoben (nicht bei automatischem Einpassen).</summary>
+    public event EventHandler? UserNavigated;
 
     public WaveformView()
     {
@@ -92,6 +94,7 @@ public sealed class WaveformView : FrameworkElement
         _viewStart = anchor - (xPixel - NameWidth) * _spp;
         Clamp();
         Changed();
+        UserNavigated?.Invoke(this, EventArgs.Empty);
     }
 
     public void Zoom(double factor) => ZoomAt(factor, NameWidth + TraceWidth / 2);
@@ -111,6 +114,7 @@ public sealed class WaveformView : FrameworkElement
         _viewStart = sample;
         Clamp();
         Changed();
+        UserNavigated?.Invoke(this, EventArgs.Empty);
     }
 
     public void SetCursors(bool on)

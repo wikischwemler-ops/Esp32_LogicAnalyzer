@@ -1,4 +1,4 @@
-namespace LogicAnalyzer.Core.Devices;
+﻿namespace LogicAnalyzer.Core.Devices;
 
 /// <summary>Einstellungen einer Aufnahme.</summary>
 /// <param name="TriggerChannel">Kanal 0–15 oder -1 für sofortigen Start.</param>
@@ -22,7 +22,10 @@ public interface ILogicDevice : IAsyncDisposable
     bool SupportsRate(double hz) => true;
 }
 
-public sealed class DeviceException(string message, Exception? inner = null) : Exception(message, inner);
+public class DeviceException(string message, Exception? inner = null) : Exception(message, inner);
+
+/// <summary>Das Gerät hat gar nichts geschickt, z. B. weil der Trigger nicht kam.</summary>
+public sealed class NoDataException(string message) : DeviceException(message);
 
 /// <summary>Packt die Rohbytes des ESP32 in Samples aus (vorwärts, wie über WLAN gesendet).</summary>
 public static class SamplePacking

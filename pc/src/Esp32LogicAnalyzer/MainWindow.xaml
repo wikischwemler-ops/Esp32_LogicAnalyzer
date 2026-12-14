@@ -56,8 +56,14 @@
                     <ComboBoxItem Content="↑ steigt" IsSelected="True"/>
                     <ComboBoxItem Content="↓ fällt"/>
                 </ComboBox>
+                <ToggleButton x:Name="AutoTriggerToggle" Style="{StaticResource ToolToggle}" Content="Auto" IsChecked="True"
+                              ToolTip="Auto-Trigger: Kommt innerhalb von ca. 1 s keine Flanke, wird trotzdem aufgenommen und angezeigt (wie beim Oszilloskop). Aus: es wird bis zur Flanke gewartet."/>
                 <Button x:Name="RunButton" Style="{StaticResource Tool}" Content="▶ Start" Click="Run_Click" MinWidth="80"
                         FontWeight="SemiBold" ToolTip="Aufnahme starten/stoppen (Leertaste)"/>
+                <ToggleButton x:Name="ContinuousToggle" Style="{StaticResource ToolToggle}" Content="⟳ Dauer"
+                              ToolTip="Dauerlauf: nach jeder Aufnahme sofort die nächste, die Anzeige wird laufend erneuert (wie beim Oszilloskop). Stopp mit dem Stopp-Knopf oder der Leertaste."/>
+                <ToggleButton x:Name="AutoscaleToggle" Style="{StaticResource ToolToggle}" Content="Autoscale" IsChecked="True"
+                              ToolTip="Nach jeder Aufnahme die Anzeige automatisch auf die ganze Aufnahme einpassen. Aus: Zoom und Position bleiben beim Dauerlauf stehen."/>
                 <Separator Style="{StaticResource {x:Static ToolBar.SeparatorStyleKey}}"/>
 
                 <Button Style="{StaticResource Tool}" Content="＋" Click="ZoomIn_Click" ToolTip="Vergrößern (+)"/>
@@ -65,6 +71,8 @@
                 <Button Style="{StaticResource Tool}" Content="Alles" Click="ZoomFit_Click" ToolTip="Ganze Aufnahme zeigen (Pos1)"/>
                 <ToggleButton x:Name="CursorToggle" Style="{StaticResource ToolToggle}" Content="Cursor" Click="Cursor_Click" ToolTip="Zwei Messcursor ein/aus (C)"/>
                 <Separator Style="{StaticResource {x:Static ToolBar.SeparatorStyleKey}}"/>
+                <Button Style="{StaticResource Tool}" Content="Erkennen" Click="Detect_Click" FontWeight="SemiBold"
+                        ToolTip="UART, I²C und SPI in der Aufnahme suchen und dekodieren – Pins, Baudrate und SPI-Modus werden selbst erkannt"/>
                 <Button x:Name="AddDecoderButton" Style="{StaticResource Tool}" Content="Dekoder ▾" Click="AddDecoder_Click" ToolTip="Protokoll-Dekoder hinzufügen"/>
                 <Button Style="{StaticResource Tool}" Content="Kanäle ▾" Click="Channels_Click" ToolTip="Kanäle ein-/ausblenden"/>
             </WrapPanel>

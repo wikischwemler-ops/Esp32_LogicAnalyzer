@@ -1,4 +1,4 @@
-namespace LogicAnalyzer.Core.Decoders;
+﻿namespace LogicAnalyzer.Core.Decoders;
 
 public enum AnnotationKind { Data, Address, Control, Ack, Error }
 
@@ -17,6 +17,54 @@ public abstract class Decoder
     public abstract DecoderOption[] Options { get; }
     /// <summary>Namen der Ergebniszeilen, z. B. „MOSI“, „MISO“.</summary>
     public abstract string[] Rows { get; }
+
+    /// <summary>Kann der Dekoder seine Kanäle selbst im Signal finden (Kanalwert <see cref="DecoderInstance.AutoChannel"/>)?</summary>
+    public virtual bool SupportsAutoChannel => false;
+    /// <summary>
+    /// Sucht die Kanäle des Dekoders in der Aufnahme. <paramref name="fixedChannels"/> enthält, was der Nutzer
+    /// selbst festgelegt hat (≥ 0); nur die übrigen werden gesucht. null, wenn nichts Passendes gefunden wurde.
+    /// </summary>
+    /// <param name="exclude">Kanäle, die schon ein anderer Dekoder belegt.</param>
+    public virtual Dictionary<string, int>? AutoDetect(Capture c, IReadOnlyDictionary<string, int> fixedChannels,
+        IReadOnlyDictionary<string, string> options, IReadOnlySet<int> exclude) => null;
+
+    /// <summary>Kanäle mit mindestens <paramref name="minEdges"/> Flanken, ohne ausgeschlossene.</summary>
+    protected static int[] ActiveChannels(Capture c, int minEdges, IReadOnlySet<int> exclude) =>
+        Enumerable.Range(0, c.ChannelCount).Where(ch => !exclude.Contains(ch) && c.Edges(ch).Length >= minEdges).ToArray();
+
+    /// <summary>
+    /// Gleichmäßiger Dauertakt: mindestens 90 % der Abstände liegen bei ±10 % des Medians und keine Pause
+    /// ist länger als das Doppelte. Ein solcher Kanal ist weder UART- noch Datenleitung.
+    /// </summary>
+    protected static bool IsPeriodic(int[] edges)
+    {
+        if (edges.Length < 8) return false;
+        var gaps = new int[edges.Length - 1];
+        for (int i = 1; i < edges.Length; i++) gaps[i - 1] = edges[i] - edges[i - 1];
+        var sorted = (int[])gaps.Clone();
+        Array.Sort(sorted);
+        double m = sorted[sorted.Length / 2];
+        int near = gaps.Count(g => Math.Abs(g - m) <= Math.Max(1, m * 0.1));
+        return near >= gaps.Length * 0.9 && sorted[^1] <= 2 * m;
+    }
+
+    /// <summary>Vom Nutzer festgelegter Kanal oder -1 (nicht gesetzt bzw. automatisch).</summary>
+    protected static int Fixed(IReadOnlyDictionary<string, int> map, string key) =>
+        map.TryGetValue(key, out var v) && v >= 0 ? v : -1;
+
+    /// <summary>Index der Flanke in der sortierten Liste, die <paramref name="at"/> am nächsten liegt (oder -1).</summary>
+    protected static int Nearest(int[] edges, long at)
+    {
+        if (edges.Length == 0) return -1;
+        int i = Array.BinarySearch(edges, (int)at);
+        if (i >= 0) return i;
+        i = ~i;
+        if (i == 0) return 0;
+        if (i >= edges.Length) return edges.Length - 1;
+        return at - edges[i - 1] <= edges[i] - at ? i - 1 : i;
+    }
+    /// <summary>Kurzinfo zur Zeile, z. B. erkannte Baudrate.</summary>
+    public virtual string Summary(Capture c, IReadOnlyDictionary<string, int> channels, IReadOnlyDictionary<string, string> options) => "";
 
     /// <param name="channels">Zuordnung Schlüssel → Kanalnummer; optionale Kanäle fehlen oder sind -1.</param>
     public abstract List<Annotation> Decode(Capture c, IReadOnlyDictionary<string, int> channels, IReadOnlyDictionary<string, string> options);
@@ -45,8 +93,19 @@ public abstract class Decoder
 public sealed class DecoderInstance(Decoder decoder)
 {
     public Decoder Decoder { get; } = decoder;
+    /// <summary>Kanalwert „automatisch erkennen“.</summary>
+    public const int AutoChannel = -2;
+
     public Dictionary<string, int> Channels { get; } = new();
     public Dictionary<string, string> Options { get; } = new();
+    /// <summary>Tatsächlich benutzte Kanäle des letzten Laufs (bei Auto die gefundenen).</summary>
+    public Dictionary<string, int> Effective { get; private set; } = new();
+    /// <summary>Kurzinfo des letzten Laufs, z. B. „D10 · 115200 Bd“.</summary>
+    public string Summary { get; private set; } = "";
+    /// <summary>Kanäle, die bei der automatischen Suche nicht genommen werden (von anderen Dekodern belegt).</summary>
+    public HashSet<int> Exclude { get; } = [];
+    /// <summary>Ist mindestens ein Kanal auf „Auto“?</summary>
+    public bool IsAuto => Channels.ContainsValue(AutoChannel);
     public List<Annotation> Result { get; private set; } = [];
     public string? Error { get; private set; }
 
@@ -54,8 +113,9 @@ public sealed class DecoderInstance(Decoder decoder)
     {
         get
         {
-            var used = Decoder.Channels.Where(c => Channels.TryGetValue(c.Key, out var v) && v >= 0)
-                .Select(c => $"{c.Label}=D{Channels[c.Key]}");
+            var map = Effective.Count > 0 ? Effective : Channels;
+            var used = Decoder.Channels.Where(c => map.TryGetValue(c.Key, out var v) && v >= 0)
+                .Select(c => $"{c.Label}=D{map[c.Key]}");
             return $"{Decoder.Name} ({string.Join(", ", used)})";
         }
     }
@@ -107,19 +167,52 @@ public sealed class DecoderInstance(Decoder decoder)
         return -1;
     }
 
+    /// <summary>Nach Änderungen im Dialog: zwischengespeicherte Fundstelle vergessen.</summary>
+    public void ResetAuto() { Effective = new(); Error = null; }
+
+    private bool TryDecode(Capture capture, Dictionary<string, int> map)
+    {
+        try
+        {
+            if (map.Values.Any(v => v >= capture.ChannelCount)) return false;
+            var r = Decoder.Decode(capture, map, Options);
+            if (r.Count == 0 || r.Count(a => a.Kind == AnnotationKind.Error) * 2 > r.Count) return false;
+            Result = r;
+            Summary = Decoder.Summary(capture, map, Options);
+            return true;
+        }
+        catch { return false; }
+    }
+
     public void Run(Capture capture)
     {
         try
         {
+            var map = new Dictionary<string, int>(Channels);
+            // Dauerlauf: zuerst die zuletzt gefundenen Kanäle probieren, neu suchen nur, wenn nichts mehr dekodiert wird
+            if (Decoder.SupportsAutoChannel && IsAuto && Effective.Count > 0 && Error == null && TryDecode(capture, Effective))
+                return;
+            if (Decoder.SupportsAutoChannel && map.ContainsValue(AutoChannel))
+            {
+                var fixedMap = map.Where(kv => kv.Value >= 0).ToDictionary(kv => kv.Key, kv => kv.Value);
+                var found = Decoder.AutoDetect(capture, fixedMap, Options, Exclude)
+                    ?? throw new InvalidOperationException($"Kein {Decoder.Name}-Signal gefunden");
+                foreach (var key in map.Keys.ToList())
+                    if (map[key] == AutoChannel) map[key] = found.TryGetValue(key, out var v) ? v : -1;
+            }
             foreach (var c in Decoder.Channels.Where(c => !c.Optional))
-                if (!Channels.TryGetValue(c.Key, out var v) || v < 0 || v >= capture.ChannelCount)
+                if (!map.TryGetValue(c.Key, out var v) || v < 0 || v >= capture.ChannelCount)
                     throw new InvalidOperationException($"Kanal „{c.Label}“ fehlt");
-            Result = Decoder.Decode(capture, Channels, Options);
+            Effective = map;
+            Result = Decoder.Decode(capture, map, Options);
+            Summary = Decoder.Summary(capture, map, Options);
             Error = null;
         }
         catch (Exception e)
         {
             Result = [];
+            Summary = "";
+            Effective = new();
             Error = e.Message;
         }
     }

@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 
 namespace LogicAnalyzer.Core.Decoders;
 
@@ -9,7 +9,7 @@ public sealed class UartDecoder : Decoder
     public override DecoderChannel[] Channels { get; } = [new("rx", "RX")];
     public override DecoderOption[] Options { get; } =
     [
-        new("baud", "Baudrate", "115200", ["9600", "19200", "38400", "57600", "115200", "230400", "460800", "921600", "1000000"]),
+        new("baud", "Baudrate", "auto", ["auto", "9600", "19200", "38400", "57600", "115200", "230400", "460800", "921600", "1000000"]),
         new("bits", "Datenbits", "8", ["5", "6", "7", "8", "9"]),
         new("parity", "Parität", "keine", ["keine", "gerade", "ungerade"]),
         new("stop", "Stoppbits", "1", ["1", "1.5", "2"]),
@@ -21,7 +21,9 @@ public sealed class UartDecoder : Decoder
     public override List<Annotation> Decode(Capture c, IReadOnlyDictionary<string, int> channels, IReadOnlyDictionary<string, string> options)
     {
         int ch = Ch(channels, "rx");
-        double baud = double.Parse(Opt(options, "baud"), CultureInfo.InvariantCulture);
+        string baudText = Opt(options, "baud");
+        double baud = baudText == "auto" ? DetectBaud(c, ch) : double.Parse(baudText, CultureInfo.InvariantCulture);
+
         int bits = int.Parse(Opt(options, "bits"), CultureInfo.InvariantCulture);
         string parity = Opt(options, "parity");
         double stop = double.Parse(Opt(options, "stop"), CultureInfo.InvariantCulture);
@@ -71,6 +73,71 @@ public sealed class UartDecoder : Decoder
             searchFrom = (long)(s + (1 + bits + parityBits + 0.5) * bit);
         }
         return result;
+    }
+
+    public override bool SupportsAutoChannel => true;
+
+    /// <summary>Probiert jeden Kanal mit automatischer Baudrate; der mit den meisten fehlerfreien Zeichen gewinnt.</summary>
+    public override Dictionary<string, int>? AutoDetect(Capture c, IReadOnlyDictionary<string, int> fixedChannels,
+        IReadOnlyDictionary<string, string> options, IReadOnlySet<int> exclude)
+    {
+        if (Fixed(fixedChannels, "rx") is var rx and >= 0) return new() { ["rx"] = rx };
+        var opts = new Dictionary<string, string>(options) { ["baud"] = options.GetValueOrDefault("baud", "auto") };
+        int best = -1, bestScore = 1; // mindestens 2 Punkte nötig
+        foreach (int ch in ActiveChannels(c, 6, exclude))
+        {
+            if (IsPeriodic(c.Edges(ch))) continue; // Dauertakt, kein UART
+            try
+            {
+                var list = Decode(c, new Dictionary<string, int> { ["rx"] = ch }, opts);
+                int ok = list.Count(a => a.Kind != AnnotationKind.Error), bad = list.Count - ok;
+                int score = ok - 2 * bad;
+                if (score > bestScore) { bestScore = score; best = ch; }
+            }
+            catch { /* Kanal unbrauchbar */ }
+        }
+        return best < 0 ? null : new Dictionary<string, int> { ["rx"] = best };
+    }
+
+    public override string Summary(Capture c, IReadOnlyDictionary<string, int> channels, IReadOnlyDictionary<string, string> options)
+    {
+        string baud = options.GetValueOrDefault("baud", "auto");
+        if (string.IsNullOrWhiteSpace(baud) || baud == "auto")
+            baud = DetectBaud(c, Ch(channels, "rx")).ToString("0", CultureInfo.InvariantCulture);
+        return $"D{Ch(channels, "rx")} · {baud} Bd";
+    }
+
+    private static readonly double[] StandardBauds =
+        [1200, 2400, 4800, 9600, 14400, 19200, 28800, 38400, 57600, 76800, 115200, 230400, 250000, 460800, 500000, 921600, 1000000, 2000000];
+
+    /// <summary>
+    /// Baudrate aus der kürzesten häufigen Flankenlänge (= ein Bit). Rastet auf eine Standardrate ein,
+    /// wenn sie innerhalb von 6 % liegt; sonst wird der gemessene Wert verwendet.
+    /// </summary>
+    public static double DetectBaud(Capture c, int ch)
+    {
+        var edges = c.Edges(ch);
+        if (edges.Length < 2) return 115200;
+        var widths = new List<long>(edges.Length);
+        for (int i = 1; i < edges.Length; i++)
+        {
+            long w = edges[i] - edges[i - 1];
+            if (w >= 2) widths.Add(w); // 1-Sample-Störimpulse ignorieren
+        }
+        if (widths.Count == 0) return 115200;
+        widths.Sort();
+        int need = widths.Count >= 6 ? 3 : 1; // eine Länge zählt, wenn sie mehrfach vorkommt
+        double bit = widths[0];
+        for (int i = 0; i < widths.Count; i++)
+        {
+            double lo = widths[i], hi = lo * 1.15;
+            int n = 0;
+            for (int j = i; j < widths.Count && widths[j] <= hi; j++) n++;
+            if (n >= need) { bit = widths.Skip(i).Take(n).Average(); break; }
+        }
+        double baud = c.SampleRate / bit;
+        double best = StandardBauds.OrderBy(b => Math.Abs(b - baud) / b).First();
+        return Math.Abs(best - baud) / best <= 0.06 ? best : Math.Round(baud);
     }
 
     private static string Format(int v, string format)
