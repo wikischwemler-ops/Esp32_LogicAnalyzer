@@ -1,0 +1,9 @@
+# PlatformIO und ESP-IDF
+firmware/.pio/
+firmware/managed_components/
+firmware/dependencies.lock
+# Erzeugte sdkconfig enthaelt die WLAN-Zugangsdaten
+firmware/sdkconfig
+firmware/sdkconfig.*
+!firmware/sdkconfig.defaults
+!firmware/sdkconfig.secrets.example
