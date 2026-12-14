@@ -12,6 +12,7 @@ internal sealed class Settings
     public double Rate { get; set; } = 10e6;
     public string? Folder { get; set; }
     public int TriggerPosition { get; set; } = 10; // Vorlauf in Prozent
+    public int RepeatMs { get; set; } = 3000; // Wiederholung im Lauf
 
     private static string FilePath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Esp32LogicAnalyzer", "settings.json");

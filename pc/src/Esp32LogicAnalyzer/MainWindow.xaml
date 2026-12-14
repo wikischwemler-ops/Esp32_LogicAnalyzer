@@ -214,6 +214,13 @@
                         <RadioButton x:Name="ModeSingle" Style="{StaticResource Segment}" Content="Einzel" BorderThickness="1" Tag="0,5,5,0"
                                      ToolTip="Einzel: wartet auf die Trigger-Flanke, nimmt genau einmal auf und hält an."/>
                     </StackPanel>
+                    <ComboBox x:Name="RepeatBox" Width="70" Margin="0,0,8,0"
+                              ToolTip="Wiederholung im Lauf: so oft kommt höchstens ein neues Bild.">
+                        <ComboBoxItem Content="0,5 s" Tag="500"/>
+                        <ComboBoxItem Content="1 s" Tag="1000"/>
+                        <ComboBoxItem Content="3 s" Tag="3000" IsSelected="True"/>
+                        <ComboBoxItem Content="5 s" Tag="5000"/>
+                    </ComboBox>
                     <Button x:Name="RunButton" Style="{StaticResource Primary}" Content="▶ Start" Click="Run_Click"
                             ToolTip="Aufnahme starten/stoppen (Leertaste)"/>
 

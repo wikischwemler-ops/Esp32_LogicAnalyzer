@@ -46,6 +46,8 @@ public partial class MainWindow : Window
         FillLists(null);
         Loaded += async (_, _) => await ScanPortsAsync(selectFound: true);
         HostBox.Text = _settings.Host;
+        foreach (ComboBoxItem it in RepeatBox.Items)
+            if ((string)it.Tag == _settings.RepeatMs.ToString()) RepeatBox.SelectedItem = it;
         foreach (ComboBoxItem it in PositionBox.Items)
             if ((string)it.Tag == _settings.TriggerPosition.ToString()) PositionBox.SelectedItem = it;
         View.ViewChanged += (_, _) => UpdateScrollBar();
@@ -208,6 +210,7 @@ public partial class MainWindow : Window
             // Einzel: genau eine Aufnahme.
             while (true)
             {
+                var started = DateTime.Now;
                 try
                 {
                     var dev = await EnsureDevice(ct);
@@ -222,7 +225,9 @@ public partial class MainWindow : Window
                     UpdateTitle();
                     Status($"Aufnahme{(Running ? $" {round}" : "")}: {Units.Count(cap.Length)} Samples mit {Units.Frequency(cap.SampleRate)} = {Units.Time(cap.Duration)}{DecoderStatus()}");
                     if (!Running) break;
-                    await Task.Delay(150, ct); // ruhiges Bild, etwa 2–3 Aufnahmen pro Sekunde
+                    // ruhiges Bild: höchstens eine Aufnahme je eingestellter Wiederholzeit (Standard 3 s)
+                    var wait = TimeSpan.FromMilliseconds(RepeatMs) - (DateTime.Now - started);
+                    await Task.Delay(wait > TimeSpan.FromMilliseconds(100) ? wait : TimeSpan.FromMilliseconds(100), ct);
                 }
                 catch (Exception ex) when (Running && !ct.IsCancellationRequested)
                 {
@@ -286,7 +291,8 @@ public partial class MainWindow : Window
     private readonly System.Windows.Threading.DispatcherTimer _sweepTimer = new() { Interval = TimeSpan.FromMilliseconds(33) };
     private DateTime _sweepStart;
     private int _rounds;
-    private const double SweepSeconds = 0.7;
+    private int RepeatMs => RepeatBox.SelectedItem is ComboBoxItem { Tag: string t } ? int.Parse(t) : 3000;
+    private double SweepSeconds => Math.Clamp(RepeatMs / 1000.0 * 0.6, 0.4, 2.0); // Strahl läuft passend zur Wiederholung
 
     private void StartRunIndicator()
     {
@@ -736,6 +742,7 @@ public partial class MainWindow : Window
         _settings.Host = HostBox.Text.Trim();
         if (SamplesBox.SelectedItem is ComboBoxItem { Tag: int c }) _settings.Samples = c;
         if (PositionBox.SelectedItem is ComboBoxItem { Tag: string pos }) _settings.TriggerPosition = int.Parse(pos);
+        _settings.RepeatMs = RepeatMs;
         if (RateBox.SelectedItem is ComboBoxItem { Tag: double r }) _settings.Rate = r;
         _settings.Save();
     }
