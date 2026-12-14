@@ -113,7 +113,7 @@ public partial class MainWindow : Window
     private void DeviceBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (HostBox == null) return;
-        HostBox.Visibility = DeviceBox.SelectedItem as string == WlanItem ? Visibility.Visible : Visibility.Collapsed;
+        HostField.Visibility = DeviceBox.SelectedItem as string == WlanItem ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void HostBox_TextChanged(object sender, TextChangedEventArgs e) { }
@@ -291,9 +291,29 @@ public partial class MainWindow : Window
             used.UnionWith(inst.Effective.Values.Where(v => v >= 0));
             found.Add($"{d.Name} ({inst.Summary})");
         }
+        int hidden = found.Count > 0 ? HideQuietChannels(used) : 0;
         View.Refresh();
         if (!quiet || found.Count > 0)
-            Status(found.Count == 0 ? "Kein UART-, I²C- oder SPI-Signal erkannt" : "Erkannt: " + string.Join(", ", found));
+            Status(found.Count == 0 ? "Kein UART-, I²C- oder SPI-Signal erkannt"
+                : "Erkannt: " + string.Join(", ", found) + (hidden > 0 ? $" · {hidden} ruhige Kanäle ausgeblendet (Kanäle ▾)" : ""));
+    }
+
+    /// <summary>
+    /// Nach dem Erkennen Kanäle ohne jede Flanke ausblenden, damit die Dekoderzeilen ohne Scrollen sichtbar sind.
+    /// Kanäle eines Dekoders bleiben immer sichtbar; zurückholen über „Kanäle ▾“.
+    /// </summary>
+    private int HideQuietChannels(IReadOnlySet<int> used)
+    {
+        if (_capture == null) return 0;
+        int hidden = 0;
+        for (int ch = 0; ch < _capture.ChannelCount && ch < _visible.Length; ch++)
+        {
+            if (!_visible[ch] || used.Contains(ch)) continue;
+            bool first = _capture.Bit(ch, 0), edge = false;
+            for (int i = 1; i < _capture.Length && !edge; i++) edge = _capture.Bit(ch, i) != first;
+            if (!edge) { _visible[ch] = false; hidden++; }
+        }
+        return hidden;
     }
 
     private static DecoderInstance NewAutoInstance(LogicAnalyzer.Core.Decoders.Decoder d)

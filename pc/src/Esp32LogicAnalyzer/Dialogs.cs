@@ -31,10 +31,12 @@ internal static class Dialogs
 
     public static string? Input(Window owner, string title, string label, string value)
     {
-        var box = new TextBox { Text = value, MinWidth = 260 };
+        // festes Feld statt nackter TextBox (springt nicht beim Fokus)
+        var box = new TextBox { Text = value, Style = (Style)Application.Current.FindResource("PlainBox") };
+        var field = new Border { Style = (Style)Application.Current.FindResource("FixedField"), MinWidth = 260, Child = box };
         var panel = new StackPanel();
         panel.Children.Add(new TextBlock { Text = label, Margin = new Thickness(0, 0, 0, 4) });
-        panel.Children.Add(box);
+        panel.Children.Add(field);
         var w = Make(owner, title, panel, out _, out _);
         w.Loaded += (_, _) => { box.Focus(); box.SelectAll(); };
         return w.ShowDialog() == true ? box.Text.Trim() : null;

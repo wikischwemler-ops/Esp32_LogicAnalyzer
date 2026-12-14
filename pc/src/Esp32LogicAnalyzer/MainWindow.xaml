@@ -148,8 +148,10 @@
                     <TextBlock Style="{StaticResource Label}" Text="Gerät"/>
                     <ComboBox x:Name="DeviceBox" Width="190" SelectionChanged="DeviceBox_SelectionChanged" DropDownOpened="DeviceBox_DropDownOpened"
                               ToolTip="Angeschlossene ESP32 werden beim Start und beim Aufklappen selbst erkannt"/>
-                    <TextBox x:Name="HostBox" Width="130" Height="26" VerticalAlignment="Center" VerticalContentAlignment="Center" Margin="2,0" Padding="4,0"
-                             ToolTip="IP-Adresse oder Name des ESP32 im WLAN" Visibility="Collapsed" TextChanged="HostBox_TextChanged"/>
+                    <Border x:Name="HostField" Style="{StaticResource FixedField}" Width="140" Margin="2,0" VerticalAlignment="Center" Visibility="Collapsed">
+                        <TextBox x:Name="HostBox" Style="{StaticResource PlainBox}"
+                                 ToolTip="IP-Adresse oder Name des ESP32 im WLAN" TextChanged="HostBox_TextChanged"/>
+                    </Border>
                     <Rectangle Style="{StaticResource Divider}"/>
                     <TextBlock Style="{StaticResource Label}" Text="Samples"/>
                     <ComboBox x:Name="SamplesBox" Width="78"/>

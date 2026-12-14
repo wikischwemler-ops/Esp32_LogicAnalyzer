@@ -39,7 +39,7 @@ pio run -e esp32-4mb -t upload --upload-port COMx
 ```
 SUMP läuft hier über die USB-Buchse (UART0, 921600 Baud). Zum Testen ohne Schaltung sendet die Firmware selbst Signale:
 GPIO23 = Kanal 10 gibt alle 500 ms „Hallo ESP32“ mit 115200 Baud aus, GPIO22 = Kanal 9 einen Takt mit 1 kHz.
-Abschalten mit `CONFIG_LA_TESTSIGNAL` in `firmware/sdkconfig.defaults.esp32`.
+Abschalten mit `CONFIG_LA_TESTSIGNAL=n` in `firmware/sdkconfig.defaults.esp32`; danach die erzeugte `firmware/sdkconfig.esp32-4mb` löschen, sonst bleibt die alte Einstellung.
 
 | Kanal | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -77,7 +77,7 @@ Open-Source-Oberflächen für Logic Analyzer. Kein fremder Code, eigene Gestaltu
 
 - **Geräte:** Demo-Gerät ohne Hardware, ESP32 über COM (SUMP, 921600 Baud) oder über WLAN (Websocket `ws://<IP>/la/ws`). Beim Start und beim Aufklappen der Geräteliste fragt die App alle COM-Ports mit dem SUMP-Kennungsbefehl ab und wählt einen gefundenen Logic Analyzer selbst aus.
 - **Aufnahme:** Sampleanzahl, Abtastrate (nur Werte, die das Gerät kann), Trigger auf einen Kanal mit steigender oder fallender Flanke. **Auto-Trigger** (an): kommt in etwa 1 s keine Flanke, wird trotzdem aufgenommen. **⟳ Dauer:** eine Aufnahme nach der anderen wie beim Oszilloskop; Zoomen oder Verschieben hält das Bild an (Standbild), Start setzt fort. **Autoscale:** jede Aufnahme ganz zeigen.
-- **Erkennen:** sucht UART, I²C und SPI in der Aufnahme und legt die Dekoder an – Pins, UART-Baudrate und SPI-Modus werden aus dem Signal bestimmt. Im Dauerlauf ohne Dekoder geschieht das selbst. Pins lassen sich festlegen (Doppelklick auf die Kopfzeile des Dekoders, je Pin „Auto“ oder ein Kanal); der Rest wird weiter gesucht.
+- **Erkennen:** sucht UART, I²C und SPI in der Aufnahme und legt die Dekoder an – Pins, UART-Baudrate und SPI-Modus werden aus dem Signal bestimmt. Im Dauerlauf ohne Dekoder geschieht das selbst. Kanäle ohne jede Flanke werden dabei ausgeblendet, damit die Dekoderzeilen ohne Scrollen zu sehen sind (zurück über „Kanäle ▾“). Pins lassen sich festlegen (Doppelklick auf die Kopfzeile des Dekoders, je Pin „Auto“ oder ein Kanal); der Rest wird weiter gesucht.
 - **Ansicht:** Zoom mit Mausrad an der Mausposition, Ziehen zum Verschieben, Shift+Mausrad, Knöpfe ＋/－/Alles, zwei Cursor mit Δt und 1/Δt
 - **Dekoder:** UART (Baudrate auto oder fest, Datenbits, Parität, Stoppbits, Ruhepegel), I²C (Start, Stopp, Adresse, ACK/NACK), SPI (Modus auto oder 0–3, MSB/LSB, Wortbreite, CS)
 - **Kanäle:** Doppelklick auf den Namen zum Umbenennen, Rechtsklick für Ausblenden und Trigger
