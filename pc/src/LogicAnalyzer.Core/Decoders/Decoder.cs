@@ -60,6 +60,53 @@ public sealed class DecoderInstance(Decoder decoder)
         }
     }
 
+    /// <summary>
+    /// Kanäle vorschlagen: zuerst nach Kanalnamen (z. B. „SCK“ → CLK, „UART TX“ → RX), sonst der Reihe nach
+    /// mit noch freien Kanälen. Optionales CS bleibt ohne passenden Namen leer.
+    /// </summary>
+    public void SuggestChannels(IReadOnlyList<string> names, int channelCount)
+    {
+        Channels.Clear();
+        var used = new HashSet<int>();
+        foreach (var c in Decoder.Channels)
+        {
+            int hit = FindByName(c.Key, names, channelCount, used);
+            if (hit >= 0) { Channels[c.Key] = hit; used.Add(hit); }
+        }
+        int next = 0;
+        foreach (var c in Decoder.Channels)
+        {
+            if (Channels.ContainsKey(c.Key)) continue;
+            if (c.Optional && c.Key == "cs") { Channels[c.Key] = -1; continue; }
+            while (used.Contains(next)) next++;
+            Channels[c.Key] = next < channelCount ? next : -1;
+            used.Add(next);
+        }
+    }
+
+    private static readonly Dictionary<string, string[]> Aliases = new()
+    {
+        ["rx"] = ["rx", "tx", "rxd", "txd", "uart"],
+        ["scl"] = ["scl"],
+        ["sda"] = ["sda"],
+        ["clk"] = ["clk", "sck", "sclk"],
+        ["mosi"] = ["mosi", "sdo", "copi"],
+        ["miso"] = ["miso", "sdi", "cipo"],
+        ["cs"] = ["cs", "ss", "nss", "ncs", "csn"],
+    };
+
+    private static int FindByName(string key, IReadOnlyList<string> names, int channelCount, HashSet<int> used)
+    {
+        if (!Aliases.TryGetValue(key, out var words)) words = [key];
+        for (int ch = 0; ch < Math.Min(names.Count, channelCount); ch++)
+        {
+            if (used.Contains(ch) || string.IsNullOrWhiteSpace(names[ch])) continue;
+            var tokens = names[ch].ToLowerInvariant().Split([' ', '_', '-', '.', '/', '#', '(', ')'], StringSplitOptions.RemoveEmptyEntries);
+            if (tokens.Any(t => words.Contains(t))) return ch;
+        }
+        return -1;
+    }
+
     public void Run(Capture capture)
     {
         try

@@ -17,6 +17,27 @@
 | F-DEK-003 | erfüllt | Test `I2c_dekodiert_Schreibzugriff`, Bild `images/i2c.png` |
 | F-DEK-004 | erfüllt | Test `Spi_dekodiert_MOSI_und_MISO` |
 | F-DAT-001 | erfüllt | Test `Speichern_und_Laden_ergibt_dasselbe` |
-| F-DAT-002 | erfüllt | Test `Vcd_Export_enthaelt_Kanaele_und_Wechsel` |
+| F-DAT-002 | erfüllt | Test `Vcd_Export_enthaelt_Kanaele_und_Wechsel`; die exportierte Demo-Datei öffnet das Vorbild ohne Fehler (alle 8 Kanäle, gleiche Zeiten) |
+| F-DEK-006 | erfüllt | Tests `Kanaele_werden_nach_Namen_zugeordnet`, `Ohne_passende_Namen_der_Reihe_nach` |
 
-Vergleich mit dem Vorbild: noch nicht gemacht (Vorbild nicht installiert).
+## Vergleich mit dem Vorbild (14.12.2026)
+
+Vorgehen: Demo-Aufnahme mit `Esp32LogicAnalyzer.exe --demo --export-vcd demo.vcd` geschrieben, dieselbe Datei
+im Vorbild (PulseView 0.5.0-git, Windows) mit `-i demo.vcd -I vcd` geöffnet. Dekoder UART, I²C und SPI dort
+hinzugefügt, gleiche Ausschnitte angesehen: ganze Aufnahme, 0,69–1,55 ms (UART und I²C, mit Cursor
+1,02–1,195 ms) und 1,975–2,09 ms (SPI). Den Nachbau in denselben Ausschnitten mit `--view`, `--cursor` und
+`--snapshot` aufgenommen. Bilder des Vorbilds liegen nicht im Repo.
+
+| Punkt | Vorbild | Nachbau | Ergebnis |
+|---|---|---|---|
+| Signale, Zeitachse | 8 Spuren, Zeiten wie im Nachbau (UART 0,5–1,7 ms, I²C 1,0–1,37 ms, SPI ab 2,0 ms) | gleich | erfüllt |
+| UART | Bytes 6C 6C 6F 20 45 53 50 33 …, Zeile für Bits und Daten | gleiche Bytes, zusätzlich Zeichen ('l', 'o', …) | erfüllt |
+| I²C | S, Adresse 3C schreiben, ACK, Daten 00 / AF / 81 mit ACK, P | Adr. 0x3C W, Schreiben 0x00 / 0xAF / 0x81, ACK-Marken | erfüllt |
+| SPI | MOSI 9F 00 00, MISO FF EF 40 | gleich | erfüllt |
+| Cursor | zwei Cursor, Fläche dazwischen, Zeiten im Lineal, Mitte „5,695 kHz / 175,58 µs“ | Fläche, Marken A/B, Statuszeile „Δt 175 µs, 1/Δt 5,714 kHz“ | erfüllt (Unterschied: Zeiten nicht im Lineal → F-ANS-007) |
+| Zoom/Verschieben | Mausrad zoomt an der Mausposition, Ziehen verschiebt, auch vor den Anfang (negative Zeit) | Mausrad und Ziehen, begrenzt auf die Aufnahme | erfüllt; Begrenzung bewusst |
+| Dekoder hinzufügen | Auswahlliste mit Suche; Klick auf den Dekodernamen öffnet ein Feld mit Name, Farbe, Kanälen, Optionen | Menü „Dekoder ▾“, Dialog mit Kanälen und Optionen | erfüllt (andere Bedienung) |
+| Kanalzuordnung | ordnet nach Namen zu: UART TX, SCL/SDA, MOSI/MISO; „SCK“ und „CS“ blieben leer, SPI meldete fehlende Kanäle | jetzt ebenfalls nach Namen, einschließlich SCK → CLK und CS | erfüllt (F-DEK-006, hier etwas weiter) |
+| Dekoderzeilen | je Dekoder mehrere Zeilen (Bits, Daten, Übertragungen), Zeilen ohne Treffer klappen zusammen | eine Zeile je Dekoder bzw. je Richtung | Abweichung → F-DEK-007 (später) |
+| Gestaltung | heller Hintergrund, farbige Kanalschilder, Spurflächen in Kanalfarbe | dunkles Thema, Farbmarke je Kanal | Abweichung gewollt |
+

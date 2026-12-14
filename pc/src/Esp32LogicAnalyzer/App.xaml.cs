@@ -11,7 +11,8 @@ public partial class App : Application
 {
     /// <summary>
     /// Aufrufe: Datei (Doppelklick auf .lacap), --demo (Beispielsitzung),
-    /// --view von bis (Sekunden), --cursor a b (Sekunden), --snapshot bild.png (Fenster als Bild speichern und beenden).
+    /// --view von bis (Sekunden), --cursor a b (Sekunden), --snapshot bild.png (Fenster als Bild speichern und beenden),
+    /// --export-vcd datei.vcd (aktuelle Aufnahme als VCD schreiben; nach --demo bzw. der Datei angeben).
     /// </summary>
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -25,6 +26,7 @@ public partial class App : Application
         {
             if (a[i] == "--demo") w.LoadDemoSession();
             else if (a[i] == "--snapshot" && i + 1 < a.Length) snapshot = a[++i];
+            else if (a[i] == "--export-vcd" && i + 1 < a.Length) w.ExportVcd(a[++i]);
             else if (a[i] == "--view" && i + 2 < a.Length) view = (Num(a[++i]), Num(a[++i]));
             else if (a[i] == "--cursor" && i + 2 < a.Length) cursor = (Num(a[++i]), Num(a[++i]));
             else if (File.Exists(a[i])) w.OpenFile(a[i]);

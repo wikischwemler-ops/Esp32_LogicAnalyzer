@@ -24,33 +24,36 @@ Priorität: **jetzt** = Version 1, **später** = danach.
 | F-AUF-002 | Auswahl Abtastrate (Liste, begrenzt durch Gerät) | Liste endet bei der max. Rate aus den Metadaten | D | jetzt |
 | F-AUF-003 | Start/Stopp-Knopf, Fortschritt in der Statuszeile | Während der Aufnahme ist der Knopf „Stopp“ | D | jetzt |
 | F-AUF-004 | Trigger auf einen Kanal: steigende oder fallende Flanke, Triggerzeitpunkt als Markierung | SUMP-Maske und -Wert stimmen; Markierung sichtbar | D | jetzt |
-| F-AUF-005 | Kanäle umbenennen und ein-/ausblenden | Name erscheint links an der Spur | D | jetzt |
+| F-AUF-005 | Kanäle umbenennen und ein-/ausblenden | Name erscheint links an der Spur | O | jetzt |
 
 ## Ansicht (ANS)
 
 | Nr. | Anforderung | Prüfkriterium | Status | Prio |
 |---|---|---|---|---|
-| F-ANS-001 | Kanalspuren untereinander, Kanalname links, Farbmarke je Kanal | 8 bzw. 16 Spuren sichtbar | D | jetzt |
-| F-ANS-002 | Zeitlineal oben mit Einheiten (s, ms, µs, ns) | Beschriftung passt zur Zoomstufe | D | jetzt |
-| F-ANS-003 | Zoomen mit Mausrad an der Mausposition, Knöpfe Vergrößern/Verkleinern/Alles | Punkt unter der Maus bleibt stehen | D | jetzt |
-| F-ANS-004 | Verschieben durch Ziehen und mit Bildlaufleiste | Ansicht folgt der Maus | D | jetzt |
-| F-ANS-005 | Zwei Cursor mit Zeitdifferenz und Frequenz | Δt und 1/Δt in der Statuszeile | D | jetzt |
+| F-ANS-001 | Kanalspuren untereinander, Kanalname links, Farbmarke je Kanal | 8 bzw. 16 Spuren sichtbar | O | jetzt |
+| F-ANS-002 | Zeitlineal oben mit Einheiten (s, ms, µs, ns) | Beschriftung passt zur Zoomstufe | O | jetzt |
+| F-ANS-003 | Zoomen mit Mausrad an der Mausposition, Knöpfe Vergrößern/Verkleinern/Alles | Punkt unter der Maus bleibt stehen | O | jetzt |
+| F-ANS-004 | Verschieben durch Ziehen und mit Bildlaufleiste | Ansicht folgt der Maus | O | jetzt |
+| F-ANS-005 | Zwei Cursor mit Zeitdifferenz und Frequenz | Δt und 1/Δt in der Statuszeile | O | jetzt |
 | F-ANS-006 | Flüssig bei 1 Mio. Samples und mehr | Neuzeichnen < 50 ms bei 1M Samples, 16 Kanälen | V | jetzt |
+| F-ANS-007 | Cursorzeiten zusätzlich als Marken im Zeitlineal | Zeit von A und B am Lineal ablesbar | O | später |
 
 ## Dekoder (DEK)
 
 | Nr. | Anforderung | Prüfkriterium | Status | Prio |
 |---|---|---|---|---|
-| F-DEK-001 | Dekoder hinzufügen und entfernen, Kanäle und Optionen im Dialog | Dekoderzeile erscheint unter den Spuren | D | jetzt |
-| F-DEK-002 | UART: Baudrate, Datenbits, Parität, Stoppbits, Ruhepegel | Test dekodiert „Hallo“ fehlerfrei | D | jetzt |
-| F-DEK-003 | I²C: Start, Stopp, Adresse mit R/W, ACK/NACK, Datenbytes | Test dekodiert Schreibzugriff auf 0x3C | D | jetzt |
-| F-DEK-004 | SPI: CLK, MOSI, MISO, CS (optional), Modus 0–3, MSB/LSB zuerst | Test dekodiert MOSI- und MISO-Bytes | D | jetzt |
+| F-DEK-001 | Dekoder hinzufügen und entfernen, Kanäle und Optionen im Dialog | Dekoderzeile erscheint unter den Spuren | O | jetzt |
+| F-DEK-002 | UART: Baudrate, Datenbits, Parität, Stoppbits, Ruhepegel | Test dekodiert „Hallo“ fehlerfrei | O | jetzt |
+| F-DEK-003 | I²C: Start, Stopp, Adresse mit R/W, ACK/NACK, Datenbytes | Test dekodiert Schreibzugriff auf 0x3C | O | jetzt |
+| F-DEK-004 | SPI: CLK, MOSI, MISO, CS (optional), Modus 0–3, MSB/LSB zuerst | Test dekodiert MOSI- und MISO-Bytes | O | jetzt |
 | F-DEK-005 | Weitere Dekoder (1-Wire, CAN, WS2812 …) | – | D | später |
+| F-DEK-006 | Beim Hinzufügen Kanäle nach Namen vorschlagen (z. B. „SCK“ → CLK, „UART TX“ → RX, „CS“ → CS) | Demo: alle drei Dekoder ohne Nacharbeit richtig zugeordnet | O | jetzt |
+| F-DEK-007 | Zusätzliche Dekoderzeilen für Einzelbits und ganze Übertragungen (z. B. SPI „FF EF 40“ je CS-Rahmen), Start/Stopp/ACK als eigene Marken | Bitzeile zeigt 8 Bits je Byte | O | später |
 
 ## Dateien (DAT)
 
 | Nr. | Anforderung | Prüfkriterium | Status | Prio |
 |---|---|---|---|---|
 | F-DAT-001 | Aufnahme speichern und laden (eigenes Format `.lacap`, mit Dekodern) | Laden ergibt dieselben Samples und Dekoder | V | jetzt |
-| F-DAT-002 | Export als VCD | Datei ist gültiges VCD mit allen Kanälen | D | jetzt |
+| F-DAT-002 | Export als VCD | Datei ist gültiges VCD mit allen Kanälen | O | jetzt |
 | F-DAT-003 | Import `.sr`, CSV-Export | – | D | später |

@@ -208,3 +208,40 @@ public class PerformanceTests
         Assert.Equal(333_333, cap.Edges(0).Length);
     }
 }
+
+public class ChannelSuggestionTests
+{
+    private static readonly string[] DemoNames = ["UART TX", "SCL", "SDA", "SCK", "MOSI", "MISO", "CS", "Takt"];
+
+    [Fact] // F-DEK-006
+    public void Kanaele_werden_nach_Namen_zugeordnet()
+    {
+        var spi = new DecoderInstance(DecoderRegistry.Find("spi")!);
+        spi.SuggestChannels(DemoNames, 8);
+        Assert.Equal(3, spi.Channels["clk"]);
+        Assert.Equal(4, spi.Channels["mosi"]);
+        Assert.Equal(5, spi.Channels["miso"]);
+        Assert.Equal(6, spi.Channels["cs"]);
+
+        var i2c = new DecoderInstance(DecoderRegistry.Find("i2c")!);
+        i2c.SuggestChannels(DemoNames, 8);
+        Assert.Equal(1, i2c.Channels["scl"]);
+        Assert.Equal(2, i2c.Channels["sda"]);
+
+        var uart = new DecoderInstance(DecoderRegistry.Find("uart")!);
+        uart.SuggestChannels(DemoNames, 8);
+        Assert.Equal(0, uart.Channels["rx"]);
+    }
+
+    [Fact]
+    public void Ohne_passende_Namen_der_Reihe_nach()
+    {
+        var names = Enumerable.Range(0, 8).Select(i => $"D{i}").ToArray();
+        var spi = new DecoderInstance(DecoderRegistry.Find("spi")!);
+        spi.SuggestChannels(names, 8);
+        Assert.Equal(0, spi.Channels["clk"]);
+        Assert.Equal(1, spi.Channels["mosi"]);
+        Assert.Equal(2, spi.Channels["miso"]);
+        Assert.Equal(-1, spi.Channels["cs"]);
+    }
+}

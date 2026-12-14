@@ -306,10 +306,8 @@ public partial class MainWindow : Window
     private void AddDecoder(LogicAnalyzer.Core.Decoders.Decoder d)
     {
         var inst = new DecoderInstance(d);
-        // Vorschlag: Kanäle der Reihe nach
-        int next = 0;
-        foreach (var c in d.Channels) inst.Channels[c.Key] = c.Optional && c.Key == "cs" ? -1 : next++;
         int n = _capture?.ChannelCount ?? 8;
+        inst.SuggestChannels(_names, n);
         if (Dialogs.EditDecoder(this, inst, n, _names, isNew: true) != Dialogs.DecoderResult.Ok) return;
         _decoders.Add(inst);
         if (_capture != null) inst.Run(_capture);
@@ -424,6 +422,15 @@ public partial class MainWindow : Window
             Status($"Exportiert: {Path.GetFileName(dlg.FileName)}");
         }
         catch (Exception ex) { Status("Export fehlgeschlagen: " + ex.Message); }
+    }
+
+    /// <summary>Schreibt die aktuelle Aufnahme ohne Dialog als VCD (Startoption --export-vcd).</summary>
+    public void ExportVcd(string path)
+    {
+        if (_capture == null) return;
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+        using var w = new StreamWriter(path, false, new UTF8Encoding(false)) { NewLine = "\n" };
+        VcdExport.Write(w, _capture, _names);
     }
 
     // ---------- Sonstiges ----------
