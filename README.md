@@ -1,4 +1,4 @@
-# ESP32-LogicAnalyzer
+# Esp32_LogicAnalyzer
 
 Logic Analyzer auf einem ESP32-S3 mit der offenen Firmware [ok-home/logic_analyzer](https://github.com/ok-home/logic_analyzer).
 
