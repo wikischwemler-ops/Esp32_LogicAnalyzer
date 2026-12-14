@@ -1,2 +1,20 @@
 # ESP32-LogicAnalyzer
-Logic Analyzer mit ESP32-S3 (ok-home/logic_analyzer): WLAN-Weboberfläche, PulseView/SUMP, 5-V-Eingangsstufe
+
+Logic Analyzer auf einem ESP32-S3 mit der offenen Firmware [ok-home/logic_analyzer](https://github.com/ok-home/logic_analyzer).
+
+## Ziel
+- **Board:** diymore ESP32-S3-DevKitC-1 N16R8 (zwei USB-C-Buchsen, IPEX-Antennenanschluss)
+- **WLAN:** Aufnehmen und Ansehen in der Weboberfläche im Browser
+- **USB:** direkt in Sigrok PulseView (Treiber „Openbench Logic Sniffer & SUMP“) mit allen Protokolldekodern
+- **Leistung ESP32-S3:** 8 Kanäle bis 80 MHz (140.000 Messpunkte), mit PSRAM 8 Mio. Messpunkte bis 10 MHz
+- **5-V-Signale:** Eingangsstufe mit 74LVC245 an 3,3 V. Die GPIOs des ESP32-S3 vertragen nur 3,3 V.
+
+## Stand
+Das Repository ist angelegt. Firmware, Einstellungen und Schaltplan folgen, sobald die Boards da sind.
+
+## Branch-Namen
+Neue Branches nur zweistufig als `xxx/yyy`: `xxx` = Präfix (`feat`, `fix`, `docs`, `chore`, `refactor`, `test`, `ci` oder der Windows-Benutzer wie `hp840g6`), `yyy` = funktionaler Name, z. B. `feat/logic-analyzer`. Flache Namen wie `fix-xyz` und tiefere wie `feat/a/b` werden beim Push abgelehnt.
+- **Regeln:** `.githooks/branch-rules.json`
+- **Einrichten:** einmal je Klon `tools\git_hooks_einrichten.bat` ausführen (oder `git config core.hooksPath .githooks`).
+- Einzelnen Namen prüfen: `py .githooks/branch_check.py --name feat/beispiel`
+- Die Prüfung läuft nur lokal über den pre-push-Hook; `.github/rulesets/branch-names.json` liegt nur zur Referenz im Repo.
