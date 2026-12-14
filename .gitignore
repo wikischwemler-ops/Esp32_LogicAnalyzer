@@ -14,3 +14,4 @@ pc/**/obj/
 pc/**/TestResults/
 *.user
 .vs/
+artifacts/

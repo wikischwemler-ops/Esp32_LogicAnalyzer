@@ -73,6 +73,12 @@ dotnet test tests\LogicAnalyzer.Tests
 dotnet run --project src\Esp32LogicAnalyzer -- --demo
 ```
 
+Installer bauen (Inno Setup 6, .NET-10-SDK):
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\build_installer.ps1
+```
+Ergebnis: `artifacts\installer\Esp32LogicAnalyzer-Setup-<Version>.exe`, eigenständig (ohne .NET-Laufzeit), Installation ohne Administratorrechte nach `%LOCALAPPDATA%\Programs\Esp32LogicAnalyzer`. Optionen: Desktop-Symbol, `.lacap`-Dateien zuordnen. Im Startmenü gibt es zusätzlich einen Eintrag „(Demo)“. Symbol und Assistenten-Bilder erzeugt `packaging/make_graphics.py` (`uv run --no-project --with pillow python packaging/make_graphics.py`).
+
 Anforderungen, offene Fragen und Stand: `docs/anforderungen.md`, `docs/offene-fragen.md`, `docs/stand.md`.
 
 ## Branch-Namen
