@@ -48,6 +48,41 @@ public class SumpTests
         Assert.Equal(0x01, cmds[^1][0]);
     }
 
+    [Fact] // Vorlauf: delayCount (obere 16 Bit von 0x81) = Samples nach dem Trigger
+    public void Vorlauf_wird_als_Delay_gesendet()
+    {
+        var cmds = SumpProtocol.CaptureCommands(new CaptureSettings(20000, 1e6, 10, false, 1, PreTriggerSamples: 2000), 16);
+        var rd = cmds.Single(c => c[0] == 0x81);
+        uint v = BitConverter.ToUInt32(rd, 1);
+        Assert.Equal(20000u / 4 - 1, v & 0xFFFF);          // readCount
+        Assert.Equal(18000u / 4 - 1, v >> 16);              // delayCount = 20000 - 2000
+        var ohne = SumpProtocol.CaptureCommands(new CaptureSettings(20000, 1e6, -1, true, 1, PreTriggerSamples: 2000), 16);
+        uint w = BitConverter.ToUInt32(ohne.Single(c => c[0] == 0x81), 1);
+        Assert.Equal(w & 0xFFFF, w >> 16);                   // ohne Trigger kein Vorlauf
+    }
+
+    [Fact] // ältere Firmware ohne "-pre" in der Version: kein Vorlauf senden, Trigger bleibt am Anfang
+    public async Task Ohne_Vorlauf_Firmware_bleibt_Trigger_am_Anfang()
+    {
+        var fake = new FakeSumpStream(16, i => 0);
+        await using var dev = new SumpDevice(fake, "Test");
+        var info = await dev.ConnectAsync(CancellationToken.None);
+        Assert.False(info.PreTrigger);
+        var cap = await dev.CaptureAsync(new CaptureSettings(1000, 1e6, 3, false, 1, PreTriggerSamples: 200), null, CancellationToken.None);
+        Assert.Equal(0, cap.TriggerIndex);
+    }
+
+    [Fact] // Demo-Gerät verhält sich wie die Hardware: Flanke genau am Ende des Vorlaufs
+    public async Task Demo_Trigger_liegt_hinter_dem_Vorlauf()
+    {
+        await using var dev = new DemoDevice();
+        await dev.ConnectAsync(CancellationToken.None);
+        var cap = await dev.CaptureAsync(new CaptureSettings(100_000, 10e6, 0, false, 1, PreTriggerSamples: 5000), null, CancellationToken.None);
+        Assert.Equal(5000, cap.TriggerIndex);
+        Assert.True(cap.Bit(0, 4999));
+        Assert.False(cap.Bit(0, 5000));
+    }
+
     [Fact] // F-GER-003
     public void Entpacken_4_8_16_Kanaele()
     {

@@ -46,6 +46,8 @@ public partial class MainWindow : Window
         FillLists(null);
         Loaded += async (_, _) => await ScanPortsAsync(selectFound: true);
         HostBox.Text = _settings.Host;
+        foreach (ComboBoxItem it in PositionBox.Items)
+            if ((string)it.Tag == _settings.TriggerPosition.ToString()) PositionBox.SelectedItem = it;
         View.ViewChanged += (_, _) => UpdateScrollBar();
         View.UserNavigated += (_, _) => FreezeIfRunning();
         View.CursorsChanged += (_, _) => UpdateCursorText();
@@ -202,7 +204,10 @@ public partial class MainWindow : Window
             double rate = RateBox.SelectedItem is ComboBoxItem { Tag: double r } ? r : 10e6;
             int trig = TriggerBox.SelectedIndex - 1;
             // Die Firmware wartet höchstens 1 s auf die Flanke (CONFIG_ANALYZER_TIMEOUT), danach wird neu gestartet
-            var settings = new CaptureSettings(count, rate, trig, EdgeBox.SelectedIndex == 0, trig >= 0 ? 1 : 20);
+            // Vorlauf: Anteil der Aufnahme vor dem Trigger (Trigger-Position wie am Oszilloskop)
+            int percent = PositionBox.SelectedItem is ComboBoxItem { Tag: string p } ? int.Parse(p) : 0;
+            var settings = new CaptureSettings(count, rate, trig, EdgeBox.SelectedIndex == 0, trig >= 0 ? 1 : 20,
+                PreTriggerSamples: (int)((long)count * percent / 100));
             var progress = new Progress<string>(Status);
             int round = 0;
             // ohne Dekoder: in jeder Aufnahme suchen, bis etwas gefunden ist (Pakete kommen oft nur ab und zu)
@@ -680,6 +685,7 @@ public partial class MainWindow : Window
         _settings.Device = PortOf(DeviceBox.SelectedItem as string);
         _settings.Host = HostBox.Text.Trim();
         if (SamplesBox.SelectedItem is ComboBoxItem { Tag: int c }) _settings.Samples = c;
+        if (PositionBox.SelectedItem is ComboBoxItem { Tag: string pos }) _settings.TriggerPosition = int.Parse(pos);
         if (RateBox.SelectedItem is ComboBoxItem { Tag: double r }) _settings.Rate = r;
         _settings.Save();
     }

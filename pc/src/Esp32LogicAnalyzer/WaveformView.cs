@@ -254,6 +254,18 @@ public sealed class WaveformView : FrameworkElement
         DrawRuler(dc, w);
     }
 
+    /// <summary>Langer Text, dann kürzere Fassungen für schmale Kästchen.</summary>
+    private static IEnumerable<string> ShortForms(string text)
+    {
+        yield return text;
+        int q = text.IndexOf('\'');
+        if (q >= 0 && text.LastIndexOf('\'') > q) yield return text[q..(text.LastIndexOf('\'') + 1)]; // 'H'
+        var first = text.Split(' ')[0];
+        if (first.StartsWith("0x")) yield return first[2..];                                       // 48
+        var last = text.Split(' ')[^1];
+        if (last != text && last.Length <= 3) yield return last;                                  // \r
+    }
+
     /// <summary>Vor dem ersten und nach dem letzten Sample gibt es keine Daten: grau abdecken und beschriften.</summary>
     private void DrawNoData(DrawingContext dc, double w, double h)
     {
@@ -405,9 +417,14 @@ public sealed class WaveformView : FrameworkElement
             var (fill, border, textBrush) = Theme.Annotation[(int)a.Kind % Theme.Annotation.Length];
             var rect = new Rect(x0 + 0.5, top + 3.5, Math.Max(1, x1 - x0 - 1), DecoderRowHeight - 7);
             dc.DrawRoundedRectangle(fill, rect.Width > 4 ? border : null, rect, Math.Min(4, rect.Width / 2), 4);
-            var ft = Text(a.Text, textBrush, 11, mono: true);
-            if (ft.Width + 6 <= rect.Width)
+            // passt der Text nicht, kürzere Fassungen probieren: "0x48 'H'" -> "'H'" -> "48"
+            foreach (var t in ShortForms(a.Text))
+            {
+                var ft = Text(t, textBrush, 11, mono: true);
+                if (ft.Width + 6 > rect.Width) continue;
                 dc.DrawText(ft, new Point(rect.X + (rect.Width - ft.Width) / 2, rect.Y + (rect.Height - ft.Height) / 2));
+                break;
+            }
             lastRight = x1;
         }
     }

@@ -3,7 +3,7 @@
 Stand 14.12.2026, Branch `feat/pc-app`.
 
 ## Fertig
-- Projektmappe `pc/Esp32LogicAnalyzer.slnx`: Kern (`LogicAnalyzer.Core`), App (`Esp32LogicAnalyzer`, WPF), Tests (xUnit, 29 grün)
+- Projektmappe `pc/Esp32LogicAnalyzer.slnx`: Kern (`LogicAnalyzer.Core`), App (`Esp32LogicAnalyzer`, WPF), Tests (xUnit, 34 grün)
 - Geräte: Demo, SUMP über COM, Websocket über WLAN
 - Ansicht mit Lineal, Zoom, Verschieben, Cursor, Trigger-Markierung, Dekoderzeilen
 - Dekoder UART, I²C, SPI; Kanäle werden beim Hinzufügen nach Namen vorgeschlagen
@@ -11,7 +11,8 @@ Stand 14.12.2026, Branch `feat/pc-app`.
 - Startoptionen für Vorführung und Bilder: `--demo`, `--view von bis`, `--cursor a b`, `--snapshot bild.png` (Sekunden), `--export-vcd datei.vcd`
 - README-Bilder aus `--demo` und einer echten Aufnahme erzeugt (`docs/images/`)
 - Gerät am COM-Port selbst finden (SUMP-Kennung „1ALS“)
-- Auto-Trigger, Dauerlauf, Autoscale, Standbild beim Zoomen im Dauerlauf
+- Bedienung wie am Oszilloskop: Betriebsart Auto/Normal/Einzel, Trigger-Position (Vorlauf 0–90 %), Trigger-Linie, Autoscale, Standbild beim Zoomen
+- Vorlauf in der Firmware (normaler ESP32): DMA im Kreis, Flanke in den Daten suchen, Fenster ausschneiden; am Board bei 0/10/50/90 % geprüft
 - Automatische Erkennung UART (Kanal, Baudrate), I²C (SCL/SDA), SPI (CLK/MOSI/MISO/CS, Modus); einzelne Pins festlegbar
 - Helle Oberfläche: Kanal-Fähnchen, getönte Spuren mit Fläche unter High, Kopfzeile je Dekoder, zweizeilige Werkzeugleiste
 - Firmware-Profil `esp32-4mb` für den normalen ESP32 mit eingebauten Testsignalen (GPIO23 UART, GPIO22 Takt)

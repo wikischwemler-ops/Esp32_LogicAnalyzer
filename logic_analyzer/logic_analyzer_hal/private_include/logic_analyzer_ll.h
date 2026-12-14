@@ -90,6 +90,17 @@ ESP_STATIC_ASSERT(sizeof(dmadesc_t) == 16, "dma_descriptor_align8_t should occup
      */
     int logic_analyzer_ll_get_sample_rate(int sample_rate);
 
+    /**
+     *  Vorlauf (Pre-Trigger), nur ESP32: die DMA schreibt im Kreis über alle Deskriptoren.
+     *  Ab arm_at fertigen Deskriptoren ist der Trigger scharf; nach dem Trigger laufen noch
+     *  post_desc + 1 Deskriptoren, dann hält die Aufnahme an und der Task wird geweckt.
+     */
+    void logic_analyzer_ll_config_ring(int *data_pins, int sample_rate, int channels, la_frame_t *frame, int desc_bytes);
+    esp_err_t logic_analyzer_ll_init_ring_isr(TaskHandle_t task, int pin_trigger, int trigger_edge, uint32_t arm_at, uint32_t post_desc);
+    void logic_analyzer_ll_deinit_ring_isr(void);
+    /** Zählerstände (fertige Deskriptoren) beim Scharfschalten, beim Trigger und beim Anhalten */
+    void logic_analyzer_ll_ring_result(uint32_t *arm_cnt, uint32_t *trig_cnt, uint32_t *stop_cnt);
+
     // from hi-level nterrupt
     void ll_hi_level_triggered_isr_start(int pin_trigger, int trigger_edge);
     void ll_hi_level_triggered_isr_timeout_stop(void);

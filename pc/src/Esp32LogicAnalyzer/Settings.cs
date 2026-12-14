@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Text.Json;
 
 namespace Esp32LogicAnalyzer;
@@ -11,6 +11,7 @@ internal sealed class Settings
     public int Samples { get; set; } = 100_000;
     public double Rate { get; set; } = 10e6;
     public string? Folder { get; set; }
+    public int TriggerPosition { get; set; } = 10; // Vorlauf in Prozent
 
     private static string FilePath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Esp32LogicAnalyzer", "settings.json");

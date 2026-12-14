@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 
 namespace LogicAnalyzer.Core.Devices;
 
@@ -36,7 +36,12 @@ public static class SumpProtocol
             Long(SetDivider, Divider(s.SampleRate)),
         };
         if (quarter <= 0xFFFF)
-            cmds.Add(Long(SetReadDelay, quarter | (quarter << 16)));
+        {
+            // delay = Samples nach dem Trigger; der Rest ist Vorlauf
+            int pre = s.TriggerChannel >= 0 ? PreTrigger(count, s.PreTriggerSamples) : 0;
+            uint delayQuarter = (uint)((count - pre) / 4 - 1);
+            cmds.Add(Long(SetReadDelay, quarter | (delayQuarter << 16)));
+        }
         else
             cmds.Add(Long(SetBigReadCount, quarter));
 
@@ -56,6 +61,10 @@ public static class SumpProtocol
         cmds.Add([Arm]);
         return cmds;
     }
+
+    /// <summary>Vorlauf auf ein Vielfaches von 4 runden und so begrenzen, dass nach dem Trigger mindestens 4 Samples bleiben.</summary>
+    public static int PreTrigger(int count, int requested) =>
+        Math.Clamp(requested / 4 * 4, 0, Math.Max(0, count - 4));
 
     /// <summary>Metadaten-Antwort in Felder zerlegen.</summary>
     public sealed record Meta(string Name, string Firmware, long SampleMemoryBytes, double MaxSampleRate, int Probes, int ProtocolVersion);

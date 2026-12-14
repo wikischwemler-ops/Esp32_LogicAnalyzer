@@ -196,6 +196,15 @@
                         <ComboBoxItem Content="↑ steigt" IsSelected="True"/>
                         <ComboBoxItem Content="↓ fällt"/>
                     </ComboBox>
+                    <ComboBox x:Name="PositionBox" Width="62"
+                              ToolTip="Trigger-Position im Bild (Vorlauf): so viel der Aufnahme liegt vor dem Trigger – wie die Trigger-Position am Oszilloskop.">
+                        <ComboBoxItem Content="0 %" Tag="0"/>
+                        <ComboBoxItem Content="10 %" Tag="10" IsSelected="True"/>
+                        <ComboBoxItem Content="25 %" Tag="25"/>
+                        <ComboBoxItem Content="50 %" Tag="50"/>
+                        <ComboBoxItem Content="75 %" Tag="75"/>
+                        <ComboBoxItem Content="90 %" Tag="90"/>
+                    </ComboBox>
 <Rectangle Style="{StaticResource Divider}"/>
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0">
                         <RadioButton x:Name="ModeAuto" Style="{StaticResource Segment}" Content="Auto" IsChecked="True" BorderThickness="1" Tag="5,0,0,5"
@@ -207,8 +216,7 @@
                     </StackPanel>
                     <Button x:Name="RunButton" Style="{StaticResource Primary}" Content="▶ Start" Click="Run_Click"
                             ToolTip="Aufnahme starten/stoppen (Leertaste)"/>
-                    <ToggleButton x:Name="AutoscaleToggle" Style="{StaticResource ToolToggle}" Content="Autoscale" IsChecked="True"
-                                  ToolTip="Nach jeder Aufnahme die ganze Aufnahme zeigen. Aus: Zoom und Position bleiben stehen."/>
+
                 </WrapPanel>
             </DockPanel>
         </Border>
@@ -224,6 +232,8 @@
                 <Button Style="{StaticResource Tool}" Content="＋" Click="ZoomIn_Click" ToolTip="Vergrößern (+ oder Mausrad)"/>
                 <Button Style="{StaticResource Tool}" Content="－" Click="ZoomOut_Click" ToolTip="Verkleinern (−)"/>
                 <Button Style="{StaticResource Tool}" Content="Alles" Click="ZoomFit_Click" ToolTip="Ganze Aufnahme zeigen (Pos1)"/>
+<ToggleButton x:Name="AutoscaleToggle" Style="{StaticResource ToolToggle}" Content="Autoscale" IsChecked="True"
+                                  ToolTip="Nach jeder Aufnahme die ganze Aufnahme zeigen. Aus: Zoom und Position bleiben stehen."/>
                 <ToggleButton x:Name="CursorToggle" Style="{StaticResource ToolToggle}" Content="Cursor" Click="Cursor_Click" ToolTip="Zwei Messcursor ein/aus (C)"/>
                 <TextBlock Style="{StaticResource Label}" Margin="14,0,0,0"
                            Text="Mausrad: zoomen · Ziehen: verschieben · Doppelklick auf Kanal/Dekoder: bearbeiten"/>

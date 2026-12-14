@@ -8,6 +8,7 @@
 */
 
 #include "logic_analyzer_ll.h"
+#include <string.h>
 
 // if define external logic analyzer - define pin as gpio input
 // else - self diagnostic analyzer - define pin as defined on firmware + input to i2s
@@ -264,4 +265,117 @@ esp_err_t logic_analyzer_ll_init_dma_eof_isr(TaskHandle_t task)
 void logic_analyzer_ll_deinit_dma_eof_isr()
 {
     esp_intr_free(isr_handle);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Vorlauf (Pre-Trigger): die DMA schreibt im Kreis. Jeder fertige Deskriptor löst in_done aus und
+// wird gezählt. Ab arm_at ist der Trigger scharf (GPIO-Interrupt). Der Trigger merkt sich den
+// Zählerstand; danach laufen noch post_desc + 1 Deskriptoren, dann hält die Aufnahme an.
+// Wo genau die Flanke liegt, sucht die HAL hinterher in den Daten (die Interrupt-Laufzeit spielt
+// deshalb keine Rolle).
+// ---------------------------------------------------------------------------------------------
+typedef struct
+{
+    volatile uint32_t eof_cnt;  // fertig beschriebene Deskriptoren seit Start
+    volatile uint32_t arm_cnt;  // Zählerstand beim Scharfschalten
+    volatile uint32_t trig_cnt; // Zählerstand beim Trigger
+    volatile uint32_t stop_at;  // bei diesem Zählerstand anhalten
+    volatile int armed;
+    volatile int triggered;
+    volatile int stopped;
+    uint32_t arm_at;
+    uint32_t post_desc;
+    int pin;
+    TaskHandle_t task;
+} la_ring_state_t;
+
+static la_ring_state_t ring;
+
+static void IRAM_ATTR la_ll_ring_trigger_isr(void *arg)
+{
+    if (!ring.armed || ring.triggered)
+        return;
+    ring.trig_cnt = ring.eof_cnt;
+    ring.stop_at = ring.trig_cnt + 1 + ring.post_desc;
+    ring.triggered = 1;
+    gpio_intr_disable(ring.pin);
+}
+
+static void IRAM_ATTR la_ll_ring_isr(void *arg)
+{
+    BaseType_t HPTaskAwoken = pdFALSE;
+    typeof(I2SX.int_st) status = I2SX.int_st;
+    if (status.val == 0)
+        return;
+    I2SX.int_clr.val = status.val;
+    if (status.in_done && !ring.stopped)
+    {
+        uint32_t cnt = ++ring.eof_cnt;
+        if (ring.triggered && cnt >= ring.stop_at)
+        {
+            I2SX.conf.rx_start = 0;
+            gpio_matrix_in(0x30, I2SXI_V_SYNC_IDX, false); // vsync low -> keine weiteren Samples
+            ring.stopped = 1;
+            vTaskNotifyGiveFromISR(ring.task, &HPTaskAwoken);
+        }
+        else if (!ring.armed && cnt >= ring.arm_at)
+        {
+            ring.arm_cnt = cnt;
+            ring.armed = 1;
+            gpio_intr_enable(ring.pin);
+        }
+    }
+    if (HPTaskAwoken == pdTRUE)
+        portYIELD_FROM_ISR();
+}
+
+void logic_analyzer_ll_config_ring(int *data_pins, int sample_rate, int channels, la_frame_t *frame, int desc_bytes)
+{
+    periph_module_enable(PERIPH_I2SX_MODULE);
+    I2SX.conf.rx_start = 0;
+    logic_analyzer_ll_reset();
+    logic_analyzer_ll_set_mode();
+    logic_analyzer_ll_set_clock(sample_rate);
+    logic_analyzer_ll_set_pin(data_pins, channels);
+    I2SX.lc_conf.check_owner = 0;               // Deskriptoren im Kreis wiederverwenden
+    I2SX.rx_eof_num = desc_bytes / sizeof(uint32_t);
+    I2SX.in_link.addr = ((uint32_t) & (frame->dma[0]));
+    I2SX.conf.rx_start = 0;
+    I2S_ISR_ENABLE(in_done);
+    I2SX.in_link.start = 1;
+}
+
+esp_err_t logic_analyzer_ll_init_ring_isr(TaskHandle_t task, int pin_trigger, int trigger_edge, uint32_t arm_at, uint32_t post_desc)
+{
+    memset((void *)&ring, 0, sizeof(ring));
+    ring.task = task;
+    ring.pin = pin_trigger;
+    ring.arm_at = arm_at;
+    ring.post_desc = post_desc;
+    esp_err_t err = gpio_install_isr_service(ESP_INTR_FLAG_IRAM);
+    if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) // schon installiert ist in Ordnung
+        return err;
+    gpio_set_intr_type(pin_trigger, trigger_edge);
+    gpio_intr_disable(pin_trigger);
+    err = gpio_isr_handler_add(pin_trigger, la_ll_ring_trigger_isr, NULL);
+    if (err != ESP_OK)
+        return err;
+    return esp_intr_alloc(ETS_I2SX_INTR_SOURCE, ESP_INTR_FLAG_LOWMED | ESP_INTR_FLAG_IRAM, la_ll_ring_isr, NULL, &isr_handle);
+}
+
+void logic_analyzer_ll_deinit_ring_isr(void)
+{
+    I2S_ISR_DISABLE(in_done);
+    gpio_intr_disable(ring.pin);
+    gpio_isr_handler_remove(ring.pin);
+    gpio_set_intr_type(ring.pin, GPIO_INTR_DISABLE);
+    gpio_uninstall_isr_service(); // damit der schnelle Trigger (Hi-Level-Interrupt) wieder frei ist
+    esp_intr_free(isr_handle);
+}
+
+void logic_analyzer_ll_ring_result(uint32_t *arm_cnt, uint32_t *trig_cnt, uint32_t *stop_cnt)
+{
+    *arm_cnt = ring.arm_cnt;
+    *trig_cnt = ring.trig_cnt;
+    *stop_cnt = ring.eof_cnt;
 }

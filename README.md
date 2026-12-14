@@ -11,6 +11,7 @@ Logic Analyzer auf einem ESP32-S3 mit der offenen Firmware [ok-home/logic_analyz
 
 ## Inhalt
 - `logic_analyzer/`: Quellcode von [ok-home/logic_analyzer](https://github.com/ok-home/logic_analyzer) (MIT-Lizenz, siehe `logic_analyzer/LICENSE`), als Git-Subtree übernommen, Stand `bfb15c2` vom 20.11.2026. Es ist eine ESP-IDF-Komponente mit Beispielprojekt in `logic_analyzer/logic_analyzer_example`.
+  Eigene Änderungen darin (beim `subtree pull` auf Konflikte achten): Vorlauf (Pre-Trigger) für den ESP32 in `logic_analyzer_hal/esp32/logic_analyzer_ll.c` und `logic_analyzer_hal/logic_analyzer_hal.c`, SUMP-Auswertung von `delayCount` und Kennung `0.01-pre` in `logic_analyzer_sump/logic_analyzer_sump.c`.
 
 Auf neueren Stand bringen:
 ```
@@ -76,7 +77,8 @@ Open-Source-Oberflächen für Logic Analyzer. Kein fremder Code, eigene Gestaltu
 *Echte Aufnahme vom normalen ESP32 (Testsignale der Firmware): Takt 1 kHz und „Hallo ESP32\r\n“ mit 115200 Baud.*
 
 - **Geräte:** Demo-Gerät ohne Hardware, ESP32 über COM (SUMP, 921600 Baud) oder über WLAN (Websocket `ws://<IP>/la/ws`). Beim Start und beim Aufklappen der Geräteliste fragt die App alle COM-Ports mit dem SUMP-Kennungsbefehl ab und wählt einen gefundenen Logic Analyzer selbst aus.
-- **Aufnahme:** Sampleanzahl, Abtastrate (nur Werte, die das Gerät kann), Trigger auf einen Kanal mit steigender oder fallender Flanke. **Auto-Trigger** (an): kommt in etwa 1 s keine Flanke, wird trotzdem aufgenommen. **⟳ Dauer:** eine Aufnahme nach der anderen wie beim Oszilloskop; Zoomen oder Verschieben hält das Bild an (Standbild), Start setzt fort. **Autoscale:** jede Aufnahme ganz zeigen.
+- **Aufnahme wie am Oszilloskop:** Sampleanzahl, Abtastrate (nur Werte, die das Gerät kann), Trigger auf einen Kanal mit steigender oder fallender Flanke und **Trigger-Position** (0–90 % der Aufnahme liegen vor dem Trigger, Vorlauf). Betriebsart **Auto** (laufend; kommt in etwa 1 s keine Flanke, wird trotzdem aufgenommen), **Normal** (laufend, nur bei Trigger) oder **Einzel** (einmal bei Trigger). Zoomen oder Verschieben hält das Bild an (Standbild), Start setzt fort. **Autoscale:** jede Aufnahme ganz zeigen. Die Zeitachse zählt ab dem Trigger (rote Linie mit „T“).
+- **Vorlauf in der Firmware (normaler ESP32):** Die DMA schreibt dauernd im Kreis; nach dem Trigger läuft sie nur noch so lange, bis der Rest der Aufnahme da ist. Die Firmware sucht die Flanke danach in den Daten und schneidet das Fenster so aus, dass sie genau an der gewählten Stelle liegt. Der S3 kann das noch nicht; die App merkt das an der Kennung und legt den Trigger dann an den Anfang.
 - **Erkennen:** sucht UART, I²C und SPI in der Aufnahme und legt die Dekoder an – Pins, UART-Baudrate und SPI-Modus werden aus dem Signal bestimmt. Im Dauerlauf ohne Dekoder geschieht das selbst. Kanäle ohne jede Flanke werden dabei ausgeblendet, damit die Dekoderzeilen ohne Scrollen zu sehen sind (zurück über „Kanäle ▾“). Pins lassen sich festlegen (Doppelklick auf die Kopfzeile des Dekoders, je Pin „Auto“ oder ein Kanal); der Rest wird weiter gesucht.
 - **Ansicht:** Zoom mit Mausrad an der Mausposition, Ziehen zum Verschieben, Shift+Mausrad, Knöpfe ＋/－/Alles, zwei Cursor mit Δt und 1/Δt
 - **Dekoder:** UART (Baudrate auto oder fest, Datenbits, Parität, Stoppbits, Ruhepegel), I²C (Start, Stopp, Adresse, ACK/NACK), SPI (Modus auto oder 0–3, MSB/LSB, Wortbreite, CS)
