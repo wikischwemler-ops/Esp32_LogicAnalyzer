@@ -48,6 +48,41 @@ public class SumpTests
         Assert.Equal(0x01, cmds[^1][0]);
     }
 
+    [Fact] // Vorlauf: delayCount (obere 16 Bit von 0x81) = Samples nach dem Trigger
+    public void Vorlauf_wird_als_Delay_gesendet()
+    {
+        var cmds = SumpProtocol.CaptureCommands(new CaptureSettings(20000, 1e6, 10, false, 1, PreTriggerSamples: 2000), 16);
+        var rd = cmds.Single(c => c[0] == 0x81);
+        uint v = BitConverter.ToUInt32(rd, 1);
+        Assert.Equal(20000u / 4 - 1, v & 0xFFFF);          // readCount
+        Assert.Equal(18000u / 4 - 1, v >> 16);              // delayCount = 20000 - 2000
+        var ohne = SumpProtocol.CaptureCommands(new CaptureSettings(20000, 1e6, -1, true, 1, PreTriggerSamples: 2000), 16);
+        uint w = BitConverter.ToUInt32(ohne.Single(c => c[0] == 0x81), 1);
+        Assert.Equal(w & 0xFFFF, w >> 16);                   // ohne Trigger kein Vorlauf
+    }
+
+    [Fact] // ältere Firmware ohne "-pre" in der Version: kein Vorlauf senden, Trigger bleibt am Anfang
+    public async Task Ohne_Vorlauf_Firmware_bleibt_Trigger_am_Anfang()
+    {
+        var fake = new FakeSumpStream(16, i => 0);
+        await using var dev = new SumpDevice(fake, "Test");
+        var info = await dev.ConnectAsync(CancellationToken.None);
+        Assert.False(info.PreTrigger);
+        var cap = await dev.CaptureAsync(new CaptureSettings(1000, 1e6, 3, false, 1, PreTriggerSamples: 200), null, CancellationToken.None);
+        Assert.Equal(0, cap.TriggerIndex);
+    }
+
+    [Fact] // Demo-Gerät verhält sich wie die Hardware: Flanke genau am Ende des Vorlaufs
+    public async Task Demo_Trigger_liegt_hinter_dem_Vorlauf()
+    {
+        await using var dev = new DemoDevice();
+        await dev.ConnectAsync(CancellationToken.None);
+        var cap = await dev.CaptureAsync(new CaptureSettings(100_000, 10e6, 0, false, 1, PreTriggerSamples: 5000), null, CancellationToken.None);
+        Assert.Equal(5000, cap.TriggerIndex);
+        Assert.True(cap.Bit(0, 4999));
+        Assert.False(cap.Bit(0, 5000));
+    }
+
     [Fact] // F-GER-003
     public void Entpacken_4_8_16_Kanaele()
     {
@@ -167,6 +202,49 @@ public class DecoderTests
         foreach (var c in spi.Decoder.Channels) spi.Channels[c.Key] = DecoderInstance.AutoChannel;
         spi.Run(cap);
         Assert.NotNull(spi.Error); // UART-Kopie ist kein SPI
+    }
+
+    [Fact] // getriggerte Aufnahme beginnt genau im Startbit des ersten Zeichens
+    public void Uart_dekodiert_erstes_Zeichen_ab_Trigger()
+    {
+        var w = new SignalWriter(new ushort[20_000], 1e6);
+        w.Uart(3, 500, 115200, Encoding.ASCII.GetBytes("Hallo"));
+        var cut = w.Samples[500..]; // Trigger auf die fallende Flanke bei Sample 500
+        var inst = new DecoderInstance(new UartDecoder());
+        inst.Channels["rx"] = DecoderInstance.AutoChannel;
+        inst.Run(new Capture(cut, 1e6, 8, triggerIndex: 0));
+        Assert.Null(inst.Error);
+        Assert.Equal("Hallo", string.Concat(inst.Result.Select(a => a.Text.Split('\'')[1])));
+    }
+
+    [Fact] // Trigger auf steigende Flanke trifft mitten in ein Zeichen: der Dekoder findet den Zeichentakt wieder
+    public void Uart_findet_Takt_wenn_Aufnahme_mitten_im_Zeichen_beginnt()
+    {
+        var w = new SignalWriter(new ushort[20_000], 1e6);
+        w.Uart(3, 500, 115200, Encoding.ASCII.GetBytes("Hallo ESP32"));
+        var cut = w.Samples[(500 + 35)..]; // 35 µs = mitten im ersten Zeichen, erste steigende Flanke
+        var inst = new DecoderInstance(new UartDecoder());
+        inst.Channels["rx"] = 3;
+        inst.Run(new Capture(cut, 1e6, 8, triggerIndex: 0));
+        string text = string.Concat(inst.Result.Where(a => a.Kind == AnnotationKind.Data).Select(a => a.Text.Split('\'')[1]));
+        Assert.EndsWith("allo ESP32", text);
+        Assert.DoesNotContain(inst.Result, a => a.Kind == AnnotationKind.Error);
+    }
+
+    [Fact] // Dauertakt plus ein rauschender offener Eingang ist kein I²C
+    public void Dauertakt_mit_Stoerimpulsen_ist_kein_I2c()
+    {
+        var w = new SignalWriter(new ushort[20_000], 1e6);
+        w.Clock(9, 1000);
+        var s = w.Samples;
+        for (int i = 0; i < s.Length; i++) s[i] |= 1 << 14; // Ruhepegel high
+        foreach (int g in new[] { 3200, 3260, 7700, 7720, 12210, 12290 })
+            for (int i = g; i < g + 15; i++) s[i] &= unchecked((ushort)~(1 << 14)); // kurze Einbrüche
+        var inst = new DecoderInstance(new I2cDecoder());
+        inst.Channels["scl"] = DecoderInstance.AutoChannel;
+        inst.Channels["sda"] = DecoderInstance.AutoChannel;
+        inst.Run(new Capture(s, 1e6, 16));
+        Assert.NotNull(inst.Error);
     }
 
     [Fact] // Dauerlauf: einmal gefundene Pins bleiben, auch wenn eine Aufnahme kein Paket enthält

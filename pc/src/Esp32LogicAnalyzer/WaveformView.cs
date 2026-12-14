@@ -36,6 +36,10 @@ public sealed class WaveformView : FrameworkElement
     /// <summary>Der Nutzer hat gezoomt oder verschoben (nicht bei automatischem Einpassen).</summary>
     public event EventHandler? UserNavigated;
 
+    private double? _sweep;
+    /// <summary>Laufender Punkt wie der Strahl am Oszilloskop (0..1 über die Breite), null = aus.</summary>
+    public double? Sweep { get => _sweep; set { _sweep = value; InvalidateVisual(); } }
+
     public WaveformView()
     {
         Focusable = true;
@@ -48,12 +52,26 @@ public sealed class WaveformView : FrameworkElement
     public double SamplesPerPixel => _spp;
     public double TraceWidth => Math.Max(10, ActualWidth - NameWidth);
     public double VisibleSamples => TraceWidth * _spp;
+
+    /// <summary>Rand links und rechts, um den die Ansicht über Anfang und Ende hinaus verschoben werden kann.</summary>
+    private double Margin => VisibleSamples * 0.04;
+    public double MinViewStart => -Margin;
+    public double MaxViewStart => _capture == null ? 0 : Math.Max(-Margin, _capture.Length - VisibleSamples + Margin);
+    private const double FitShare = 0.94; // „Alles“ zeigt die Aufnahme mit 3 % Rand je Seite
     public bool CursorsOn => _cursorsOn;
     public double CursorA => _cursorA;
     public double CursorB => _cursorB;
 
     public void SetData(Capture? capture, string[] names, bool[] visible, IReadOnlyList<DecoderInstance> decoders, bool fit)
     {
+        // Ohne Einpassen: Ansicht relativ zum Trigger halten (wie die Horizontalposition am Oszilloskop).
+        // So bleibt bei jeder neuen Aufnahme der Trigger an derselben Stelle auf dem Bildschirm.
+        long oldTrig = _capture?.TriggerIndex ?? -1, newTrig = capture?.TriggerIndex ?? -1;
+        if (!fit && oldTrig >= 0 && newTrig >= 0)
+        {
+            long d = newTrig - oldTrig;
+            _viewStart += d; _cursorA += d; _cursorB += d; // auch die Cursor bleiben relativ zum Trigger
+        }
         _capture = capture; _names = names; _visible = visible; _decoders = decoders;
         if (fit) ZoomFit(); else { Clamp(); Changed(); }
         InvalidateMeasure();
@@ -83,8 +101,8 @@ public sealed class WaveformView : FrameworkElement
     public void ZoomFit()
     {
         if (_capture == null) return;
-        _spp = Math.Max(_capture.Length / TraceWidth, 1.0 / 64);
-        _viewStart = 0;
+        _spp = Math.Max(_capture.Length / (TraceWidth * FitShare), 1.0 / 64);
+        _viewStart = -(VisibleSamples - _capture.Length) / 2;
         Changed();
     }
 
@@ -92,7 +110,7 @@ public sealed class WaveformView : FrameworkElement
     {
         if (_capture == null) return;
         double anchor = _viewStart + (xPixel - NameWidth) * _spp;
-        double maxSpp = Math.Max(_capture.Length / TraceWidth, 1.0 / 64);
+        double maxSpp = Math.Max(_capture.Length / (TraceWidth * FitShare), 1.0 / 64);
         _spp = Math.Clamp(_spp / factor, 1.0 / 64, maxSpp);
         _viewStart = anchor - (xPixel - NameWidth) * _spp;
         Clamp();
@@ -100,7 +118,13 @@ public sealed class WaveformView : FrameworkElement
         UserNavigated?.Invoke(this, EventArgs.Empty);
     }
 
-    public void Zoom(double factor) => ZoomAt(factor, NameWidth + TraceWidth / 2);
+    public void Zoom(double factor)
+    {
+        double x = NameWidth + TraceWidth / 2;
+        if (_capture is { TriggerIndex: >= 0 } c && X(c.TriggerIndex) is var tx && tx >= NameWidth && tx <= NameWidth + TraceWidth)
+            x = tx; // Trigger bleibt beim Zoomen stehen
+        ZoomAt(factor, x);
+    }
 
     /// <summary>Ansicht auf einen Sample-Bereich setzen.</summary>
     public void ShowRange(double from, double to)
@@ -142,8 +166,7 @@ public sealed class WaveformView : FrameworkElement
     private void Clamp()
     {
         if (_capture == null) { _viewStart = 0; return; }
-        double max = Math.Max(0, _capture.Length - VisibleSamples);
-        _viewStart = Math.Clamp(_viewStart, 0, max);
+        _viewStart = Math.Clamp(_viewStart, MinViewStart, MaxViewStart);
     }
 
     private void Changed()
@@ -199,13 +222,16 @@ public sealed class WaveformView : FrameworkElement
         }
 
         var traceClip = new RectangleGeometry(new Rect(NameWidth, 0, Math.Max(0, w - NameWidth), h));
+        DrawNoData(dc, w, h);
         double y = RulerHeight;
         foreach (int ch in VisibleChannels())
         {
-            dc.DrawRectangle(Theme.Tint(ch, 0x10), null, new Rect(NameWidth, y, Math.Max(0, w - NameWidth), TraceHeight));
+            double dx0 = Math.Clamp(X(0), NameWidth, w), dx1 = Math.Clamp(X(_capture.Length), NameWidth, w);
+            dc.DrawRectangle(Theme.Tint(ch, 0x10), null, new Rect(dx0, y, Math.Max(0, dx1 - dx0), TraceHeight));
             dc.DrawLine(Theme.RowLine, new Point(NameWidth, y + TraceHeight - 0.5), new Point(w, y + TraceHeight - 0.5));
             dc.PushClip(traceClip);
             DrawChannel(dc, ch, y);
+            if (_sweep is double sw) DrawSweepDot(dc, ch, y, sw);
             dc.Pop();
             DrawChannelName(dc, ch, y);
             y += TraceHeight;
@@ -216,7 +242,8 @@ public sealed class WaveformView : FrameworkElement
             var dec = _decoders[d];
             y += DecoderGap;
             double blockH = DecoderHeader + dec.Decoder.Rows.Length * DecoderRowHeight;
-            dc.DrawRectangle(Theme.DecoderBand, null, new Rect(NameWidth, y, Math.Max(0, w - NameWidth), blockH));
+            double bx0 = Math.Clamp(X(0), NameWidth, w), bx1 = Math.Clamp(X(_capture.Length), NameWidth, w);
+            dc.DrawRectangle(Theme.DecoderBand, null, new Rect(bx0, y, Math.Max(0, bx1 - bx0), blockH));
             dc.DrawLine(Theme.Separator, new Point(0, y - 0.5), new Point(w, y - 0.5));
             DrawDecoderHeader(dc, dec, y, w);
             y += DecoderHeader;
@@ -244,6 +271,33 @@ public sealed class WaveformView : FrameworkElement
         if (_cursorsOn) DrawCursors(dc, h);
         dc.Pop();
         DrawRuler(dc, w);
+    }
+
+    /// <summary>Langer Text, dann kürzere Fassungen für schmale Kästchen.</summary>
+    private static IEnumerable<string> ShortForms(string text)
+    {
+        yield return text;
+        int q = text.IndexOf('\'');
+        if (q >= 0 && text.LastIndexOf('\'') > q) yield return text[q..(text.LastIndexOf('\'') + 1)]; // 'H'
+        var first = text.Split(' ')[0];
+        if (first.StartsWith("0x")) yield return first[2..];                                       // 48
+        var last = text.Split(' ')[^1];
+        if (last != text && last.Length <= 3) yield return last;                                  // \r
+    }
+
+    /// <summary>Vor dem ersten und nach dem letzten Sample gibt es keine Daten: grau abdecken und beschriften.</summary>
+    private void DrawNoData(DrawingContext dc, double w, double h)
+    {
+        var cap = _capture!;
+        double x0 = X(0), x1 = X(cap.Length);
+        if (x0 > NameWidth)
+        {
+            dc.DrawRectangle(Theme.NoData, null, new Rect(NameWidth, RulerHeight, x0 - NameWidth, h - RulerHeight));
+            if (x0 - NameWidth > 70 && cap.TriggerIndex == 0)
+                DrawText(dc, "vor dem Trigger keine Daten", NameWidth + 6, h - 20, Theme.TextDim, 11, maxWidth: x0 - NameWidth - 10);
+        }
+        if (x1 < w)
+            dc.DrawRectangle(Theme.NoData, null, new Rect(x1, RulerHeight, w - x1, h - RulerHeight));
     }
 
     /// <summary>Links: eigener Name (falls vergeben) und ein Fähnchen in Kanalfarbe mit der Kanalnummer.</summary>
@@ -282,6 +336,26 @@ public sealed class WaveformView : FrameworkElement
         string info = dec.Error == null ? dec.Summary : "";
         if (dec.IsAuto) info = (info.Length > 0 ? info + "   " : "") + "· Auto";
         if (info.Length > 0) DrawText(dc, info, NameWidth + 8, y + 3, Theme.TextDim, 11.5, maxWidth: Math.Max(10, w - NameWidth - 16));
+    }
+
+    /// <summary>Punkt in Kanalfarbe auf der Kurve, mit kurzem verblassendem Schweif.</summary>
+    private void DrawSweepDot(DrawingContext dc, int ch, double top, double sweep)
+    {
+        var cap = _capture!;
+        var color = Theme.Channel[ch % 16];
+        double yHigh = top + 7, yLow = top + TraceHeight - 7;
+        for (int k = 4; k >= 0; k--)
+        {
+            double x = NameWidth + (sweep - k * 0.012) * TraceWidth;
+            if (x < NameWidth) continue;
+            long smp = (long)SampleAt(x);
+            if (smp < 0 || smp >= cap.Length) continue;
+            double y = cap.Bit(ch, (int)smp) ? yHigh : yLow;
+            byte a = (byte)(k == 0 ? 0xFF : 0x70 - k * 0x14);
+            var b = new SolidColorBrush(Color.FromArgb(a, color.R, color.G, color.B)); b.Freeze();
+            double r = k == 0 ? 4.5 : 3.5 - k * 0.4;
+            dc.DrawEllipse(b, k == 0 ? Theme.SweepRing : null, new Point(x, y), r, r);
+        }
     }
 
     private void DrawChannel(DrawingContext dc, int ch, double top)
@@ -382,9 +456,14 @@ public sealed class WaveformView : FrameworkElement
             var (fill, border, textBrush) = Theme.Annotation[(int)a.Kind % Theme.Annotation.Length];
             var rect = new Rect(x0 + 0.5, top + 3.5, Math.Max(1, x1 - x0 - 1), DecoderRowHeight - 7);
             dc.DrawRoundedRectangle(fill, rect.Width > 4 ? border : null, rect, Math.Min(4, rect.Width / 2), 4);
-            var ft = Text(a.Text, textBrush, 11, mono: true);
-            if (ft.Width + 6 <= rect.Width)
+            // passt der Text nicht, kürzere Fassungen probieren: "0x48 'H'" -> "'H'" -> "48"
+            foreach (var t in ShortForms(a.Text))
+            {
+                var ft = Text(t, textBrush, 11, mono: true);
+                if (ft.Width + 6 > rect.Width) continue;
                 dc.DrawText(ft, new Point(rect.X + (rect.Width - ft.Width) / 2, rect.Y + (rect.Height - ft.Height) / 2));
+                break;
+            }
             lastRight = x1;
         }
     }
@@ -434,6 +513,9 @@ public sealed class WaveformView : FrameworkElement
                 }
                 tri.Freeze();
                 dc.DrawGeometry(Theme.TriggerMark, null, tri);
+                // Fähnchen „T“ = hier hat der Trigger ausgelöst
+                dc.DrawRoundedRectangle(Theme.TriggerMark, null, new Rect(tx + 3, 2, 14, 15), 3, 3);
+                DrawText(dc, "T", tx + 6, 2, Theme.TextOnColor, 11);
             }
         }
         dc.DrawRectangle(Theme.Ruler, null, new Rect(0, 0, NameWidth, RulerHeight));

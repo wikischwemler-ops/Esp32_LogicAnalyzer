@@ -79,6 +79,38 @@
             </Setter>
         </Style>
 
+        <!-- Betriebsart wie am Oszilloskop: drei zusammenhängende Knöpfe -->
+        <Style TargetType="RadioButton" x:Key="Segment">
+            <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+            <Setter Property="Background" Value="White"/>
+            <Setter Property="BorderBrush" Value="#FFC9CED6"/>
+            <Setter Property="Padding" Value="10,0"/>
+            <Setter Property="Height" Value="28"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="GroupName" Value="Mode"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding Tag}" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#FFF0F3F7"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#FF2B6CB0"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#FF2B6CB0"/>
+                                <Setter Property="Foreground" Value="White"/>
+                                <Setter Property="FontWeight" Value="SemiBold"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <!-- Start: grün, während der Aufnahme rot -->
         <Style TargetType="Button" x:Key="Primary" BasedOn="{StaticResource Tool}">
             <Setter Property="Foreground" Value="White"/>
@@ -164,15 +196,34 @@
                         <ComboBoxItem Content="↑ steigt" IsSelected="True"/>
                         <ComboBoxItem Content="↓ fällt"/>
                     </ComboBox>
-                    <ToggleButton x:Name="AutoTriggerToggle" Style="{StaticResource ToolToggle}" Content="Auto" IsChecked="True"
-                                  ToolTip="Auto-Trigger: kommt innerhalb von etwa 1 s keine Flanke, wird trotzdem aufgenommen (wie beim Oszilloskop). Aus: es wird gewartet, bis die Flanke kommt."/>
-                    <Rectangle Style="{StaticResource Divider}"/>
+                    <ComboBox x:Name="PositionBox" Width="62"
+                              ToolTip="Trigger-Position im Bild (Vorlauf): so viel der Aufnahme liegt vor dem Trigger – wie die Trigger-Position am Oszilloskop.">
+                        <ComboBoxItem Content="0 %" Tag="0"/>
+                        <ComboBoxItem Content="10 %" Tag="10" IsSelected="True"/>
+                        <ComboBoxItem Content="25 %" Tag="25"/>
+                        <ComboBoxItem Content="50 %" Tag="50"/>
+                        <ComboBoxItem Content="75 %" Tag="75"/>
+                        <ComboBoxItem Content="90 %" Tag="90"/>
+                    </ComboBox>
+<Rectangle Style="{StaticResource Divider}"/>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0">
+                        <RadioButton x:Name="ModeAuto" Style="{StaticResource Segment}" Content="Auto" IsChecked="True" BorderThickness="1" Tag="5,0,0,5"
+                                     ToolTip="Auto: nimmt laufend auf. Mit Trigger wird auf die Flanke gewartet; kommt in etwa 1 s keine, wird trotzdem aufgenommen – das Bild bleibt also nie stehen."/>
+                        <RadioButton x:Name="ModeNormal" Style="{StaticResource Segment}" Content="Normal" BorderThickness="0,1,0,1" Tag="0"
+                                     ToolTip="Normal: nimmt laufend auf, aber nur, wenn die Trigger-Flanke kommt. Dazwischen bleibt das letzte Bild stehen."/>
+                        <RadioButton x:Name="ModeSingle" Style="{StaticResource Segment}" Content="Einzel" BorderThickness="1" Tag="0,5,5,0"
+                                     ToolTip="Einzel: wartet auf die Trigger-Flanke, nimmt genau einmal auf und hält an."/>
+                    </StackPanel>
+                    <ComboBox x:Name="RepeatBox" Width="70" Margin="0,0,8,0"
+                              ToolTip="Wiederholung im Lauf: so oft kommt höchstens ein neues Bild.">
+                        <ComboBoxItem Content="0,5 s" Tag="500"/>
+                        <ComboBoxItem Content="1 s" Tag="1000"/>
+                        <ComboBoxItem Content="3 s" Tag="3000" IsSelected="True"/>
+                        <ComboBoxItem Content="5 s" Tag="5000"/>
+                    </ComboBox>
                     <Button x:Name="RunButton" Style="{StaticResource Primary}" Content="▶ Start" Click="Run_Click"
                             ToolTip="Aufnahme starten/stoppen (Leertaste)"/>
-                    <ToggleButton x:Name="ContinuousToggle" Style="{StaticResource ToolToggle}" Content="⟳ Dauer" Margin="6,0,1,0"
-                                  ToolTip="Dauerlauf: nach jeder Aufnahme sofort die nächste, die Anzeige wird laufend erneuert. Zoomen oder Verschieben hält das Bild an (Standbild)."/>
-                    <ToggleButton x:Name="AutoscaleToggle" Style="{StaticResource ToolToggle}" Content="Autoscale" IsChecked="True"
-                                  ToolTip="Nach jeder Aufnahme die ganze Aufnahme zeigen. Aus: Zoom und Position bleiben stehen."/>
+
                 </WrapPanel>
             </DockPanel>
         </Border>
@@ -188,6 +239,8 @@
                 <Button Style="{StaticResource Tool}" Content="＋" Click="ZoomIn_Click" ToolTip="Vergrößern (+ oder Mausrad)"/>
                 <Button Style="{StaticResource Tool}" Content="－" Click="ZoomOut_Click" ToolTip="Verkleinern (−)"/>
                 <Button Style="{StaticResource Tool}" Content="Alles" Click="ZoomFit_Click" ToolTip="Ganze Aufnahme zeigen (Pos1)"/>
+<ToggleButton x:Name="AutoscaleToggle" Style="{StaticResource ToolToggle}" Content="Autoscale" IsChecked="True"
+                                  ToolTip="Nach jeder Aufnahme die ganze Aufnahme zeigen. Aus: Zoom und Position bleiben stehen."/>
                 <ToggleButton x:Name="CursorToggle" Style="{StaticResource ToolToggle}" Content="Cursor" Click="Cursor_Click" ToolTip="Zwei Messcursor ein/aus (C)"/>
                 <TextBlock Style="{StaticResource Label}" Margin="14,0,0,0"
                            Text="Mausrad: zoomen · Ziehen: verschieben · Doppelklick auf Kanal/Dekoder: bearbeiten"/>
@@ -198,6 +251,8 @@
         <Border DockPanel.Dock="Bottom" Background="#FFEEF1F5" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="10,5">
             <DockPanel>
                 <TextBlock x:Name="CursorText" DockPanel.Dock="Right" Foreground="{StaticResource Ink}" FontFamily="Consolas"/>
+                <TextBlock x:Name="RunLamp" DockPanel.Dock="Left" Margin="0,0,10,0" FontWeight="SemiBold" Visibility="Collapsed"
+                           ToolTip="Aufnahme läuft – Zähler der Aufnahmen"/>
                 <TextBlock x:Name="StatusText" Foreground="#FF4A5260" Text="Bereit" TextTrimming="CharacterEllipsis"/>
             </DockPanel>
         </Border>

@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 
 namespace LogicAnalyzer.Core.Devices;
 
@@ -120,7 +120,7 @@ public sealed class DemoDevice : ILogicDevice
 
     public Task<DeviceInfo> ConnectAsync(CancellationToken ct)
     {
-        Info = new DeviceInfo("Demo", 8, 80_000_000, 8_000_000);
+        Info = new DeviceInfo("Demo", 8, 80_000_000, 8_000_000, PreTrigger: true);
         return Task.FromResult(Info);
     }
 
@@ -128,7 +128,25 @@ public sealed class DemoDevice : ILogicDevice
     {
         progress?.Report("Erzeuge Demo-Signale …");
         await Task.Delay(150, ct);
-        return await Task.Run(() => Generate(s.SampleCount, s.SampleRate), ct);
+        return await Task.Run(() => s.TriggerChannel >= 0 ? Triggered(s) : Generate(s.SampleCount, s.SampleRate), ct);
+    }
+
+    /// <summary>Wie ein Gerät mit Trigger und Vorlauf: Fenster so ausschneiden, dass die erste passende Flanke bei PreTriggerSamples liegt.</summary>
+    private static Capture Triggered(CaptureSettings s)
+    {
+        var full = Generate(s.SampleCount, s.SampleRate);
+        int pre = Math.Clamp(s.PreTriggerSamples, 0, s.SampleCount - 1);
+        int t = -1;
+        for (int i = 1; i < full.Length; i++)
+            if (full.Bit(s.TriggerChannel, i) != full.Bit(s.TriggerChannel, i - 1) && full.Bit(s.TriggerChannel, i) == s.TriggerRising) { t = i; break; }
+        if (t < 0) return new Capture(full.Samples, full.SampleRate, full.ChannelCount); // keine Flanke: wie ohne Trigger
+        var win = new ushort[s.SampleCount];
+        for (int i = 0; i < win.Length; i++)
+        {
+            int src = t - pre + i;
+            win[i] = full.Samples[Math.Clamp(src, 0, full.Length - 1)];
+        }
+        return new Capture(win, full.SampleRate, full.ChannelCount, pre);
     }
 
     /// <summary>Demo-Aufnahme; Kanäle: 0 UART, 1 SCL, 2 SDA, 3 SCK, 4 MOSI, 5 MISO, 6 CS, 7 Takt.</summary>

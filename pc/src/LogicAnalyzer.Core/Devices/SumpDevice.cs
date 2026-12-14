@@ -97,7 +97,8 @@ public sealed class SumpDevice : ILogicDevice
         int bps = channels > 8 ? 2 : 1;
         long maxSamples = meta.SampleMemoryBytes > 0 ? meta.SampleMemoryBytes / bps : 0;
         Info = new DeviceInfo(string.IsNullOrEmpty(meta.Name) ? "SUMP-Gerät" : meta.Name, channels,
-            meta.MaxSampleRate > 0 ? meta.MaxSampleRate : SumpProtocol.BaseClock, maxSamples);
+            meta.MaxSampleRate > 0 ? meta.MaxSampleRate : SumpProtocol.BaseClock, maxSamples,
+            PreTrigger: meta.Firmware.EndsWith("-pre", StringComparison.Ordinal)); // Firmware meldet Vorlauf
         return Info;
     }, ct);
 
@@ -121,6 +122,7 @@ public sealed class SumpDevice : ILogicDevice
     private Capture CaptureCore(CaptureSettings s, DeviceInfo info, IProgress<string>? progress, CancellationToken ct)
     {
         int count = SumpProtocol.AlignCount(s.SampleCount);
+        if (!info.PreTrigger) s = s with { PreTriggerSamples = 0 }; // ältere Firmware: Trigger immer am Anfang
         foreach (var cmd in SumpProtocol.CaptureCommands(s with { SampleCount = count }, info.Channels))
             Write(cmd);
         progress?.Report(s.TriggerChannel >= 0 ? "Warte auf Trigger …" : "Nehme auf …");
@@ -131,7 +133,8 @@ public sealed class SumpDevice : ILogicDevice
         var raw = ReadExact(count * bps, budget, ct, n => progress?.Report($"Empfange {n * 100L / (count * bps)} %"));
         var samples = SumpProtocol.UnpackReversed(raw, info.Channels, count);
         double rate = SumpProtocol.RateFromDivider(SumpProtocol.Divider(s.SampleRate));
-        return new Capture(samples, rate, Math.Min(info.Channels, 16), s.TriggerChannel >= 0 ? 0 : -1);
+        int pre = s.TriggerChannel >= 0 && count <= 0x40000 ? SumpProtocol.PreTrigger(count, s.PreTriggerSamples) : 0;
+        return new Capture(samples, rate, Math.Min(info.Channels, 16), s.TriggerChannel >= 0 ? pre : -1);
     }
 
     /// <summary>Liest und verwirft, bis <paramref name="quiet"/> lang nichts mehr kommt (höchstens <paramref name="max"/>).</summary>

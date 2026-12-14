@@ -32,6 +32,79 @@ static la_frame_t la_frame = {
 static TaskHandle_t logic_analyzer_task_handle = 0; // main task handle
 static int logic_analyzer_started = 0;              // flag start dma
 
+#ifdef CONFIG_IDF_TARGET_ESP32
+// Vorlauf (Pre-Trigger): die DMA schreibt im Kreis, danach wird das Fenster um den Trigger ausgeschnitten
+#define RING_SPARE_DESC 4 // Reserve-Deskriptoren: Interrupt-Laufzeit, angebrochener Deskriptor beim Anhalten
+typedef struct
+{
+    int active;       // 1 = diese Aufnahme läuft mit Vorlauf
+    int ring_samples; // Samples im ganzen Ring
+    int desc_samples; // Samples je Deskriptor
+    int pre;          // gewünschte Samples vor dem Trigger
+    int count;        // gewünschte Samples insgesamt
+    int trig_bit;     // Kanal des Triggers (Bit im Sample)
+    int rising;       // 1 = steigende Flanke
+} la_ring_t;
+static la_ring_t la_ring = {0};
+
+static void reverse16(uint16_t *a, int i, int j)
+{
+    while (i < j)
+    {
+        uint16_t t = a[i];
+        a[i++] = a[j];
+        a[j--] = t;
+    }
+}
+// Ring um k Samples nach links drehen (ohne zweiten Puffer)
+static void rotate_left16(uint16_t *a, int n, int k)
+{
+    if (k <= 0 || k >= n)
+        return;
+    reverse16(a, 0, k - 1);
+    reverse16(a, k, n - 1);
+    reverse16(a, 0, n - 1);
+}
+// Nach dem Anhalten: Trigger-Flanke in den Daten suchen und den Ring so drehen,
+// dass ab Index 0 genau count Samples mit pre Samples vor dem Trigger stehen.
+static void ring_extract(uint16_t *buf)
+{
+    uint32_t arm, trig, stop;
+    logic_analyzer_ll_ring_result(&arm, &trig, &stop);
+    const uint32_t n = la_ring.ring_samples, ds = la_ring.desc_samples;
+    const uint32_t m = n / ds;
+    // gültig: die letzten m-1 Deskriptoren (der älteste kann beim Anhalten angebrochen sein)
+    uint32_t valid_hi = stop * ds;
+    uint32_t valid_lo = stop >= m - 1 ? (stop - (m - 1)) * ds : 0;
+    // Die Flanke liegt nach dem Scharfschalten und frühestens im Deskriptor vor dem gemeldeten
+    uint32_t from = arm * ds;
+    if (trig >= 1 && (trig - 1) * ds > from)
+        from = (trig - 1) * ds;
+    if (from < valid_lo + 1)
+        from = valid_lo + 1;
+    uint32_t to = (trig + 2) * ds;
+    if (to > valid_hi)
+        to = valid_hi;
+    uint32_t t = trig * ds; // Ersatz, falls der Impuls kürzer als ein Sample war
+    const uint16_t mask = 1 << la_ring.trig_bit;
+    for (uint32_t a = from; a < to; a++)
+    {
+        int prev = (buf[(a - 1) % n] & mask) != 0, cur = (buf[a % n] & mask) != 0;
+        if (prev != cur && cur == la_ring.rising)
+        {
+            t = a;
+            break;
+        }
+    }
+    uint32_t w = t >= (uint32_t)la_ring.pre ? t - la_ring.pre : 0;
+    if (w < valid_lo)
+        w = valid_lo;
+    if (w + la_ring.count > valid_hi)
+        w = valid_hi - la_ring.count;
+    rotate_left16(buf, n, w % n);
+}
+#endif
+
 esp_err_t logic_analyzer_get_hw_param(logic_analyzer_hw_param_t *hw)
 {
 #ifdef LA_HW_PSRAM
@@ -105,6 +178,10 @@ esp_err_t logic_analyzer_get_hw_param(logic_analyzer_hw_param_t *hw)
             hw->min_sample_cnt = LA_HW_MIN_8_SAMPLE_CNT;       // 4
         }
     }
+#ifdef CONFIG_IDF_TARGET_ESP32
+    // Reserve für den Vorlauf-Ring, damit jede Sampleanzahl auch mit Vorlauf passt
+    hw->max_sample_cnt -= RING_SPARE_DESC * (DMA_FRAME / 2);
+#endif
     return ESP_OK;
 }
 
@@ -185,7 +262,15 @@ static void logic_analyzer_stop(void)
     // stop dma transfer
     logic_analyzer_ll_stop();
     // deinit dma isr
-    logic_analyzer_ll_deinit_dma_eof_isr();
+#ifdef CONFIG_IDF_TARGET_ESP32
+    if (la_ring.active)
+    {
+        logic_analyzer_ll_deinit_ring_isr();
+        la_ring.active = 0;
+    }
+    else
+#endif
+        logic_analyzer_ll_deinit_dma_eof_isr();
     // free allocated mem
     if (la_frame.dma)
     {
@@ -222,6 +307,13 @@ static void logic_analyzer_task(void *arg)
             // esp32 -> sample sequence in 32 word - adr0=sample1, adr1=sample0
             // swap sample sequence on esp32.
             swap_buf((uint16_t *)la_frame.fb.buf, la_frame.fb.len / (cfg->number_channels / 8)); // 16 channels only on esp32
+            if (la_ring.active)
+            {
+                ring_extract((uint16_t *)la_frame.fb.buf);
+                cfg->logic_analyzer_cb((uint8_t *)la_frame.fb.buf, la_ring.count, logic_analyzer_ll_get_sample_rate(cfg->sample_rate), cfg->number_channels);
+                logic_analyzer_stop();
+                vTaskDelete(logic_analyzer_task_handle);
+            }
 #endif
             // synchronize cpu cache and psram after dma transfer, psram -> cache
             // !!Attention -> ESP_CACHE_MSYNC_FLAG_DIR_M2C defined on IDF version 5.2.X, current compile on master branch
@@ -340,6 +432,73 @@ esp_err_t start_logic_analyzer(logic_analyzer_config_t *config)
         goto _ret;
     }
 
+#ifdef CONFIG_IDF_TARGET_ESP32
+    // Vorlauf: nur mit Trigger, 16 Kanälen und Vorlauf kleiner als die Aufnahme
+    la_ring.active = 0;
+    if (config->pin_trigger >= 0 && config->pretrigger_samples > 0 && config->number_channels == 16 &&
+        config->pretrigger_samples < config->number_of_samples && config->samples_to_psram == 0)
+    {
+        int trig_bit = -1;
+        for (int i = 0; i < config->number_channels; i++)
+            if (config->pin[i] == config->pin_trigger)
+            {
+                trig_bit = i;
+                break;
+            }
+        int ds = DMA_FRAME / 2; // Samples je Deskriptor (16 Kanäle = 2 Byte)
+        int m = (config->number_of_samples + ds - 1) / ds + RING_SPARE_DESC;
+        uint32_t bytes = (uint32_t)m * DMA_FRAME;
+        if (trig_bit >= 0 && heap_caps_get_largest_free_block(MALLOC_CAP_DMA) > bytes + (m + 2) * sizeof(dmadesc_t))
+        {
+            la_frame.fb.len = bytes;
+            la_frame.fb.buf = heap_caps_aligned_alloc(DMA_ALIGN, bytes, MALLOC_CAP_DMA);
+            la_frame.dma = la_frame.fb.buf ? (dmadesc_t *)heap_caps_calloc(m, sizeof(dmadesc_t), MALLOC_CAP_DMA) : NULL;
+            if (la_frame.dma)
+            {
+                for (int x = 0; x < m; x++)
+                {
+                    la_frame.dma[x].dw0.size = DMA_FRAME;
+                    la_frame.dma[x].dw0.length = DMA_FRAME;
+                    la_frame.dma[x].dw0.owner = 1;
+                    la_frame.dma[x].buffer = la_frame.fb.buf + DMA_FRAME * x;
+                    la_frame.dma[x].next = &la_frame.dma[(x + 1) % m]; // im Kreis
+                }
+                la_ring.active = 1;
+                la_ring.ring_samples = m * ds;
+                la_ring.desc_samples = ds;
+                la_ring.pre = config->pretrigger_samples;
+                la_ring.count = config->number_of_samples;
+                la_ring.trig_bit = trig_bit;
+                la_ring.rising = config->trigger_edge == GPIO_INTR_POSEDGE;
+                int post = config->number_of_samples - config->pretrigger_samples;
+                uint32_t arm_at = (config->pretrigger_samples + ds - 1) / ds + 2; // genug Vorlauf im Ring
+                uint32_t post_desc = (post + ds - 1) / ds;
+                logic_analyzer_ll_config_ring(config->pin, config->sample_rate, config->number_channels, &la_frame, DMA_FRAME);
+                if (pdPASS != xTaskCreate(logic_analyzer_task, "la_task", LA_TASK_STACK * 4, config, uxTaskPriorityGet(NULL), &logic_analyzer_task_handle))
+                {
+                    ret = ESP_ERR_NO_MEM;
+                    la_ring.active = 0;
+                    goto _freedma_ret;
+                }
+                ret = logic_analyzer_ll_init_ring_isr(logic_analyzer_task_handle, config->pin_trigger, config->trigger_edge, arm_at, post_desc);
+                if (ret != ESP_OK)
+                {
+                    la_ring.active = 0;
+                    goto _freetask_ret;
+                }
+                logic_analyzer_ll_start(); // sofort aufnehmen, der Trigger wird später scharf
+                return ESP_OK;
+            }
+            if (la_frame.fb.buf)
+            {
+                free(la_frame.fb.buf);
+                la_frame.fb.buf = NULL;
+            }
+            la_frame.fb.len = 0;
+        }
+        // kein Platz oder Triggerpin nicht unter den Kanälen: ohne Vorlauf weiter
+    }
+#endif
     // allocate frame buffer
     uint32_t cache_line_size = cache_hal_get_cache_line_size(CACHE_LL_LEVEL_INT_MEM, CACHE_TYPE_DATA);
     size_t alignment = cache_line_size > DMA_ALIGN ? cache_line_size : DMA_ALIGN ;

@@ -35,19 +35,26 @@ public sealed class UartDecoder : Decoder
         if (bit < 2) throw new InvalidOperationException("Abtastrate zu klein für diese Baudrate");
         int parityBits = parity == "keine" ? 0 : 1;
         var edges = c.Edges(ch);
-        var result = new List<Annotation>();
         bool Level(long i) => c.Bit(ch, (int)Math.Min(i, c.Length - 1)) == idleHigh; // true = Ruhepegel
 
-        long searchFrom = 0;
+        double frame = (1 + bits + parityBits + stop) * bit;
+
+        List<Annotation> Run(long searchFrom, bool startAtZero)
+        {
+        var result = new List<Annotation>();
         int e = 0;
         while (true)
         {
-            e = Capture.FirstEdgeAtOrAfter(edges, searchFrom);
-            // nächste Flanke vom Ruhepegel weg = Startbit
-            while (e < edges.Length && Level(edges[e])) e++;
-            if (e >= edges.Length) break;
-            long s = edges[e];
-            double frame = (1 + bits + parityBits + stop) * bit;
+            long s;
+            if (startAtZero) { s = 0; startAtZero = false; }
+            else
+            {
+                e = Capture.FirstEdgeAtOrAfter(edges, searchFrom);
+                // nächste Flanke vom Ruhepegel weg = Startbit
+                while (e < edges.Length && Level(edges[e])) e++;
+                if (e >= edges.Length) break;
+                s = edges[e];
+            }
             if (s + frame > c.Length) break;
             if (Level((long)(s + bit / 2))) { searchFrom = s + 1; continue; } // Störimpuls
 
@@ -73,6 +80,29 @@ public sealed class UartDecoder : Decoder
             searchFrom = (long)(s + (1 + bits + parityBits + 0.5) * bit);
         }
         return result;
+        }
+
+        // Getriggerte Aufnahme beginnt genau im Startbit: die Leitung steht bei Sample 0 schon nicht mehr auf Ruhepegel.
+        var best = Run(0, c.TriggerIndex == 0 && !Level(0));
+        // Beginnt die Aufnahme mitten in einem Zeichen (z. B. Trigger auf steigende Flanke), stimmt der Zeichentakt
+        // am Anfang nicht. Dann ab jeder der ersten Flanken neu ansetzen und den Takt mit den wenigsten Fehlern nehmen.
+        // Mitten im Zeichen: getriggert und die erste Flanke liegt innerhalb eines Zeichens,
+        // oder ungetriggert und die Leitung wechselt schon im ersten halben Bit.
+        bool startsInFrame = edges.Length > 0 && !(c.TriggerIndex == 0 && !Level(0))
+            && (c.TriggerIndex == 0 ? edges[0] < frame : edges[0] < bit / 2);
+        if (startsInFrame && best.Count > 0 && best.Take(3).Any(a => a.Kind == AnnotationKind.Error))
+        {
+            int Score(List<Annotation> l) => l.Count(a => a.Kind != AnnotationKind.Error) - 2 * l.Count(a => a.Kind == AnnotationKind.Error);
+            int bestScore = Score(best);
+            foreach (var edge in edges.TakeWhile(x => x < best[0].Start + 2 * frame))
+            {
+                if (Level(edge)) continue; // nur Flanken vom Ruhepegel weg können Startbits sein
+                var r = Run(edge, false);
+                int sc = Score(r);
+                if (sc > bestScore) { best = r; bestScore = sc; }
+            }
+        }
+        return best;
     }
 
     public override bool SupportsAutoChannel => true;

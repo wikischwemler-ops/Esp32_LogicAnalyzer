@@ -37,11 +37,22 @@ public sealed class I2cDecoder : Decoder
     /// <summary>Wie gut passt das Paar? 0 = kein I²C.</summary>
     internal int Score(Capture c, int scl, int sda, IReadOnlyDictionary<string, string> options)
     {
+        // Ein Takt, der über die ganze Aufnahme durchläuft, ist kein SCL: bei I²C ruht der Takt zwischen den Übertragungen
+        var se = c.Edges(scl);
+        if (IsPeriodic(se))
+        {
+            double gap = (se[^1] - se[0]) / (double)Math.Max(1, se.Length - 1);
+            if (se[0] < 3 * gap && c.Length - se[^1] < 3 * gap) return 0;
+        }
         var list = Decode(c, new Dictionary<string, int> { ["scl"] = scl, ["sda"] = sda }, options);
         int addr = list.Count(a => a.Kind == AnnotationKind.Address);
         int acks = list.Count(a => a.Kind == AnnotationKind.Ack);
         int nacks = list.Count(a => a.Text == "NACK");
         if (addr == 0 || acks == 0 || acks < nacks) return 0;
+        // Bei echtem I²C wechselt SDA bei hohem SCL nur für Start und Stopp (je Übertragung etwa zwei- bis dreimal).
+        // Wechselt SDA dort viel öfter, ist es kein I²C-Paar (z. B. UART-Leitung und ein freier Takt).
+        int startStop = c.Edges(sda).Count(i => c.Bit(scl, i));
+        if (startStop > 3 * addr + 2) return 0;
         return Math.Max(0, 2 * acks + addr - 3 * nacks);
     }
 

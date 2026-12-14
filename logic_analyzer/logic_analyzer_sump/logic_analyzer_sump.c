@@ -61,6 +61,8 @@ static void sump_capture_and_send_samples()
     }
 
     la_cfg.trigger_edge = first_trigger_val ? GPIO_INTR_POSEDGE : GPIO_INTR_NEGEDGE;
+    // SUMP: delayCount = Samples nach dem Trigger, der Rest ist Vorlauf
+    la_cfg.pretrigger_samples = (first_trigger_pin >= 0 && delayCount > 0 && delayCount < readCount) ? readCount - delayCount : 0;
     int err = start_logic_analyzer(&la_cfg);
     if (err)
     {
@@ -245,7 +247,7 @@ static void sump_cmd_parser(uint8_t cmdByte)
     case SUMP_SET_BIG_READ_CNT: // samples or bytes ??????
         sump_getCmd4(cmd.u_cmd8);
         readCount = (cmd.u_cmd32 + 1) * 4;
-        // delayCount = ((cmd.u_cmd16[1]&0xffff)+1)*4;
+        delayCount = readCount; // großer Zähler: ohne Vorlauf
         break;
 
     case SUMP_SET_FLAGS:
@@ -272,7 +274,11 @@ static void sump_get_metadata()
     sump_write_data((uint8_t *)"ESP32", 6);
     /* firmware version */
     sump_writeByte((uint8_t)0x02);
+#ifdef CONFIG_IDF_TARGET_ESP32
+    sump_write_data((uint8_t *)"0.01-pre", 9); // "-pre": kann Vorlauf (delayCount < readCount)
+#else
     sump_write_data((uint8_t *)"0.00", 5);
+#endif
     /* sample memory */
     uint32_t capture_size = (la_hw.current_channels > 4) ? (la_hw.max_sample_cnt * (la_hw.current_channels / 8)) : la_hw.max_sample_cnt; // buff size bytes. 4 channels send as 8 channels
     sump_writeByte((uint8_t)0x21);

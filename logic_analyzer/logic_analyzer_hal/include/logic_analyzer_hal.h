@@ -31,6 +31,7 @@ extern "C"
         int samples_to_psram;                  // Save sample to psram if it`s possible -> 0-ram, 1-psram (esp32s3)
         int meashure_timeout;                  // MAX meashured time in FreeRtos Tick - if timeout = 0 - stop&reset logic analyser
         logic_analyzer_cb_t logic_analyzer_cb; // logic analyzer callback
+        int pretrigger_samples;                // Vorlauf: Samples vor dem Trigger (0 = keiner; nur ESP32, 16 Kanäle)
     } logic_analyzer_config_t;
 
     /**
