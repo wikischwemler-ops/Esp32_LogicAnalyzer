@@ -169,6 +169,19 @@ public class DecoderTests
         Assert.NotNull(spi.Error); // UART-Kopie ist kein SPI
     }
 
+    [Fact] // getriggerte Aufnahme beginnt genau im Startbit des ersten Zeichens
+    public void Uart_dekodiert_erstes_Zeichen_ab_Trigger()
+    {
+        var w = new SignalWriter(new ushort[20_000], 1e6);
+        w.Uart(3, 500, 115200, Encoding.ASCII.GetBytes("Hallo"));
+        var cut = w.Samples[500..]; // Trigger auf die fallende Flanke bei Sample 500
+        var inst = new DecoderInstance(new UartDecoder());
+        inst.Channels["rx"] = DecoderInstance.AutoChannel;
+        inst.Run(new Capture(cut, 1e6, 8, triggerIndex: 0));
+        Assert.Null(inst.Error);
+        Assert.Equal("Hallo", string.Concat(inst.Result.Select(a => a.Text.Split('\'')[1])));
+    }
+
     [Fact] // Dauerlauf: einmal gefundene Pins bleiben, auch wenn eine Aufnahme kein Paket enthält
     public void Auto_behaelt_Pins_bei_leerer_Aufnahme()
     {

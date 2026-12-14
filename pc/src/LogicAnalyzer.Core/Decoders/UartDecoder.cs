@@ -40,13 +40,20 @@ public sealed class UartDecoder : Decoder
 
         long searchFrom = 0;
         int e = 0;
+        // Getriggerte Aufnahme beginnt genau im Startbit: die Leitung steht bei Sample 0 schon nicht mehr auf Ruhepegel.
+        bool startAtZero = c.TriggerIndex == 0 && !Level(0);
         while (true)
         {
-            e = Capture.FirstEdgeAtOrAfter(edges, searchFrom);
-            // nächste Flanke vom Ruhepegel weg = Startbit
-            while (e < edges.Length && Level(edges[e])) e++;
-            if (e >= edges.Length) break;
-            long s = edges[e];
+            long s;
+            if (startAtZero) { s = 0; startAtZero = false; }
+            else
+            {
+                e = Capture.FirstEdgeAtOrAfter(edges, searchFrom);
+                // nächste Flanke vom Ruhepegel weg = Startbit
+                while (e < edges.Length && Level(edges[e])) e++;
+                if (e >= edges.Length) break;
+                s = edges[e];
+            }
             double frame = (1 + bits + parityBits + stop) * bit;
             if (s + frame > c.Length) break;
             if (Level((long)(s + bit / 2))) { searchFrom = s + 1; continue; } // Störimpuls

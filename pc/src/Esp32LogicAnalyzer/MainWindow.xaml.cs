@@ -409,7 +409,10 @@ public partial class MainWindow : Window
             int ch = hit.Index;
             menu.Items.Add(MenuItem("Umbenennen …", () => RenameChannel(ch)));
             menu.Items.Add(MenuItem("Ausblenden", () => { _visible[ch] = false; View.Refresh(); }));
-            menu.Items.Add(MenuItem($"Trigger auf D{ch}", () => TriggerBox.SelectedIndex = ch + 1));
+            menu.Items.Add(MenuItem("Nur diesen zeigen", () => ShowOnly([ch])));
+            menu.Items.Add(new Separator());
+            menu.Items.Add(MenuItem($"Trigger auf D{ch}, fallende Flanke", () => SetTrigger(ch, rising: false)));
+            menu.Items.Add(MenuItem($"Trigger auf D{ch}, steigende Flanke", () => SetTrigger(ch, rising: true)));
         }
         else if (hit.Kind == HitKind.DecoderName)
         {
@@ -449,8 +452,44 @@ public partial class MainWindow : Window
             menu.Items.Add(mi);
         }
         menu.Items.Add(new Separator());
+        menu.Items.Add(MenuItem("Nur Kanäle mit Signal", () =>
+        {
+            Array.Fill(_visible, true);
+            int n = HideQuietChannels(DecoderChannels());
+            View.Refresh();
+            Status(n > 0 ? $"{n} Kanäle ohne Flanke ausgeblendet" : "Alle Kanäle haben Flanken");
+        }));
+        menu.Items.Add(MenuItem("Nur Dekoder- und Trigger-Kanäle", () =>
+        {
+            var keep = DecoderChannels();
+            if (TriggerBox.SelectedIndex > 0) keep.Add(TriggerBox.SelectedIndex - 1);
+            if (keep.Count == 0) { Status("Noch keine Dekoder – erst „Erkennen“"); return; }
+            ShowOnly(keep);
+        }));
         menu.Items.Add(MenuItem("Alle einblenden", () => { Array.Fill(_visible, true); View.Refresh(); }));
         menu.IsOpen = true;
+    }
+
+    /// <summary>Kanäle, die ein Dekoder gerade benutzt.</summary>
+    private HashSet<int> DecoderChannels() =>
+        new(_decoders.Where(d => d.Error == null).SelectMany(d => d.Effective.Values).Where(v => v >= 0));
+
+    /// <summary>Nur die genannten Kanäle zeigen, alle anderen ausblenden.</summary>
+    private void ShowOnly(IReadOnlyCollection<int> keep)
+    {
+        for (int c = 0; c < _visible.Length; c++) _visible[c] = keep.Contains(c);
+        View.Refresh();
+        Status($"Gezeigt: {string.Join(", ", keep.Order().Select(c => $"D{c}"))} – alle wieder über „Kanäle ▾“");
+    }
+
+    /// <summary>Trigger auf einen Kanal setzen; der Kanal bleibt sichtbar.</summary>
+    private void SetTrigger(int ch, bool rising)
+    {
+        TriggerBox.SelectedIndex = ch + 1;
+        EdgeBox.SelectedIndex = rising ? 0 : 1;
+        _visible[ch] = true;
+        View.Refresh();
+        Status($"Trigger auf D{ch}, {(rising ? "steigende" : "fallende")} Flanke. UART im Ruhezustand high: fallende Flanke = Startbit.");
     }
 
     private void AddDecoder_Click(object sender, RoutedEventArgs e)
