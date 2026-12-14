@@ -1,0 +1,43 @@
+# Nachweise
+
+| Anforderung | Ergebnis | Beleg |
+|---|---|---|
+| F-GER-001 | erfüllt | Geräteauswahl zeigt Demo, COM-Ports, WLAN (App, 14.12.2026) |
+| F-GER-002 | erfüllt (nachgebildetes Gerät) | Test `Verbinden_liest_Kennung_und_Metadaten` mit `FakeSumpStream`, der die SUMP-Seite der Firmware nachspielt |
+| F-GER-003 | teilweise | Test `Websocket_Nachrichten_fuer_Aufnahme`, `Entpacken_4_8_16_Kanaele`; echter Verbindungsaufbau erst am Board |
+| F-GER-004 | erfüllt | Test `Demo_Signale_lassen_sich_dekodieren`, Bild `images/uebersicht.png` |
+| F-AUF-001/002/004 | erfüllt (nachgebildetes Gerät) | Test `Aufnahme_kommt_in_richtiger_Reihenfolge` (Teiler 9 bei 10 MHz, Triggermaske D3, fallend) |
+| F-AUF-003 | erfüllt | Knopf wechselt auf „Stopp“ während der Aufnahme (App) |
+| F-AUF-005 | erfüllt | Kanalnamen im Demo, Umbenennen per Doppelklick/Rechtsklick |
+| F-ANS-001/002 | erfüllt | Bilder `images/*.png` |
+| F-ANS-003/004 | teilweise | Zoom-Bereich über `--view` geprüft (`images/i2c.png`); Mausrad und Ziehen noch von Hand prüfen |
+| F-ANS-005 | erfüllt | `images/uart-cursor.png`: Δt 87 µs, 1/Δt 11,494 kHz (eine UART-Bitzeit bei 115200 Baud = 8,68 µs × 10) |
+| F-ANS-006 | teilweise | Flanken für 16 Kanäle × 1M Samples in < 1,5 s (Test); Zeichenzeit nicht gemessen |
+| F-DEK-002 | erfüllt | Tests `Uart_dekodiert_Text` (9600/115200/1M Baud), `Uart_meldet_Paritaetsfehler` |
+| F-DEK-003 | erfüllt | Test `I2c_dekodiert_Schreibzugriff`, Bild `images/i2c.png` |
+| F-DEK-004 | erfüllt | Test `Spi_dekodiert_MOSI_und_MISO` |
+| F-DAT-001 | erfüllt | Test `Speichern_und_Laden_ergibt_dasselbe` |
+| F-DAT-002 | erfüllt | Test `Vcd_Export_enthaelt_Kanaele_und_Wechsel`; die exportierte Demo-Datei öffnet das Vorbild ohne Fehler (alle 8 Kanäle, gleiche Zeiten) |
+| F-DEK-006 | erfüllt | Tests `Kanaele_werden_nach_Namen_zugeordnet`, `Ohne_passende_Namen_der_Reihe_nach` |
+
+## Vergleich mit dem Vorbild (14.12.2026)
+
+Vorgehen: Demo-Aufnahme mit `Esp32LogicAnalyzer.exe --demo --export-vcd demo.vcd` geschrieben, dieselbe Datei
+im Vorbild (PulseView 0.5.0-git, Windows) mit `-i demo.vcd -I vcd` geöffnet. Dekoder UART, I²C und SPI dort
+hinzugefügt, gleiche Ausschnitte angesehen: ganze Aufnahme, 0,69–1,55 ms (UART und I²C, mit Cursor
+1,02–1,195 ms) und 1,975–2,09 ms (SPI). Den Nachbau in denselben Ausschnitten mit `--view`, `--cursor` und
+`--snapshot` aufgenommen. Bilder des Vorbilds liegen nicht im Repo.
+
+| Punkt | Vorbild | Nachbau | Ergebnis |
+|---|---|---|---|
+| Signale, Zeitachse | 8 Spuren, Zeiten wie im Nachbau (UART 0,5–1,7 ms, I²C 1,0–1,37 ms, SPI ab 2,0 ms) | gleich | erfüllt |
+| UART | Bytes 6C 6C 6F 20 45 53 50 33 …, Zeile für Bits und Daten | gleiche Bytes, zusätzlich Zeichen ('l', 'o', …) | erfüllt |
+| I²C | S, Adresse 3C schreiben, ACK, Daten 00 / AF / 81 mit ACK, P | Adr. 0x3C W, Schreiben 0x00 / 0xAF / 0x81, ACK-Marken | erfüllt |
+| SPI | MOSI 9F 00 00, MISO FF EF 40 | gleich | erfüllt |
+| Cursor | zwei Cursor, Fläche dazwischen, Zeiten im Lineal, Mitte „5,695 kHz / 175,58 µs“ | Fläche, Marken A/B, Statuszeile „Δt 175 µs, 1/Δt 5,714 kHz“ | erfüllt (Unterschied: Zeiten nicht im Lineal → F-ANS-007) |
+| Zoom/Verschieben | Mausrad zoomt an der Mausposition, Ziehen verschiebt, auch vor den Anfang (negative Zeit) | Mausrad und Ziehen, begrenzt auf die Aufnahme | erfüllt; Begrenzung bewusst |
+| Dekoder hinzufügen | Auswahlliste mit Suche; Klick auf den Dekodernamen öffnet ein Feld mit Name, Farbe, Kanälen, Optionen | Menü „Dekoder ▾“, Dialog mit Kanälen und Optionen | erfüllt (andere Bedienung) |
+| Kanalzuordnung | ordnet nach Namen zu: UART TX, SCL/SDA, MOSI/MISO; „SCK“ und „CS“ blieben leer, SPI meldete fehlende Kanäle | jetzt ebenfalls nach Namen, einschließlich SCK → CLK und CS | erfüllt (F-DEK-006, hier etwas weiter) |
+| Dekoderzeilen | je Dekoder mehrere Zeilen (Bits, Daten, Übertragungen), Zeilen ohne Treffer klappen zusammen | eine Zeile je Dekoder bzw. je Richtung | Abweichung → F-DEK-007 (später) |
+| Gestaltung | heller Hintergrund, farbige Kanalschilder, Spurflächen in Kanalfarbe | dunkles Thema, Farbmarke je Kanal | Abweichung gewollt |
+

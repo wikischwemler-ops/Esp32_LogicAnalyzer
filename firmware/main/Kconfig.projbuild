@@ -1,0 +1,13 @@
+menu "Logic Analyzer Testsignal"
+    config LA_TESTSIGNAL
+        bool "Testsignale ausgeben (UART und Takt) zum Selbsttest per Drahtbruecke"
+        default n
+    config LA_TEST_UART_TX_PIN
+        int "GPIO fuer UART-Testsignal (UART1 TX, 115200 Baud, 8N1)"
+        depends on LA_TESTSIGNAL
+        default 23
+    config LA_TEST_CLOCK_PIN
+        int "GPIO fuer Takt-Testsignal (1 kHz)"
+        depends on LA_TESTSIGNAL
+        default 22
+endmenu

@@ -31,7 +31,21 @@ pio run
 - Flashen über die Buchse „COM“: `pio run -t upload --upload-port COMx`
 - Nicht aus Git Bash bauen.
 
-## Belegung
+### Normaler ESP32 (4 MB, z. B. ESP32-DevKit mit CH340)
+Zum Ausprobieren ohne S3 gibt es das Profil `esp32-4mb` (16 Kanäle, bis 40 MHz, 32.000 Messpunkte):
+```powershell
+cd firmware
+pio run -e esp32-4mb -t upload --upload-port COMx
+```
+SUMP läuft hier über die USB-Buchse (UART0, 921600 Baud). Zum Testen ohne Schaltung sendet die Firmware selbst Signale:
+GPIO23 = Kanal 10 gibt alle 500 ms „Hallo ESP32“ mit 115200 Baud aus, GPIO22 = Kanal 9 einen Takt mit 1 kHz.
+Abschalten mit `CONFIG_LA_TESTSIGNAL=n` in `firmware/sdkconfig.defaults.esp32`; danach die erzeugte `firmware/sdkconfig.esp32-4mb` löschen, sonst bleibt die alte Einstellung.
+
+| Kanal | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| GPIO | 4 | 5 | 13 | 14 | 16 | 17 | 18 | 19 | 21 | 22 | 23 | 25 | 26 | 27 | 32 | 33 |
+
+## Belegung ESP32-S3
 | Kanal | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
 |---|---|---|---|---|---|---|---|---|
 | GPIO | 4 | 5 | 6 | 7 | 15 | 16 | 17 | 18 |
@@ -42,7 +56,48 @@ pio run
 - Eingänge nur 3,3 V. Für 5-V-Signale einen 74LVC245 an 3,3 V vorschalten.
 
 ## Stand
-Die Firmware baut fehlerfrei (Flash 865 KB, RAM 11 %). Auf dem Board ist sie noch nicht getestet.
+Am normalen ESP32 (Profil `esp32-4mb`) über USB getestet (14.12.2026): Die App findet das Gerät selbst, nimmt auf, erkennt UART samt Baudrate und dekodiert „Hallo ESP32“; der Dauerlauf läuft.
+Die Firmware für den ESP32-S3 baut, ist am S3 aber noch nicht getestet. WLAN ist noch nicht am Board getestet.
+
+## PC-Oberfläche „Esp32 LogicAnalyzer“ (Windows)
+Eigene Windows-App in `pc/` (C#, WPF, .NET 10), nachgebaut nach dem Vorbild der bekannten
+Open-Source-Oberflächen für Logic Analyzer. Kein fremder Code, eigene Gestaltung.
+
+![Übersicht mit Demo-Aufnahme und drei Dekodern](docs/images/uebersicht.png)
+*Demo-Aufnahme: I²C, SPI und UART hat die App selbst gefunden – Pins, Baudrate und SPI-Modus stehen in der Kopfzeile jedes Dekoders.*
+
+![I²C vergrößert](docs/images/i2c.png)
+*Vergrößert: I²C-Schreibzugriff auf Adresse 0x3C mit ACKs.*
+
+![Messcursor](docs/images/uart-cursor.png)
+*Zwei Cursor messen ein UART-Zeichen: 86,8 µs = 10 Bit bei 115200 Baud.*
+
+![Aufnahme vom ESP32](docs/images/esp32-board.png)
+*Echte Aufnahme vom normalen ESP32 (Testsignale der Firmware): Takt 1 kHz und „Hallo ESP32\r\n“ mit 115200 Baud.*
+
+- **Geräte:** Demo-Gerät ohne Hardware, ESP32 über COM (SUMP, 921600 Baud) oder über WLAN (Websocket `ws://<IP>/la/ws`). Beim Start und beim Aufklappen der Geräteliste fragt die App alle COM-Ports mit dem SUMP-Kennungsbefehl ab und wählt einen gefundenen Logic Analyzer selbst aus.
+- **Aufnahme:** Sampleanzahl, Abtastrate (nur Werte, die das Gerät kann), Trigger auf einen Kanal mit steigender oder fallender Flanke. **Auto-Trigger** (an): kommt in etwa 1 s keine Flanke, wird trotzdem aufgenommen. **⟳ Dauer:** eine Aufnahme nach der anderen wie beim Oszilloskop; Zoomen oder Verschieben hält das Bild an (Standbild), Start setzt fort. **Autoscale:** jede Aufnahme ganz zeigen.
+- **Erkennen:** sucht UART, I²C und SPI in der Aufnahme und legt die Dekoder an – Pins, UART-Baudrate und SPI-Modus werden aus dem Signal bestimmt. Im Dauerlauf ohne Dekoder geschieht das selbst. Kanäle ohne jede Flanke werden dabei ausgeblendet, damit die Dekoderzeilen ohne Scrollen zu sehen sind (zurück über „Kanäle ▾“). Pins lassen sich festlegen (Doppelklick auf die Kopfzeile des Dekoders, je Pin „Auto“ oder ein Kanal); der Rest wird weiter gesucht.
+- **Ansicht:** Zoom mit Mausrad an der Mausposition, Ziehen zum Verschieben, Shift+Mausrad, Knöpfe ＋/－/Alles, zwei Cursor mit Δt und 1/Δt
+- **Dekoder:** UART (Baudrate auto oder fest, Datenbits, Parität, Stoppbits, Ruhepegel), I²C (Start, Stopp, Adresse, ACK/NACK), SPI (Modus auto oder 0–3, MSB/LSB, Wortbreite, CS)
+- **Kanäle:** Doppelklick auf den Namen zum Umbenennen, Rechtsklick für Ausblenden und Trigger
+- **Dateien:** eigenes Format `.lacap` mit Kanalnamen und Dekodern, Export als VCD
+- **Tasten:** Leertaste Start/Stopp, Strg+O/S/E, +/−, Pos1 = alles, C = Cursor
+
+Bauen und testen (PowerShell, .NET-10-SDK):
+```powershell
+cd pc
+dotnet test tests\LogicAnalyzer.Tests
+dotnet run --project src\Esp32LogicAnalyzer -- --demo
+```
+
+Installer bauen (Inno Setup 6, .NET-10-SDK):
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\build_installer.ps1
+```
+Ergebnis: `artifacts\installer\Esp32LogicAnalyzer-Setup-<Version>.exe`, eigenständig (ohne .NET-Laufzeit), Installation ohne Administratorrechte nach `%LOCALAPPDATA%\Programs\Esp32LogicAnalyzer`. Optionen: Desktop-Symbol, `.lacap`-Dateien zuordnen. Im Startmenü gibt es zusätzlich einen Eintrag „(Demo)“. Symbol und Assistenten-Bilder erzeugt `packaging/make_graphics.py` (`uv run --no-project --with pillow python packaging/make_graphics.py`).
+
+Anforderungen, offene Fragen und Stand: `docs/anforderungen.md`, `docs/offene-fragen.md`, `docs/stand.md`.
 
 ## Branch-Namen
 Neue Branches nur zweistufig als `xxx/yyy`: `xxx` = Präfix (`feat`, `fix`, `docs`, `chore`, `refactor`, `test`, `ci` oder der Windows-Benutzer wie `hp840g6`), `yyy` = funktionaler Name, z. B. `feat/logic-analyzer`. Flache Namen wie `fix-xyz` und tiefere wie `feat/a/b` werden beim Push abgelehnt.

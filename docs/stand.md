@@ -1,0 +1,28 @@
+# Stand der PC-Oberfläche
+
+Stand 14.12.2026, Branch `feat/pc-app`.
+
+## Fertig
+- Projektmappe `pc/Esp32LogicAnalyzer.slnx`: Kern (`LogicAnalyzer.Core`), App (`Esp32LogicAnalyzer`, WPF), Tests (xUnit, 29 grün)
+- Geräte: Demo, SUMP über COM, Websocket über WLAN
+- Ansicht mit Lineal, Zoom, Verschieben, Cursor, Trigger-Markierung, Dekoderzeilen
+- Dekoder UART, I²C, SPI; Kanäle werden beim Hinzufügen nach Namen vorgeschlagen
+- Speichern/Laden `.lacap`, VCD-Export
+- Startoptionen für Vorführung und Bilder: `--demo`, `--view von bis`, `--cursor a b`, `--snapshot bild.png` (Sekunden), `--export-vcd datei.vcd`
+- README-Bilder aus `--demo` und einer echten Aufnahme erzeugt (`docs/images/`)
+- Gerät am COM-Port selbst finden (SUMP-Kennung „1ALS“)
+- Auto-Trigger, Dauerlauf, Autoscale, Standbild beim Zoomen im Dauerlauf
+- Automatische Erkennung UART (Kanal, Baudrate), I²C (SCL/SDA), SPI (CLK/MOSI/MISO/CS, Modus); einzelne Pins festlegbar
+- Helle Oberfläche: Kanal-Fähnchen, getönte Spuren mit Fläche unter High, Kopfzeile je Dekoder, zweizeilige Werkzeugleiste
+- Firmware-Profil `esp32-4mb` für den normalen ESP32 mit eingebauten Testsignalen (GPIO23 UART, GPIO22 Takt)
+
+## Offen
+1. ~~Vergleich mit dem Vorbild~~: erledigt am 14.12.2026 (`docs/nachweise.md`). Gleiche Dekoderergebnisse; offene Unterschiede als F-ANS-007 und F-DEK-007 (später) eingetragen.
+2. **Test am Board:** normaler ESP32 über USB erledigt (14.12.2026, COM-Suche, Aufnahme, UART-Erkennung, Dauerlauf, Standbild). Offen: diymore ESP32-S3 (Firmware neu bauen, `CONFIG_ANALYZER_TIMEOUT` ist jetzt 1 s) und WLAN.
+   Bekannt: Bei einer getriggerten Aufnahme waren die ersten Zeichen einmal verstümmelt; noch nicht untersucht.
+3. ~~Installer~~: erledigt (`tools/build_installer.ps1`, `packaging/`). Still installiert, gestartet und deinstalliert getestet (14.12.2026); Dateizuordnung und Startmenü werden sauber entfernt. Die Assistentenseiten noch einmal von Hand durchklicken.
+4. Bedienung im Fenster per Maus (Zoom am Mausrad, Dekoder-Dialog) einmal von Hand durchgehen; bisher geprüft: Start im Demo-Gerät, Zoom/Cursor über Startoptionen.
+5. Später: weitere Dekoder, Bit- und Übertragungszeilen (F-DEK-007), Cursorzeiten im Lineal (F-ANS-007), CSV-Export, `.sr`-Import.
+
+## Nächster Schritt
+ESP32-S3 flashen und testen; Testsignale am normalen ESP32 per Einstellung abschaltbar machen. Hinweis: PulseView unter Windows braucht die Visual-C++-2010-Laufzeit x64 (`MSVCR100.dll`).
