@@ -18,6 +18,8 @@ internal static class Theme
     public static readonly Pen Tick = FrozenPen(Color.FromRgb(0x9A, 0xA1, 0xAD), 1);
     public static readonly Pen Separator = FrozenPen(Color.FromRgb(0xDD, 0xE1, 0xE7), 1);
     public static readonly Pen Grid = Dotted(Color.FromRgb(0x8C, 0x95, 0xA4));
+    /// <summary>Bezugslinie auf Low, eine je Signal: kräftiger und dichter als das Raster.</summary>
+    public static readonly Pen LowLine = Dotted(Color.FromRgb(0x4A, 0x52, 0x60), gap: 2);
     public static readonly Pen Trigger = FrozenPen(Color.FromRgb(0xD3, 0x2F, 0x2F), 2, false);
     public static readonly Brush TriggerMark = Frozen(Color.FromRgb(0xD3, 0x2F, 0x2F));
     public static readonly Pen CursorA = FrozenPen(Color.FromRgb(0x0E, 0x8F, 0xA3), 1.5);
@@ -55,10 +57,10 @@ internal static class Theme
 
     public static Brush Frozen(Color c) { var b = new SolidColorBrush(c); b.Freeze(); return b; }
 
-    /// <summary>Punktiert wie das Raster am Oszilloskop: 1 px Punkt, 4 px Lücke.</summary>
-    private static Pen Dotted(Color c)
+    /// <summary>Punktiert wie das Raster am Oszilloskop: 1 px Punkt, dann die Lücke.</summary>
+    private static Pen Dotted(Color c, double gap = 4)
     {
-        var p = new Pen(new SolidColorBrush(c), 1) { DashStyle = new DashStyle([1, 4], 0), DashCap = PenLineCap.Flat };
+        var p = new Pen(new SolidColorBrush(c), 1) { DashStyle = new DashStyle([1, gap], 0), DashCap = PenLineCap.Flat };
         p.Freeze();
         return p;
     }

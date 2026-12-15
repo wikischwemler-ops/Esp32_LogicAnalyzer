@@ -21,6 +21,16 @@ public class SumpTests
         Assert.Equal(140_000, info.MaxSamples);
     }
 
+    [Fact] // 16-Kanal-Firmware: die App zeigt nur D0 bis D7
+    public async Task Nur_die_ersten_acht_Kanaele()
+    {
+        await using var dev = new FirstChannels(new SumpDevice(new FakeSumpStream(16, i => (ushort)(i * 7)), "Test"), 8);
+        Assert.Equal(8, (await dev.ConnectAsync(CancellationToken.None)).Channels);
+        var cap = await dev.CaptureAsync(new CaptureSettings(1000, 10_000_000, TriggerChannel: 3), null, CancellationToken.None);
+        Assert.Equal(8, cap.ChannelCount);
+        for (int i = 0; i < 1000; i++) Assert.Equal((ushort)(i * 7 & 0xFF), cap.Samples[i]);
+    }
+
     [Theory] // F-AUF-001/002/004
     [InlineData(8)]
     [InlineData(16)]

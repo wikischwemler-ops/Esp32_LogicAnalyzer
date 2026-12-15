@@ -193,9 +193,9 @@ public partial class MainWindow : Window
         else if (key.StartsWith("ws:"))
         {
             if (key.Length <= 3) throw new DeviceException(Tr("Bitte die IP-Adresse des ESP32 eintragen."));
-            dev = new WsDevice(key[3..]);
+            dev = new FirstChannels(new WsDevice(key[3..]), DeviceChannels);
         }
-        else dev = SumpDevice.OpenSerial(key);
+        else dev = new FirstChannels(SumpDevice.OpenSerial(key), DeviceChannels);
 
         Status(TrF($"Verbinde mit {dev.DisplayName} …"));
         try
@@ -496,6 +496,7 @@ public partial class MainWindow : Window
     }
 
 
+    private const int DeviceChannels = 8; // gezeigt werden nur D0 bis D7, darunter die Dekoder
     private const int MaxDecoders = 8; // mehr Zeilen passen nicht übersichtlich unter die Kanäle
 
     /// <summary>
@@ -521,7 +522,8 @@ public partial class MainWindow : Window
         }
         // vergeblich wartende Zeilen desselben Protokolls sind jetzt überflüssig
         _decoders.RemoveAll(d => d.IsAuto && d.Error != null && _decoders.Any(o => o != d && o.Error == null && o.Decoder.Id == d.Decoder.Id));
-        int hidden = found.Count > 0 ? HideQuietChannels(used) : 0;
+        // bis 8 Signale bleiben alle stehen; nur alte 16-Kanal-Dateien brauchen den Platz
+        int hidden = found.Count > 0 && _capture.ChannelCount > DeviceChannels ? HideQuietChannels(used) : 0;
         View.Refresh();
         if (!quiet || found.Count > 0)
             Status(found.Count == 0 ? Tr("Kein UART-, I²C- oder SPI-Signal erkannt")

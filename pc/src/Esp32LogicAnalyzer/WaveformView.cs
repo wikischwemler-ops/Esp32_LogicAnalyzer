@@ -529,11 +529,8 @@ public sealed class WaveformView : FrameworkElement
         foreach (int _ in VisibleChannels()) // gehört zum Kanal: ausgeblendet = keine Linie
         {
             y += TraceHeight;
-            dc.DrawLine(Theme.Grid, new Point(NameWidth, y), new Point(w, y));
+            dc.DrawLine(Theme.LowLine, new Point(NameWidth, y), new Point(w, y));
         }
-        // Dekoderzeilen bleiben frei, darunter geht das Raster gleichmäßig weiter
-        for (y += 7 + _decoders.Sum(DecoderHeight) + TraceHeight; y < h; y += 2 * TraceHeight)
-            dc.DrawLine(Theme.Grid, new Point(NameWidth, y), new Point(w, y));
     }
 
     /// <summary>2er-Stufen (2 ms, 20 ms …) zusätzlich halbieren: 4 ms, 5 ms, 6 ms statt krummer Fünftel zu 0,4 ms.</summary>
