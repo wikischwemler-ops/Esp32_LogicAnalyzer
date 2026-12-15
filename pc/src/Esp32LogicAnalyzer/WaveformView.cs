@@ -275,7 +275,6 @@ public sealed class WaveformView : FrameworkElement
         {
             double dx0 = Math.Clamp(X(0), NameWidth, w), dx1 = Math.Clamp(X(_capture.Length), NameWidth, w);
             dc.DrawRectangle(Theme.Tint(ch, 0x10), null, new Rect(dx0, y, Math.Max(0, dx1 - dx0), TraceHeight));
-            dc.DrawLine(Theme.RowLine, new Point(NameWidth, y + TraceHeight - 0.5), new Point(w, y + TraceHeight - 0.5));
             dc.PushClip(traceClip);
             DrawChannel(dc, ch, y);
             dc.Pop();
@@ -513,7 +512,7 @@ public sealed class WaveformView : FrameworkElement
 
     /// <summary>
     /// Punktiertes Raster wie am Oszilloskop: senkrecht 10 Felder je Bildbreite, gezählt ab dem Trigger,
-    /// waagerecht alle zwei Kanalzeilen, damit die Linien zwischen den Kanälen liegen.
+    /// waagerecht je Kanal eine Bezugslinie genau auf Low: Das Signal liegt bei Low darauf und hebt sich bei High ab.
     /// </summary>
     private void DrawGrid(DrawingContext dc, double w, double h)
     {
@@ -523,8 +522,15 @@ public sealed class WaveformView : FrameworkElement
             dc.DrawLine(Theme.Grid, new Point(x, RulerHeight), new Point(x, h));
             if (half > 0) dc.DrawLine(Theme.Grid, new Point(x + half, RulerHeight), new Point(x + half, h));
         }
-        for (double y = RulerHeight + 2 * TraceHeight; y < h; y += 2 * TraceHeight)
-            dc.DrawLine(Theme.Grid, new Point(NameWidth, y - 0.5), new Point(w, y - 0.5));
+        double y = RulerHeight - 7; // Low-Pegel liegt 7 px über dem unteren Zeilenrand
+        foreach (int _ in VisibleChannels()) // gehört zum Kanal: ausgeblendet = keine Linie
+        {
+            y += TraceHeight;
+            dc.DrawLine(Theme.Grid, new Point(NameWidth, y), new Point(w, y));
+        }
+        // Dekoderzeilen bleiben frei, darunter geht das Raster gleichmäßig weiter
+        for (y += 7 + _decoders.Sum(DecoderHeight) + TraceHeight; y < h; y += 2 * TraceHeight)
+            dc.DrawLine(Theme.Grid, new Point(NameWidth, y), new Point(w, y));
     }
 
     /// <summary>2er-Stufen (2 ms, 20 ms …) zusätzlich halbieren: 4 ms, 5 ms, 6 ms statt krummer Fünftel zu 0,4 ms.</summary>

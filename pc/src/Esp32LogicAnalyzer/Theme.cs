@@ -17,7 +17,6 @@ internal static class Theme
     public static readonly Brush ErrorText = Frozen(Color.FromRgb(0xB4, 0x23, 0x18));
     public static readonly Pen Tick = FrozenPen(Color.FromRgb(0x9A, 0xA1, 0xAD), 1);
     public static readonly Pen Separator = FrozenPen(Color.FromRgb(0xDD, 0xE1, 0xE7), 1);
-    public static readonly Pen RowLine = FrozenPen(Color.FromArgb(0x60, 0xDD, 0xE1, 0xE7), 1);
     public static readonly Pen Grid = Dotted(Color.FromRgb(0x8C, 0x95, 0xA4));
     public static readonly Pen Trigger = FrozenPen(Color.FromRgb(0xD3, 0x2F, 0x2F), 2, false);
     public static readonly Brush TriggerMark = Frozen(Color.FromRgb(0xD3, 0x2F, 0x2F));
