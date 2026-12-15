@@ -35,6 +35,10 @@ public sealed class WaveformView : FrameworkElement
     private readonly Typeface _face = new("Segoe UI");
     private readonly Typeface _mono = new("Consolas");
 
+    // markierte UART-Zeichen: Dekoder, Bereich in Samples und die Zeichen selbst
+    private (int Dec, double From, double To, byte[] Bytes)? _sel;
+    private bool _selecting; private double _selectAnchor; // Mitte des ersten Zeichens
+
     public event EventHandler? ViewChanged;
     public event EventHandler? CursorsChanged;
     public event EventHandler<Hit>? NameDoubleClick;
@@ -96,6 +100,14 @@ public sealed class WaveformView : FrameworkElement
             _viewStart += d; _cursorA += d; _cursorB += d; // auch die Cursor bleiben relativ zum Trigger
         }
         _capture = capture; _names = names; _visible = visible; _decoders = decoders;
+        if (_sel is { } s)
+        {
+            // Markierung bleibt, solange im neuen Bild an derselben Stelle dasselbe steht
+            double d = oldTrig >= 0 && newTrig >= 0 ? newTrig - oldTrig : 0;
+            var now = BytesIn(s.Dec, s.From + d, s.To + d);
+            _selectAnchor += d;
+            _sel = now.Length > 0 && (_selecting || now.SequenceEqual(s.Bytes)) ? (s.Dec, s.From + d, s.To + d, now) : null;
+        }
         if (fit) ZoomFit(); else { Clamp(); Changed(); }
         InvalidateMeasure();
     }
@@ -264,6 +276,51 @@ public sealed class WaveformView : FrameworkElement
             y += h;
         }
         return new Hit(HitKind.None, -1);
+    }
+
+    // ---------- UART-Zeichen markieren ----------
+
+    private static bool Inside(Annotation a, double from, double to) =>
+        a.Value is >= 0 and <= 255 && (a.Start + a.End) / 2.0 >= Math.Min(from, to) && (a.Start + a.End) / 2.0 <= Math.Max(from, to);
+
+    private byte[] BytesIn(int dec, double from, double to) =>
+        dec >= _decoders.Count ? [] : _decoders[dec].Result.Where(a => Inside(a, from, to)).Select(a => (byte)a.Value).ToArray();
+
+    private void Select(int dec, double from, double to)
+    {
+        _sel = BytesIn(dec, from, to) is { Length: > 0 } b ? (dec, from, to, b) : null;
+        Redraw();
+    }
+
+    /// <summary>UART-Zeichen im Bereich (Samples) markieren.</summary>
+    public void SelectRange(double from, double to)
+    {
+        int d = Enumerable.Range(0, _decoders.Count).FirstOrDefault(i => BytesIn(i, from, to).Length > 0, -1);
+        if (d >= 0) Select(d, from, to);
+    }
+
+    /// <summary>UART-Zeichen unter der Maus; null, wenn dort keines ist oder die Kästchen zum Treffen zu schmal sind.</summary>
+    private (int Dec, int Channel, Annotation Char)? CharAt(Point p)
+    {
+        if (_capture == null || p.X < NameWidth) return null;
+        double y = RulerHeight, s = SampleAt(p.X);
+        var lanes = Lanes();
+        foreach (int ch in VisibleChannels())
+        {
+            if (p.Y >= y + DataTop && p.Y < y + DataTop + DecoderRowHeight && lanes.TryGetValue(ch, out var lane)
+                && _decoders[lane.Decoder].Result.FirstOrDefault(a => a.Value >= 0 && a.Start <= s && s < a.End) is { } hit)
+                return (hit.End - hit.Start) / _spp >= 6 ? (lane.Decoder, ch, hit) : null;
+            y += TraceHeight;
+        }
+        return null;
+    }
+
+    /// <summary>Rechtsklick: Kanal und markierte Zeichen; liegt der Klick neben der Markierung, gilt nur das Zeichen darunter.</summary>
+    public (int Channel, byte[] Bytes)? PickAt(Point p)
+    {
+        if (CharAt(p) is not var (dec, ch, a)) return null;
+        if (_sel is not { } s || s.Dec != dec || !Inside(a, s.From, s.To)) Select(dec, a.Start, a.End);
+        return _sel is { } now ? (ch, now.Bytes) : null;
     }
 
     // ---------- Zeichnen ----------
@@ -547,6 +604,8 @@ public sealed class WaveformView : FrameworkElement
             x0 = Math.Max(x0, lastRight);
             var (fill, border, textBrush) = Theme.Annotation[(int)a.Kind % Theme.Annotation.Length];
             var rect = new Rect(x0 + 0.5, top + 3.5, Math.Max(1, x1 - x0 - 1), DecoderRowHeight - 7);
+            if (_sel is { } sel && sel.Dec < _decoders.Count && _decoders[sel.Dec] == dec && Inside(a, sel.From, sel.To))
+                (fill, textBrush) = (border.Brush, Theme.TextOnColor); // markiert: gleiche Größe, nur kräftig gefüllt
             dc.DrawRoundedRectangle(fill, rect.Width > 4 ? border : null, rect, Math.Min(4, rect.Width / 2), 4);
             // passt der Text nicht, kürzere Fassungen probieren: "0x48 'H'" -> "'H'" -> "48"
             foreach (var t in ShortForms(a.Text))
@@ -697,6 +756,15 @@ public sealed class WaveformView : FrameworkElement
             if (Math.Abs(p.X - X(_cursorA)) < 5) _dragCursor = 1;
             else if (Math.Abs(p.X - X(_cursorB)) < 5) _dragCursor = 2;
         }
+        if (_dragCursor == 0 && CharAt(p) is var (dec, _, a))
+        {
+            Select(dec, a.Start, a.End);
+            _selecting = true; _selectAnchor = (a.Start + a.End) / 2.0;
+            CaptureMouse();
+            e.Handled = true;
+            return;
+        }
+        if (_sel != null) { _sel = null; Redraw(); }
         _dragFrom = p; _dragStartView = _viewStart;
         CaptureMouse();
         e.Handled = true;
@@ -705,6 +773,17 @@ public sealed class WaveformView : FrameworkElement
     protected override void OnMouseMove(MouseEventArgs e)
     {
         var p = e.GetPosition(this);
+        if (_selecting && IsMouseCaptured)
+        {
+            // Anfang bleibt, das Zeichen unter der Maus zählt mit, auch wenn sie senkrecht daneben liegt
+            if (_sel is not { } sel) return;
+            double s = SampleAt(p.X);
+            var under = _decoders[sel.Dec].Result.FirstOrDefault(c => c.Start <= s && s < c.End);
+            double to = under == null ? s : (under.Start + under.End) / 2.0;
+            double start = _selectAnchor;
+            if (BytesIn(sel.Dec, start, to).Length > 0) Select(sel.Dec, start, to);
+            return;
+        }
         if (_dragFrom is { } from && IsMouseCaptured)
         {
             if (_dragCursor != 0)
@@ -719,12 +798,12 @@ public sealed class WaveformView : FrameworkElement
         }
         bool nearCursor = _cursorsOn && p.X >= NameWidth &&
                           (Math.Abs(p.X - X(_cursorA)) < 5 || Math.Abs(p.X - X(_cursorB)) < 5);
-        Cursor = nearCursor ? Cursors.SizeWE : p.X >= NameWidth && _capture != null ? Cursors.Hand : Cursors.Arrow;
+        Cursor = nearCursor ? Cursors.SizeWE : CharAt(p) != null ? Cursors.IBeam : p.X >= NameWidth && _capture != null ? Cursors.Hand : Cursors.Arrow;
     }
 
     protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
     {
-        _dragFrom = null; _dragCursor = 0;
+        _dragFrom = null; _dragCursor = 0; _selecting = false;
         if (IsMouseCaptured) ReleaseMouseCapture();
     }
 }

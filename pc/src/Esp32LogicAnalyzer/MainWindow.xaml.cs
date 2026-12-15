@@ -73,10 +73,12 @@ public partial class MainWindow : Window
         View.NameDoubleClick += View_NameDoubleClick;
         TriggerBox.SelectionChanged += (_, _) => SuggestEdge();
         TriggerText.Text = _appliedText = _settings.TriggerText;
+        _fieldHex = _settings.TriggerHex;
         EdgeBox.SelectionChanged += (_, _) =>
         {
             TextField.IsEnabled = TextMode;
             TextField.Opacity = TextMode ? 1 : 0.45;
+            if (TextMode) ConvertField(EdgeBox.SelectedIndex == 3);
         };
         TriggerText.LostKeyboardFocus += (_, _) => ApplyTriggerText();
         TriggerText.PreviewKeyDown += (_, e) => { if (e.Key == Key.Enter) { ApplyTriggerText(); e.Handled = true; } };
@@ -86,6 +88,11 @@ public partial class MainWindow : Window
             box.SelectionChanged += (_, _) => _changed.TrySetResult();
         foreach (var mode in new[] { ModeAuto, ModeNormal, ModeSingle })
             mode.Checked += (_, _) => _changed.TrySetResult();
+        foreach (var mode in new[] { ModeAuto, ModeNormal, ModeSingle })
+        {
+            mode.Checked += (_, _) => PlaceSpinner();
+            mode.SizeChanged += (_, _) => PlaceSpinner();
+        }
         View.MouseRightButtonUp += View_MouseRightButtonUp;
         Closing += (_, _) => { SaveSettings(); _runCts?.Cancel(); };
         PreviewKeyDown += Window_PreviewKeyDown;
@@ -427,13 +434,48 @@ public partial class MainWindow : Window
 
     // ---------- Trigger auf Zeichenfolge ----------
     private string _appliedText = "";
-    private bool TextMode => EdgeBox.SelectedIndex == 2;
+    private bool _fieldHex; // so ist der Inhalt des Feldes geschrieben
+    private bool TextMode => EdgeBox.SelectedIndex >= 2; // 2 = Text, 3 = Hex
+    private static byte[]? ParsePattern(string s, bool hex) => hex ? TextTrigger.ParseHex(s) : TextTrigger.Parse(s);
+    private static string FormatPattern(byte[] b, bool hex) => hex ? TextTrigger.FormatHex(b) : TextTrigger.FormatText(b);
+
+    /// <summary>Beim Wechsel zwischen Text und Hex bleibt die Zeichenfolge dieselbe, nur anders geschrieben.</summary>
+    private void ConvertField(bool hex)
+    {
+        if (hex == _fieldHex) return;
+        if (ParsePattern(TriggerText.Text, _fieldHex) is { } b) TriggerText.Text = FormatPattern(b, hex);
+        _appliedText = TriggerText.Text;
+        _fieldHex = hex;
+    }
+
+    /// <summary>Zeichen aus dem Datenpaket als Trigger nehmen; die gewählte Schreibweise bleibt.</summary>
+    private void TriggerOn(int ch, byte[] bytes)
+    {
+        TriggerText.Text = _appliedText = FormatPattern(bytes, _fieldHex);
+        TriggerBox.SelectedIndex = ch + 1;
+        EdgeBox.SelectedIndex = _fieldHex ? 3 : 2;
+        _changed.TrySetResult();
+    }
+
+    private void CopyText(string s)
+    {
+        try { Clipboard.SetText(s); Status(TrF($"Kopiert: {s}")); }
+        catch (System.Runtime.InteropServices.ExternalException ex) { Status(ex.Message); } // Zwischenablage gerade belegt
+    }
+
+    public void SelectSeconds(double from, double to)
+    {
+        if (_capture == null) return;
+        double t0 = Math.Max(0, _capture.TriggerIndex);
+        View.SelectRange(t0 + from * _capture.SampleRate, t0 + to * _capture.SampleRate);
+    }
 
     /// <summary>Trigger auf diese Zeichenfolge stellen (Startoption).</summary>
-    public void SetTriggerText(string text)
+    public void SetTriggerText(string text, bool hex)
     {
+        _fieldHex = hex;
         TriggerText.Text = _appliedText = text;
-        EdgeBox.SelectedIndex = 2;
+        EdgeBox.SelectedIndex = hex ? 3 : 2;
     }
 
     private void ApplyTriggerText()
@@ -446,9 +488,9 @@ public partial class MainWindow : Window
     /// <summary>Text-Trigger aus Eingabe und erkanntem UART; null (mit Hinweis), wenn etwas fehlt – dann gilt die fallende Flanke.</summary>
     private TextTrigger? CurrentTextTrigger(CaptureSettings s)
     {
-        if (TextTrigger.Parse(_appliedText) is not { } pattern)
+        if (ParsePattern(_appliedText, _fieldHex) is not { } pattern)
         {
-            if (_appliedText.Length > 0) Status(Tr("Diese Zeichenfolge geht nicht: höchstens 32 Zeichen, Sonderzeichen als \\r \\n \\x41"));
+            if (_appliedText.Length > 0) Status(_fieldHex ? Tr("Das ist kein Hex: zwei Stellen je Zeichen, z. B. 72 6C 64, höchstens 32 Zeichen") : Tr("Diese Zeichenfolge geht nicht: höchstens 32 Zeichen, Sonderzeichen als \\r \\n \\x41"));
             return null;
         }
         var uart = _decoders.FirstOrDefault(d => UartBaud(d) != null && d.RowChannel(0) == s.TriggerChannel);
@@ -520,6 +562,29 @@ public partial class MainWindow : Window
         }
     }
 
+    public void StartRun() { if (_runCts == null) Run_Click(this, new RoutedEventArgs()); }
+
+    /// <summary>Ring mittig unter die gewählte Betriebsart setzen.</summary>
+    private void PlaceSpinner()
+    {
+        var mode = ModeSingle.IsChecked == true ? ModeSingle : ModeNormal.IsChecked == true ? ModeNormal : ModeAuto;
+        if (mode.ActualWidth > 0)
+            Canvas.SetLeft(Spinner, Math.Round(mode.TranslatePoint(new Point(mode.ActualWidth / 2, 0), ModePanel).X - Spinner.Width / 2));
+    }
+
+    private void Spin(bool on)
+    {
+        PlaceSpinner();
+        Spinner.Visibility = on ? Visibility.Visible : Visibility.Hidden;
+        System.Windows.Media.Animation.DoubleAnimation? turn = null;
+        if (on)
+        {
+            turn = new(0, 360, TimeSpan.FromSeconds(1.4)) { RepeatBehavior = System.Windows.Media.Animation.RepeatBehavior.Forever };
+            System.Windows.Media.Animation.Timeline.SetDesiredFrameRate(turn, 30); // reicht und schont den PC
+        }
+        SpinnerTurn.BeginAnimation(System.Windows.Media.RotateTransform.AngleProperty, turn);
+    }
+
     // ---------- Lauf-Anzeige: blinkende Lampe, bei gleichem Signal ein Punkt auf jeder Kennlinie ----------
     private readonly System.Windows.Threading.DispatcherTimer _sweepTimer =
         new(System.Windows.Threading.DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(16) }; // ruckelfrei
@@ -541,6 +606,7 @@ public partial class MainWindow : Window
     {
         _rounds = 0; _dotStart = null;
         RunLamp.Visibility = Visibility.Visible;
+        Spin(true);
         LampText.Text = Tr("läuft");
         _sweepTimer.Tick -= SweepTick; _sweepTimer.Tick += SweepTick;
         _sweepTimer.Start();
@@ -557,6 +623,7 @@ public partial class MainWindow : Window
         _sweepTimer.Stop();
         View.Dot = null;
         RunLamp.Visibility = Visibility.Collapsed;
+        Spin(false);
     }
 
     private void SweepTick(object? sender, EventArgs e)
@@ -748,6 +815,17 @@ public partial class MainWindow : Window
             int d = hit.Index;
             menu.Items.Add(MenuItem(Tr("Bearbeiten …"), () => EditDecoder(d)));
             menu.Items.Add(MenuItem(Tr("Entfernen"), () => { _decoders.RemoveAt(d); View.Refresh(); }));
+        }
+        else if (View.PickAt(e.GetPosition(View)) is var (channel, bytes))
+        {
+            string text = TextTrigger.FormatText(bytes), hex = TextTrigger.FormatHex(bytes);
+            string Short(string s) => (s.Length > 40 ? s[..40] + "…" : s).Replace("_", "__"); // _ wäre sonst eine Tastenmarke
+            var trigger = MenuItem(TrF($"Trigger auf „{Short(text)}“ ({Short(hex)})"), () => TriggerOn(channel, bytes));
+            trigger.IsEnabled = bytes.Length <= TextTrigger.MaxLength;
+            menu.Items.Add(trigger);
+            menu.Items.Add(new Separator());
+            menu.Items.Add(MenuItem(Tr("Als Text kopieren"), () => CopyText(text)));
+            menu.Items.Add(MenuItem(Tr("Als Hex kopieren"), () => CopyText(hex)));
         }
         else return;
         menu.IsOpen = true;
@@ -1003,6 +1081,7 @@ public partial class MainWindow : Window
         _settings.DotCrossingMs = RepeatMs;
         _settings.TimePerDiv = TimePerDiv;
         _settings.TriggerText = TriggerText.Text;
+        _settings.TriggerHex = _fieldHex;
         _settings.Save();
     }
 }

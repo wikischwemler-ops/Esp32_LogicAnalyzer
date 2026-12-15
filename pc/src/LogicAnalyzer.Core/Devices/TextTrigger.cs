@@ -31,6 +31,30 @@ public sealed record TextTrigger(int Channel, double Baud, byte[] Pattern)
         return bytes.Count is 0 or > MaxLength ? null : bytes.ToArray();
     }
 
+    /// <summary>Hex-Eingabe in Bytes: "72 6C 64", "726C64" oder "0x72, 0x6C". null, wenn leer oder ungültig.</summary>
+    public static byte[]? ParseHex(string text)
+    {
+        var bytes = new List<byte>();
+        foreach (var part in text.Split([' ', ',', ';', '\t'], StringSplitOptions.RemoveEmptyEntries))
+        {
+            var t = part.StartsWith("0x", StringComparison.OrdinalIgnoreCase) ? part[2..] : part;
+            if (t.Length == 1) t = "0" + t;
+            if (t.Length == 0 || t.Length % 2 != 0 || !t.All(char.IsAsciiHexDigit)) return null;
+            bytes.AddRange(Convert.FromHexString(t));
+        }
+        return bytes.Count is 0 or > MaxLength ? null : bytes.ToArray();
+    }
+
+    public static string FormatHex(IEnumerable<byte> bytes) => string.Join(' ', bytes.Select(b => b.ToString("X2")));
+
+    /// <summary>Bytes so schreiben, dass <see cref="Parse"/> sie wieder liest.</summary>
+    public static string FormatText(IEnumerable<byte> bytes) => string.Concat(bytes.Select(b => b switch
+    {
+        13 => "\\r", 10 => "\\n", 9 => "\\t", (byte)'\\' => "\\\\",
+        >= 0x20 and < 0x7F => ((char)b).ToString(),
+        _ => $"\\x{b:X2}",
+    }));
+
     private double Frame(double rate) => rate / Baud * 10;
 
     /// <summary>

@@ -169,7 +169,7 @@
 
     <DockPanel>
         <!-- Werkzeugleiste, Zeile 1: Aufnehmen -->
-        <Border DockPanel.Dock="Top" Background="White" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="8,7">
+        <Border DockPanel.Dock="Top" Background="White" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="8,7,8,18">
             <DockPanel LastChildFill="True">
                 <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock Style="{StaticResource Label}" Text="Gerät"/>
@@ -193,11 +193,12 @@
                         <ComboBoxItem Content="↑ steigt" IsSelected="True"/>
                         <ComboBoxItem Content="↓ fällt"/>
                         <ComboBoxItem Content="Text"/>
+                        <ComboBoxItem Content="Hex"/>
                     </ComboBox>
                     <!-- immer da, nur gesperrt: so springt beim Umschalten nichts -->
                     <Border x:Name="TextField" Style="{StaticResource FixedField}" Width="112" Margin="2,0" VerticalAlignment="Center" IsEnabled="False" Opacity="0.45">
                         <TextBox x:Name="TriggerText" Style="{StaticResource PlainBox}" MaxLength="80"
-                                 ToolTip="Zeichenfolge für „Text“: Der Trigger löst aus, sobald sie auf der UART-Leitung kommt. Eingabetaste übernimmt. Auch \r \n und \x41 (Hex) gehen. Groß und klein zählt."/>
+                                 ToolTip="Zeichenfolge für den Trigger: Er löst aus, sobald sie auf der UART-Leitung kommt. Eingabetaste übernimmt. „Text“: World, auch \r \n, groß und klein zählt. „Hex“: 72 6C 64. Oder unten im Datenpaket Zeichen markieren und rechts klicken."/>
                     </Border>
                     <ComboBox x:Name="PositionBox" Width="62"
                               ToolTip="Trigger-Position im Bild (Vorlauf): so viel der Aufnahme liegt vor dem Trigger – wie die Trigger-Position am Oszilloskop.">
@@ -209,7 +210,8 @@
                         <ComboBoxItem Content="90 %" Tag="90"/>
                     </ComboBox>
 <Rectangle Style="{StaticResource Divider}"/>
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0">
+                    <Grid VerticalAlignment="Center" Margin="0,0,8,0">
+                    <StackPanel x:Name="ModePanel" Orientation="Horizontal">
                         <RadioButton x:Name="ModeAuto" Style="{StaticResource Segment}" Content="Auto" IsChecked="True" BorderThickness="1" Tag="5,0,0,5"
                                      ToolTip="Auto: nimmt laufend auf. Mit Trigger wird auf die Flanke gewartet; kommt in etwa 1 s keine, wird trotzdem aufgenommen – das Bild bleibt also nie stehen."/>
                         <RadioButton x:Name="ModeNormal" Style="{StaticResource Segment}" Content="Normal" BorderThickness="0,1,0,1" Tag="0"
@@ -217,13 +219,17 @@
                         <RadioButton x:Name="ModeSingle" Style="{StaticResource Segment}" Content="Einzel" BorderThickness="1" Tag="0,5,5,0"
                                      ToolTip="Einzel: wartet auf die Trigger-Flanke, nimmt genau einmal auf und hält an."/>
                     </StackPanel>
-                    <ComboBox x:Name="RepeatBox" Width="70" Margin="0,0,8,0"
-                              ToolTip="Bleibt das Signal gleich, fährt ein Punkt langsam die Kennlinien ab: Die Aufnahme läuft. Hier stellst du ein, wie lange er einmal übers Bild braucht.">
-                        <ComboBoxItem Content="50 s" Tag="50000"/>
-                        <ComboBoxItem Content="100 s" Tag="100000" IsSelected="True"/>
-                        <ComboBoxItem Content="200 s" Tag="200000"/>
-                        <ComboBoxItem Content="300 s" Tag="300000"/>
-                    </ComboBox>
+                    <!-- Ring unter der gewählten Betriebsart: dreht sich, solange die Aufnahme läuft. Der Platz darunter ist immer frei gehalten. -->
+                    <Canvas IsHitTestVisible="False" HorizontalAlignment="Left" VerticalAlignment="Top">
+                        <Grid x:Name="Spinner" Width="13" Height="13" Canvas.Top="31" Visibility="Hidden">
+                            <Ellipse Stroke="#FFD5DEEA" StrokeThickness="2"/>
+                            <Path Stroke="#FF2B6CB0" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                  Data="M 6.5,1 A 5.5,5.5 0 0 1 12,6.5" RenderTransformOrigin="0,0">
+                                <Path.RenderTransform><RotateTransform x:Name="SpinnerTurn" CenterX="6.5" CenterY="6.5"/></Path.RenderTransform>
+                            </Path>
+                        </Grid>
+                    </Canvas>
+                    </Grid>
                     <Button x:Name="RunButton" Style="{StaticResource Primary}" Content="▶ Start" Click="Run_Click"
                             ToolTip="Aufnahme starten/stoppen (Leertaste)"/>
 
@@ -255,6 +261,13 @@
 <ToggleButton x:Name="AutoscaleToggle" Style="{StaticResource ToolToggle}" Content="Autoscale" IsChecked="True"
                                   ToolTip="Nach jeder Aufnahme die ganze Aufnahme zeigen. Aus: Zoom und Position bleiben stehen."/>
                 <ToggleButton x:Name="CursorToggle" Style="{StaticResource ToolToggle}" Content="Cursor" Click="Cursor_Click" ToolTip="Zwei Messcursor ein/aus (C)"/>
+                    <ComboBox x:Name="RepeatBox" Width="70" Margin="8,0,0,0"
+                              ToolTip="Bleibt das Signal gleich, fährt ein Punkt langsam die Kennlinien ab: Die Aufnahme läuft. Hier stellst du ein, wie lange er einmal übers Bild braucht.">
+                        <ComboBoxItem Content="50 s" Tag="50000"/>
+                        <ComboBoxItem Content="100 s" Tag="100000" IsSelected="True"/>
+                        <ComboBoxItem Content="200 s" Tag="200000"/>
+                        <ComboBoxItem Content="300 s" Tag="300000"/>
+                    </ComboBox>
                 <TextBlock Style="{StaticResource Label}" Margin="14,0,0,0"
                            Text="Mausrad: Zeit/Feld · Ziehen: verschieben · Doppelklick: bearbeiten"/>
             </WrapPanel>
