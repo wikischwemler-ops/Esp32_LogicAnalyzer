@@ -298,7 +298,9 @@ public sealed class WaveformView : FrameworkElement
                 DrawText(dc, rowName, 14, y + 5, Theme.TextDim, 11.5, maxWidth: NameWidth - 18);
                 dc.PushClip(traceClip);
                 if (r == 0 && dec.Error != null)
-                    DrawText(dc, "⚠ " + dec.Error + " – Doppelklick auf die Kopfzeile: Pins festlegen", NameWidth + 8, y + 4, Theme.ErrorText, 12);
+                    DrawText(dc, "⚠ " + dec.Error + " – „Erkennen“ sucht die Leitung, Doppelklick auf die Kopfzeile legt sie fest", NameWidth + 8, y + 4, Theme.ErrorText, 12);
+                else if (r == 0 && dec.Result.Count == 0)
+                    DrawText(dc, "keine Daten in diesem Bild – ein Trigger auf diese Leitung wartet darauf", NameWidth + 8, y + 4, Theme.TextDim, 12);
                 else
                     DrawAnnotations(dc, dec, r, y);
                 dc.Pop();

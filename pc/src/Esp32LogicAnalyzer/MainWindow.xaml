@@ -213,10 +213,10 @@
                     </StackPanel>
                     <ComboBox x:Name="RepeatBox" Width="70" Margin="0,0,8,0"
                               ToolTip="Bleibt das Signal gleich, fährt ein Punkt langsam die Kennlinien ab: Die Aufnahme läuft. Hier stellst du ein, wie lange er einmal übers Bild braucht.">
-                        <ComboBoxItem Content="10 s" Tag="10000"/>
-                        <ComboBoxItem Content="25 s" Tag="25000"/>
-                        <ComboBoxItem Content="50 s" Tag="50000" IsSelected="True"/>
-                        <ComboBoxItem Content="100 s" Tag="100000"/>
+                        <ComboBoxItem Content="50 s" Tag="50000"/>
+                        <ComboBoxItem Content="100 s" Tag="100000" IsSelected="True"/>
+                        <ComboBoxItem Content="200 s" Tag="200000"/>
+                        <ComboBoxItem Content="300 s" Tag="300000"/>
                     </ComboBox>
                     <Button x:Name="RunButton" Style="{StaticResource Primary}" Content="▶ Start" Click="Run_Click"
                             ToolTip="Aufnahme starten/stoppen (Leertaste)"/>

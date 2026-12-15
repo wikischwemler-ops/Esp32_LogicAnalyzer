@@ -281,6 +281,39 @@ public class DecoderTests
         Assert.Equal(3, inst.Effective["rx"]);
     }
 
+    /// <summary>Sendet wie die Testsignale der Firmware alle 500 ms „Hallo ESP32“ auf D10, dazu 1-kHz-Takt auf D9.</summary>
+    private sealed class BurstDevice(bool sends) : ILogicDevice
+    {
+        public string DisplayName => "Test";
+        public DeviceInfo? Info { get; } = new("Test", 16, 20e6, 130_000, PreTrigger: true);
+        public Task<DeviceInfo> ConnectAsync(CancellationToken ct) => Task.FromResult(Info!);
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        public Task<Capture> CaptureAsync(CaptureSettings s, IProgress<string>? progress, CancellationToken ct)
+        {
+            if (s.TriggerChannel == 10 && !sends) throw new NoDataException("kein Trigger");
+            var w = new SignalWriter(new ushort[s.SampleCount], s.SampleRate);
+            w.Clock(9, 1000);
+            w.Set(10, 0, s.SampleCount, true); w.Set(1, 0, s.SampleCount, true);
+            long start = s.TriggerChannel == 10 ? s.PreTriggerSamples : w.At(0.3);
+            if (sends && start < s.SampleCount) w.Uart(10, start, 115200, Encoding.ASCII.GetBytes("Hallo ESP32\r\n"));
+            return Task.FromResult(new Capture(w.Samples, s.SampleRate, 16, s.TriggerChannel >= 0 ? s.PreTriggerSamples : -1));
+        }
+    }
+
+    [Fact] // ein 10-ms-Bild trifft den Text fast nie: der Suchlauf lauscht länger und triggert dann auf die Leitung
+    public async Task Suchlauf_findet_seltenes_Uart_Paket()
+    {
+        var hit = await SignalSearch.FindAsync(new BurstDevice(sends: true), ["i2c", "spi", "uart"], new HashSet<int>(), null, default);
+        Assert.NotNull(hit);
+        Assert.Equal(10, hit.Channel);
+        Assert.Equal("uart", hit.Decoder.Decoder.Id);
+        Assert.Equal("D10 · 115200 Bd", hit.Decoder.Summary);
+    }
+
+    [Fact] // Dauertakt und ruhige Leitungen sind kein Fund
+    public async Task Suchlauf_ohne_Paket_findet_nichts() =>
+        Assert.Null(await SignalSearch.FindAsync(new BurstDevice(sends: false), ["i2c", "spi", "uart"], new HashSet<int>(), null, default));
+
     [Fact] // vom Nutzer festgelegte Pins bleiben, nur der Rest wird gesucht
     public void Spi_behaelt_festgelegte_Pins()
     {

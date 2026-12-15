@@ -56,7 +56,7 @@ public partial class MainWindow : Window
         Loaded += async (_, _) => await ScanPortsAsync(selectFound: true);
         HostBox.Text = _settings.Host;
         foreach (ComboBoxItem it in RepeatBox.Items)
-            if ((string)it.Tag == _settings.DotTravelMs.ToString()) RepeatBox.SelectedItem = it;
+            if ((string)it.Tag == _settings.DotCrossingMs.ToString()) RepeatBox.SelectedItem = it;
         foreach (ComboBoxItem it in PositionBox.Items)
             if ((string)it.Tag == _settings.TriggerPosition.ToString()) PositionBox.SelectedItem = it;
         View.ViewChanged += (_, _) => UpdateScrollBar();
@@ -243,6 +243,7 @@ public partial class MainWindow : Window
             var progress = new Progress<string>(m => { if (round == 0) Status(m); });
             // ohne Dekoder: in jeder Aufnahme suchen, bis etwas gefunden ist (Pakete kommen oft nur ab und zu)
             bool detect = _decoders.Count == 0;
+            if (!_searchNow) _searchesLeft = 2;
             // Auto und Normal: laufen, bis der Nutzer stoppt – auch Übertragungsfehler beenden den Lauf nicht.
             // Einzel: genau eine Aufnahme.
             while (true)
@@ -262,10 +263,11 @@ public partial class MainWindow : Window
                                 cap.LooksLike(_capture, Enumerable.Range(0, cap.ChannelCount).Where(ch => _visible[ch]));
                     SetCapture(cap, keepNames: true, fit: View.Capture == null || AutoscaleToggle.IsChecked == true);
                     if (Running) NewRound(same);
-                    if (detect && _decoders.Count == 0) DetectProtocols(quiet: true);
+                    if (detect && !_decoders.Any(d => d.Error == null)) DetectProtocols(quiet: true);
                     _filePath = null;
                     UpdateTitle();
                     Status($"Aufnahme{(Running ? $" {round}" : "")}: {Units.Count(cap.Length)} Samples mit {Units.Frequency(cap.SampleRate)} = {Units.Time(cap.Duration)}{DecoderStatus()}");
+                    if (await SearchIfNeeded(dev, ct)) { detect = true; continue; } // Trigger sitzt jetzt auf der Leitung: gleich neu aufnehmen
                     if (!Running) break;
                     // ruhiges Bild: alle 5 s eine Aufnahme
                     var wait = CaptureEvery - (DateTime.Now - started);
@@ -316,6 +318,56 @@ public partial class MainWindow : Window
         }
     }
 
+    // ---------- Suchlauf: Leitungen finden, auf denen nur ab und zu gesendet wird ----------
+    private bool _searchNow;   // „Erkennen“ gedrückt: auch bei gesetztem Trigger suchen
+    private int _searchesLeft; // selbst höchstens zweimal suchen, dann nicht weiter stören
+
+    /// <summary>
+    /// Zeigt die Aufnahme kein Protokoll, lauscht die App eine halbe Sekunde auf allen Kanälen und setzt den Trigger
+    /// auf die gefundene Leitung. true: Trigger wurde gesetzt. Einen vom Nutzer gewählten Trigger ändert nur „Erkennen“.
+    /// </summary>
+    private async Task<bool> SearchIfNeeded(ILogicDevice dev, CancellationToken ct)
+    {
+        bool asked = _searchNow;
+        _searchNow = false;
+        if (dev is DemoDevice) return false;
+        var missing = _decoders.Where(d => d.IsAuto && d.Error != null).Select(d => d.Decoder.Id).Distinct().ToArray();
+        if (!asked && _decoders.Count > 0 && missing.Length == 0) return false;
+        if (!asked && (_searchesLeft <= 0 || TriggerBox.SelectedIndex > 0)) return false;
+        if (_changed.Task.IsCompleted) return false; // der Nutzer stellt gerade etwas um
+        _searchesLeft--;
+
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var search = SignalSearch.FindAsync(dev, missing.Length > 0 ? missing : ["i2c", "spi", "uart"], asked ? new HashSet<int>() : DecoderChannels(),
+            new Progress<string>(m => { if (!stop.IsCancellationRequested) Status(m); }), stop.Token);
+        if (await Task.WhenAny(search, _changed.Task) != search) await stop.CancelAsync(); // Nutzer geht vor
+        SignalSearch.Hit? hit;
+        try { hit = await search; }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return false; }
+        if (hit == null)
+        {
+            Status("Kein Protokoll gefunden: In einer halben Sekunde kam auf keiner Leitung ein UART-, I²C- oder SPI-Paket");
+            return false;
+        }
+        TriggerBox.SelectedIndex = hit.Channel + 1;
+        EdgeBox.SelectedIndex = 1;
+        EnsureRate(hit);
+        return true;
+    }
+
+    /// <summary>Ist die Zeitbasis zu grob für das gefundene Signal, die längste passende wählen.</summary>
+    private void EnsureRate(SignalSearch.Hit hit)
+    {
+        double need = hit.SampleRate;
+        if (hit.Decoder.Decoder.Id == "uart" && double.TryParse(hit.Decoder.Summary.Split(' ').Reverse().Skip(1).FirstOrDefault(),
+                System.Globalization.CultureInfo.InvariantCulture, out double baud))
+            need = Math.Min(need, baud * 5);
+        bool Enough(double t) => TimeBase.Choose(t, Memory, DeviceRates()) is { } c && c.Rate >= need;
+        if (Enough(TimePerDiv)) return;
+        var fit = TimeBox.Items.Cast<ComboBoxItem>().LastOrDefault(i => i.Tag is double t && Enough(t));
+        if (fit != null) TimeBox.SelectedItem = fit;
+    }
+
     /// <summary>Trigger auf einer UART-Leitung: fallende Flanke vorschlagen, denn das Startbit beginnt fallend.</summary>
     private void SuggestEdge()
     {
@@ -335,7 +387,7 @@ public partial class MainWindow : Window
     private static readonly TimeSpan CaptureEvery = TimeSpan.FromSeconds(5);
     private DateTime? _dotStart; // null = Signal hat sich geändert, kein Punkt
     private int _rounds;
-    private int RepeatMs => RepeatBox.SelectedItem is ComboBoxItem { Tag: string t } ? int.Parse(t) : 50000;
+    private int RepeatMs => RepeatBox.SelectedItem is ComboBoxItem { Tag: string t } ? int.Parse(t) : 100000;
 
     // Wird erfüllt, sobald der Nutzer Trigger, Zeitbasis o. Ä. ändert: dann nicht bis zum nächsten Bild warten
     private TaskCompletionSource _changed = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -411,7 +463,7 @@ public partial class MainWindow : Window
         foreach (var id in new[] { "i2c", "spi", "uart", "uart", "uart" }) // bis zu drei UARTs
         {
             var d = DecoderRegistry.Find(id)!;
-            var inst = NewAutoInstance(d);
+            var inst = DecoderInstance.Auto(d);
             inst.Exclude.UnionWith(used);
             inst.Run(_capture);
             if (inst.Error != null || inst.Result.Count == 0) continue;
@@ -419,6 +471,8 @@ public partial class MainWindow : Window
             used.UnionWith(inst.Effective.Values.Where(v => v >= 0));
             found.Add($"{d.Name} ({inst.Summary})");
         }
+        // vergeblich wartende Zeilen desselben Protokolls sind jetzt überflüssig
+        _decoders.RemoveAll(d => d.IsAuto && d.Error != null && _decoders.Any(o => o != d && o.Error == null && o.Decoder.Id == d.Decoder.Id));
         int hidden = found.Count > 0 ? HideQuietChannels(used) : 0;
         View.Refresh();
         if (!quiet || found.Count > 0)
@@ -444,15 +498,17 @@ public partial class MainWindow : Window
         return hidden;
     }
 
-    private static DecoderInstance NewAutoInstance(LogicAnalyzer.Core.Decoders.Decoder d)
-    {
-        var inst = new DecoderInstance(d);
-        foreach (var c in d.Channels) inst.Channels[c.Key] = DecoderInstance.AutoChannel;
-        foreach (var o in d.Options) inst.Options[o.Key] = o.Default;
-        return inst;
-    }
+    private void Detect_Click(object sender, RoutedEventArgs e) => DetectNow();
 
-    private void Detect_Click(object sender, RoutedEventArgs e) => DetectProtocols(quiet: false);
+    /// <summary>Erst im Bild suchen; ist dort nichts, am Gerät lauschen (nicht bei geöffneten Dateien).</summary>
+    private void DetectNow()
+    {
+        DetectProtocols(quiet: false);
+        if (_filePath != null || _decoders.Any(d => d.Error == null && d.Result.Count > 0)) return;
+        _searchNow = true;
+        if (_runCts != null) _changed.TrySetResult();
+        else Run_Click(this, new RoutedEventArgs());
+    }
 
     private void SetCapture(Capture cap, bool keepNames, bool fit = true)
     {
@@ -623,7 +679,7 @@ public partial class MainWindow : Window
     private void AddDecoder_Click(object sender, RoutedEventArgs e)
     {
         var menu = new ContextMenu { PlacementTarget = (UIElement)sender, Placement = PlacementMode.Bottom };
-        menu.Items.Add(MenuItem("Automatisch erkennen (I²C, SPI, UART)", () => DetectProtocols(quiet: false)));
+        menu.Items.Add(MenuItem("Automatisch erkennen (I²C, SPI, UART)", DetectNow));
         menu.Items.Add(new Separator());
         foreach (var d in DecoderRegistry.All)
         {
@@ -639,11 +695,15 @@ public partial class MainWindow : Window
         int n = _capture?.ChannelCount ?? 8;
         inst.SuggestChannels(_names, n);
         if (d.SupportsAutoChannel)
-            inst = NewAutoInstance(d); // Pins und Einstellungen sucht der Dekoder selbst; ändern per Doppelklick auf die Dekoderzeile
+            inst = DecoderInstance.Auto(d); // Pins und Einstellungen sucht der Dekoder selbst; ändern per Doppelklick auf die Dekoderzeile
         else if (Dialogs.EditDecoder(this, inst, n, _names, isNew: true) != Dialogs.DecoderResult.Ok) return;
         _decoders.Add(inst);
         RunDecoders();
-        if (_capture != null && inst.Error != null) Status($"{d.Name}: {inst.Error}");
+        if (_capture != null && inst.Error != null)
+        {
+            Status($"{d.Name}: {inst.Error}");
+            if (_runCts != null) { _searchesLeft = 2; _changed.TrySetResult(); } // gleich die Leitung suchen
+        }
         View.Refresh();
     }
 
@@ -793,7 +853,7 @@ public partial class MainWindow : Window
         _settings.Host = HostBox.Text.Trim();
         if (SamplesBox.SelectedItem is ComboBoxItem { Tag: int c }) _settings.Samples = c;
         if (PositionBox.SelectedItem is ComboBoxItem { Tag: string pos }) _settings.TriggerPosition = int.Parse(pos);
-        _settings.DotTravelMs = RepeatMs;
+        _settings.DotCrossingMs = RepeatMs;
         _settings.TimePerDiv = TimePerDiv;
         _settings.Save();
     }

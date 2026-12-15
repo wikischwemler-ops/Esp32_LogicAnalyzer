@@ -36,7 +36,7 @@ public abstract class Decoder
     /// Gleichmäßiger Dauertakt: mindestens 90 % der Abstände liegen bei ±10 % des Medians und keine Pause
     /// ist länger als das Doppelte. Ein solcher Kanal ist weder UART- noch Datenleitung.
     /// </summary>
-    protected static bool IsPeriodic(int[] edges)
+    protected internal static bool IsPeriodic(int[] edges)
     {
         if (edges.Length < 8) return false;
         var gaps = new int[edges.Length - 1];
@@ -95,6 +95,15 @@ public sealed class DecoderInstance(Decoder decoder)
     public Decoder Decoder { get; } = decoder;
     /// <summary>Kanalwert „automatisch erkennen“.</summary>
     public const int AutoChannel = -2;
+
+    /// <summary>Dekoder, der Pins und Einstellungen selbst sucht.</summary>
+    public static DecoderInstance Auto(Decoder d)
+    {
+        var inst = new DecoderInstance(d);
+        foreach (var c in d.Channels) inst.Channels[c.Key] = AutoChannel;
+        foreach (var o in d.Options) inst.Options[o.Key] = o.Default;
+        return inst;
+    }
 
     public Dictionary<string, int> Channels { get; } = new();
     public Dictionary<string, string> Options { get; } = new();
@@ -202,7 +211,7 @@ public sealed class DecoderInstance(Decoder decoder)
                     Result = Decoder.Decode(capture, Effective, Options);
                     return;
                 }
-                if (found == null) throw new InvalidOperationException($"Kein {Decoder.Name}-Signal gefunden");
+                if (found == null) throw new InvalidOperationException($"Kein {Decoder.Name}-Signal in dieser Aufnahme");
                 foreach (var key in map.Keys.ToList())
                     if (map[key] == AutoChannel) map[key] = found.TryGetValue(key, out var v) ? v : -1;
             }
