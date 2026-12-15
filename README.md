@@ -65,7 +65,7 @@ Eigene Windows-App in `pc/` (C#, WPF, .NET 10), nachgebaut nach dem Vorbild der 
 Open-Source-Oberflächen für Logic Analyzer. Kein fremder Code, eigene Gestaltung.
 
 ![Übersicht mit Demo-Aufnahme und drei Dekodern](docs/images/uebersicht.png)
-*Demo-Aufnahme: I²C, SPI und UART hat die App selbst gefunden – Pins, Baudrate und SPI-Modus stehen in der Kopfzeile jedes Dekoders.*
+*Demo-Aufnahme: I²C, SPI und UART hat die App selbst gefunden – die Datenpakete stehen direkt unter ihrem Signal, Pins, Baudrate und SPI-Modus in der Statuszeile.*
 
 ![I²C vergrößert](docs/images/i2c.png)
 *Vergrößert: I²C-Schreibzugriff auf Adresse 0x3C mit ACKs.*
@@ -74,7 +74,7 @@ Open-Source-Oberflächen für Logic Analyzer. Kein fremder Code, eigene Gestaltu
 *Zwei Cursor messen ein UART-Zeichen: 86,8 µs = 10 Bit bei 115200 Baud.*
 
 ![Aufnahme vom ESP32](docs/images/esp32-board.png)
-*Laufende Aufnahme vom normalen ESP32 (Testsignal der Firmware auf D0): 8 Signale mit je einer punktierten Bezugslinie auf Low, darunter der erkannte UART mit 115200 Baud.*
+*Aufnahme vom normalen ESP32 (Testsignal der Firmware auf D0): 8 Signale mit je einer punktierten Bezugslinie auf Low; das Datenpaket des erkannten UART (115200 Baud) steht direkt unter D0.*
 
 - **Geräte:** Demo-Gerät ohne Hardware, ESP32 über COM (SUMP, 921600 Baud) oder über WLAN (Websocket `ws://<IP>/la/ws`). Beim Start und beim Aufklappen der Geräteliste fragt die App alle COM-Ports mit dem SUMP-Kennungsbefehl ab und wählt einen gefundenen Logic Analyzer selbst aus.
 - **Sprache:** Die Oberfläche ist Englisch (Standard) oder Deutsch, umschaltbar oben rechts, auch im laufenden Betrieb. Die Bilder zeigen Englisch, dieser Text nennt die deutschen Namen: Erkennen = Detect, Dekoder = Decoders, Kanäle = Channels, Zeit/Feld = Time/div, Speicher = Memory, Einzel = Single, Stopp = Stop.
@@ -83,7 +83,7 @@ Open-Source-Oberflächen für Logic Analyzer. Kein fremder Code, eigene Gestaltu
 - **Erkennen:** sucht UART, I²C und SPI in der Aufnahme und legt die Dekoder an (höchstens 8) – Pins, UART-Baudrate und SPI-Modus werden aus dem Signal bestimmt. Im Dauerlauf ohne Dekoder geschieht das selbst. Wird nur ab und zu gesendet und ist im Bild gerade nichts, lauscht die App eine halbe Sekunde auf allen Kanälen, stellt den Trigger auf die gefundene Leitung (fallende Flanke) und zeigt das Paket. Einen selbst gewählten Trigger ändert nur der Knopf „Erkennen“. Pins lassen sich festlegen (Doppelklick auf die Kopfzeile des Dekoders, je Pin „Auto“ oder ein Kanal); der Rest wird weiter gesucht.
 - **Ansicht:** Zoom mit Mausrad an der Mausposition, Ziehen zum Verschieben, Shift+Mausrad, Knöpfe ＋/－/Alles, zwei Cursor mit Δt und 1/Δt
 - **Dekoder:** UART (Baudrate auto oder fest, Datenbits, Parität, Stoppbits, Ruhepegel), I²C (Start, Stopp, Adresse, ACK/NACK), SPI (Modus auto oder 0–3, MSB/LSB, Wortbreite, CS)
-- **Kanäle:** gezeigt werden die 8 Signale D0 bis D7, darunter die Dekoder (sendet die Firmware 16 Kanäle, bleiben D8 bis D15 weg); Doppelklick auf den Namen zum Umbenennen, Rechtsklick für Ausblenden und Trigger
+- **Kanäle:** gezeigt werden die 8 Signale D0 bis D7; jede Zeile hat unter der Bezugslinie einen festen Platz, dort steht das dekodierte Datenpaket direkt unter seinem Signal (UART unter RX, I²C unter SDA, SPI unter MOSI und MISO). Ist die Leitung noch nicht gefunden, ausgeblendet oder schon belegt, steht der Dekoder als Block unter den Signalen (sendet die Firmware 16 Kanäle, bleiben D8 bis D15 weg); Doppelklick auf den Namen zum Umbenennen, Rechtsklick für Ausblenden und Trigger
 - **Dateien:** eigenes Format `.lacap` mit Kanalnamen und Dekodern, Export als VCD
 - **Tasten:** Leertaste Start/Stopp, Strg+O/S/E, +/−, Pos1 = alles, C = Cursor
 

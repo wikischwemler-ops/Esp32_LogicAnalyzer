@@ -15,7 +15,11 @@ public readonly record struct Hit(HitKind Kind, int Index);
 /// <summary>Zeichnet Zeitlineal, Kanalspuren, Dekoderzeilen und Cursor; Zoom und Verschieben mit der Maus.</summary>
 public sealed class WaveformView : FrameworkElement
 {
-    public const double RulerHeight = 30, NameWidth = 150, TraceHeight = 34, DecoderRowHeight = 24, DecoderGap = 8, DecoderHeader = 20;
+    public const double RulerHeight = 30, NameWidth = 150, TraceHeight = 74, DecoderRowHeight = 24, DecoderGap = 8, DecoderHeader = 20;
+    /// <summary>Aufteilung einer Signalzeile von oben: Luft, Signal, Bezugslinie, fester Platz für das Datenpaket.</summary>
+    private const double TracePad = 12, SignalHeight = 26, DataTop = TracePad + SignalHeight + 6;
+    /// <summary>Die Bezugslinie liegt direkt unter dem Low-Pegel, damit ein Signal auf Low sie nicht verdeckt.</summary>
+    private const double LowLineOffset = 2;
 
     private Capture? _capture;
     private string[] _names = [];
@@ -99,12 +103,35 @@ public sealed class WaveformView : FrameworkElement
     protected override Size MeasureOverride(Size available)
     {
         double h = RulerHeight + VisibleChannels().Count() * TraceHeight
-                   + _decoders.Sum(DecoderHeight) + 8;
+                   + Below().Sum(d => DecoderHeight(_decoders[d])) + 8;
         return new Size(double.IsInfinity(available.Width) ? 600 : available.Width, h);
     }
 
     /// <summary>Höhe eines Dekoders: Abstand, Kopfzeile, Ergebniszeilen.</summary>
     private static double DecoderHeight(DecoderInstance d) => DecoderGap + DecoderHeader + d.Decoder.Rows.Length * DecoderRowHeight;
+
+    /// <summary>Datenpakete, die direkt unter ihrem Signal stehen: Kanal → Dekoder und Ergebniszeile.</summary>
+    private Dictionary<int, (int Decoder, int Row)> Lanes()
+    {
+        var lanes = new Dictionary<int, (int, int)>();
+        var shown = VisibleChannels().ToHashSet();
+        for (int d = 0; d < _decoders.Count; d++)
+        {
+            var dec = _decoders[d];
+            var rows = Enumerable.Range(0, dec.Decoder.Rows.Length).Select(r => (Row: r, Ch: dec.RowChannel(r))).Where(t => t.Ch >= 0).ToList();
+            // ganz oder gar nicht: ist eine Zeile belegt oder ausgeblendet, kommt der Dekoder als Block nach unten
+            if (rows.Any(t => !shown.Contains(t.Ch) || lanes.ContainsKey(t.Ch)) || rows.Select(t => t.Ch).Distinct().Count() != rows.Count) continue;
+            foreach (var (r, ch) in rows) lanes[ch] = (d, r);
+        }
+        return lanes;
+    }
+
+    /// <summary>Dekoder ohne Platz unter einem Signal (Leitung noch nicht gefunden, ausgeblendet oder schon belegt).</summary>
+    private List<int> Below()
+    {
+        var placed = Lanes().Values.Select(v => v.Decoder).ToHashSet();
+        return Enumerable.Range(0, _decoders.Count).Where(d => !placed.Contains(d)).ToList();
+    }
 
     private IEnumerable<int> VisibleChannels()
     {
@@ -215,12 +242,15 @@ public sealed class WaveformView : FrameworkElement
     {
         if (p.Y < RulerHeight) return new Hit(HitKind.Ruler, -1);
         double y = RulerHeight;
+        var lanes = Lanes();
         foreach (int ch in VisibleChannels())
         {
+            if (p.X < NameWidth && p.Y >= y + DataTop && p.Y < y + TraceHeight && lanes.TryGetValue(ch, out var lane))
+                return new Hit(HitKind.DecoderName, lane.Decoder);
             if (p.Y < y + TraceHeight) return new Hit(p.X < NameWidth ? HitKind.ChannelName : HitKind.Trace, ch);
             y += TraceHeight;
         }
-        for (int d = 0; d < _decoders.Count; d++)
+        foreach (int d in Below())
         {
             double h = DecoderHeight(_decoders[d]);
             // Kopfzeile und Namensspalte öffnen den Dialog
@@ -272,18 +302,20 @@ public sealed class WaveformView : FrameworkElement
         DrawGrid(dc, w, h); // hinter den Signalen
         dc.Pop();
         double y = RulerHeight;
+        var lanes = Lanes();
         foreach (int ch in VisibleChannels())
         {
             double dx0 = Math.Clamp(X(0), NameWidth, w), dx1 = Math.Clamp(X(_capture.Length), NameWidth, w);
-            dc.DrawRectangle(Theme.Tint(ch, 0x10), null, new Rect(dx0, y + 7, Math.Max(0, dx1 - dx0), TraceHeight - 14)); // Farbband genau von High bis zur Bezugslinie
+            dc.DrawRectangle(Theme.Tint(ch, 0x10), null, new Rect(dx0, y + TracePad, Math.Max(0, dx1 - dx0), SignalHeight + LowLineOffset)); // Farbband genau von High bis zur Bezugslinie
             dc.PushClip(traceClip);
             DrawChannel(dc, ch, y);
             dc.Pop();
             DrawChannelName(dc, ch, y);
+            if (lanes.TryGetValue(ch, out var lane)) DrawLane(dc, _decoders[lane.Decoder], lane.Row, ch, y + DataTop, w, traceClip);
             y += TraceHeight;
         }
 
-        for (int d = 0; d < _decoders.Count; d++)
+        foreach (int d in Below())
         {
             var dec = _decoders[d];
             y += DecoderGap;
@@ -352,7 +384,7 @@ public sealed class WaveformView : FrameworkElement
     private void DrawChannelName(DrawingContext dc, int ch, double y)
     {
         const double tagW = 40, tagH = 20, tip = 8;
-        double right = NameWidth - 6, top = y + (TraceHeight - tagH) / 2;
+        double right = NameWidth - 6, top = y + TracePad + (SignalHeight - tagH) / 2;
         var fill = Theme.Frozen(Theme.Channel[ch % 16]);
         var geo = new StreamGeometry();
         using (var g = geo.Open())
@@ -372,7 +404,20 @@ public sealed class WaveformView : FrameworkElement
 
         string name = ch < _names.Length && !string.IsNullOrWhiteSpace(_names[ch]) ? _names[ch] : $"D{ch}";
         if (name != $"D{ch}")
-            DrawText(dc, name, 10, y + TraceHeight / 2 - 9, Theme.Text, 12.5, maxWidth: NameWidth - tagW - tip - 22);
+            DrawText(dc, name, 10, y + TracePad + SignalHeight / 2 - 9, Theme.Text, 12.5, maxWidth: NameWidth - tagW - tip - 22);
+    }
+
+    /// <summary>Datenpaket direkt unter seinem Signal, links Dekoder und z. B. Baudrate.</summary>
+    private void DrawLane(DrawingContext dc, DecoderInstance dec, int row, int ch, double top, double w, Geometry clip)
+    {
+        string name = dec.Decoder.Rows.Length > 1 ? $"{dec.Decoder.Name} {dec.Decoder.Rows[row]}" : dec.Decoder.Name;
+        if (dec.Summary.StartsWith($"D{ch} · ")) name += dec.Summary[$"D{ch}".Length..]; // "UART · 115200 Bd"
+        DrawText(dc, name, 10, top + 4, Theme.Text, 11.5, maxWidth: NameWidth - 16);
+        dc.PushClip(clip);
+        if (dec.Error != null) DrawText(dc, "⚠ " + dec.Error, NameWidth + 8, top + 4, Theme.ErrorText, 12);
+        else if (dec.Result.Count == 0) DrawText(dc, Tr("keine Daten in diesem Bild – ein Trigger auf diese Leitung wartet darauf"), NameWidth + 8, top + 4, Theme.TextDim, 12);
+        else DrawAnnotations(dc, dec, row, top);
+        dc.Pop();
     }
 
     /// <summary>Kopfzeile eines Dekoders: Name fett, dahinter was erkannt bzw. eingestellt ist.</summary>
@@ -391,14 +436,14 @@ public sealed class WaveformView : FrameworkElement
     {
         long smp = (long)SampleAt(x);
         if (smp < 0 || smp >= _capture!.Length) return;
-        double y = _capture.Bit(ch, (int)smp) ? top + 7 : top + TraceHeight - 7;
+        double y = _capture.Bit(ch, (int)smp) ? top + TracePad : top + TracePad + SignalHeight;
         dc.DrawEllipse(Theme.Frozen(Theme.Channel[ch % 16]), null, new Point(x, y), 2, 2);
     }
 
     private void DrawChannel(DrawingContext dc, int ch, double top)
     {
         var cap = _capture!;
-        double yHigh = top + 7, yLow = top + TraceHeight - 7;
+        double yHigh = top + TracePad, yLow = yHigh + SignalHeight;
         var color = Theme.Channel[ch % 16];
         var pen = new Pen(new SolidColorBrush(color), 1.5); pen.Freeze();
         var dense = new SolidColorBrush(Color.FromArgb(0x90, color.R, color.G, color.B)); dense.Freeze();
@@ -414,7 +459,7 @@ public sealed class WaveformView : FrameworkElement
         var geo = new StreamGeometry();
         var blocks = new List<Rect>();
         double highFrom = lev ? left : double.NaN;
-        void EndHigh(double x) { if (!double.IsNaN(highFrom) && x > highFrom) highs.Add(new Rect(highFrom, yHigh, x - highFrom, yLow - yHigh)); highFrom = double.NaN; }
+        void EndHigh(double x) { if (!double.IsNaN(highFrom) && x > highFrom) highs.Add(new Rect(highFrom, yHigh, x - highFrom, yLow + LowLineOffset - yHigh)); highFrom = double.NaN; }
         using (var g = geo.Open())
         {
             g.BeginFigure(new Point(left, lev ? yHigh : yLow), false, false);
@@ -515,7 +560,7 @@ public sealed class WaveformView : FrameworkElement
 
     /// <summary>
     /// Punktiertes Raster wie am Oszilloskop: senkrecht 10 Felder je Bildbreite, gezählt ab dem Trigger,
-    /// waagerecht je Kanal eine Bezugslinie genau auf Low: Das Signal liegt bei Low darauf und hebt sich bei High ab.
+    /// waagerecht je Kanal eine Bezugslinie direkt unter Low, immer sichtbar: Das Signal liegt bei Low darauf und hebt sich bei High ab.
     /// </summary>
     private void DrawGrid(DrawingContext dc, double w, double h)
     {
@@ -525,11 +570,11 @@ public sealed class WaveformView : FrameworkElement
             dc.DrawLine(Theme.Grid, new Point(x, RulerHeight), new Point(x, h));
             if (half > 0) dc.DrawLine(Theme.Grid, new Point(x + half, RulerHeight), new Point(x + half, h));
         }
-        double y = RulerHeight - 7; // Low-Pegel liegt 7 px über dem unteren Zeilenrand
+        double y = RulerHeight + TracePad + SignalHeight + LowLineOffset;
         foreach (int _ in VisibleChannels()) // gehört zum Kanal: ausgeblendet = keine Linie
         {
-            y += TraceHeight;
             dc.DrawLine(Theme.LowLine, new Point(NameWidth, y), new Point(w, y));
+            y += TraceHeight;
         }
     }
 

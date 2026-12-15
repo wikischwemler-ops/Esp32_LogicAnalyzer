@@ -17,6 +17,7 @@ public sealed class SpiDecoder : Decoder
         new("cspol", "CS aktiv", "low", ["low", "high"]),
     ];
     public override string[] Rows { get; } = ["MOSI", "MISO"];
+    public override string[] RowChannels { get; } = ["mosi", "miso"];
 
     public override bool SupportsAutoChannel => true;
 

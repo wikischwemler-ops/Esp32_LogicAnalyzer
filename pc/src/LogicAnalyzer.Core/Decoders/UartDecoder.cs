@@ -18,6 +18,7 @@ public sealed class UartDecoder : Decoder
         new("format", "Anzeige", "hex+ascii", ["hex+ascii", "hex", "ascii", "dez"]),
     ];
     public override string[] Rows { get; } = ["RX"];
+    public override string[] RowChannels { get; } = ["rx"];
 
     public override List<Annotation> Decode(Capture c, IReadOnlyDictionary<string, int> channels, IReadOnlyDictionary<string, string> options)
     {
