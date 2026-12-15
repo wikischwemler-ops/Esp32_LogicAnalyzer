@@ -7,11 +7,12 @@ namespace Esp32LogicAnalyzer;
 internal sealed class Settings
 {
     public string? Device { get; set; }
+    public string Language { get; set; } = "en"; // "en" oder "de"
     public string Host { get; set; } = "";
     public int Samples { get; set; } = 100_000;
     public string? Folder { get; set; }
     public int TriggerPosition { get; set; } = 10; // Vorlauf in Prozent
-    public int DotTravelMs { get; set; } = 50000; // so lange braucht der Punkt einmal übers Bild
+    public int DotCrossingMs { get; set; } = 100_000; // so lange braucht der Punkt einmal übers Bild, gleich bei jeder Zeitbasis
     public double TimePerDiv { get; set; } = 2e-3; // Zeit je Feld, 10 Felder
 
     private static string FilePath => Path.Combine(

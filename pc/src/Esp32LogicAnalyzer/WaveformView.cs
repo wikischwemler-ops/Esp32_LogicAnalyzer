@@ -1,4 +1,5 @@
-﻿using System.Globalization;
+﻿using static LogicAnalyzer.Core.Loc;
+using System.Globalization;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -259,9 +260,9 @@ public sealed class WaveformView : FrameworkElement
         if (_capture == null)
         {
             DrawRuler(dc, w);
-            DrawText(dc, "Noch keine Aufnahme", NameWidth + 24, RulerHeight + 28, Theme.Text, 16);
-            DrawText(dc, "Gerät wählen (ein angeschlossener ESP32 wird selbst erkannt) und ▶ Start drücken.", NameWidth + 24, RulerHeight + 54, Theme.TextDim, 13);
-            DrawText(dc, "„Erkennen“ findet danach UART, I²C und SPI samt Pins, Baudrate und Modus.", NameWidth + 24, RulerHeight + 74, Theme.TextDim, 13);
+            DrawText(dc, Tr("Noch keine Aufnahme"), NameWidth + 24, RulerHeight + 28, Theme.Text, 16);
+            DrawText(dc, Tr("Gerät wählen (ein angeschlossener ESP32 wird selbst erkannt) und ▶ Start drücken."), NameWidth + 24, RulerHeight + 54, Theme.TextDim, 13);
+            DrawText(dc, Tr("„Erkennen“ findet danach UART, I²C und SPI samt Pins, Baudrate und Modus."), NameWidth + 24, RulerHeight + 74, Theme.TextDim, 13);
             return;
         }
 
@@ -274,7 +275,7 @@ public sealed class WaveformView : FrameworkElement
         foreach (int ch in VisibleChannels())
         {
             double dx0 = Math.Clamp(X(0), NameWidth, w), dx1 = Math.Clamp(X(_capture.Length), NameWidth, w);
-            dc.DrawRectangle(Theme.Tint(ch, 0x10), null, new Rect(dx0, y, Math.Max(0, dx1 - dx0), TraceHeight));
+            dc.DrawRectangle(Theme.Tint(ch, 0x10), null, new Rect(dx0, y + 7, Math.Max(0, dx1 - dx0), TraceHeight - 14)); // Farbband genau von High bis zur Bezugslinie
             dc.PushClip(traceClip);
             DrawChannel(dc, ch, y);
             dc.Pop();
@@ -294,11 +295,13 @@ public sealed class WaveformView : FrameworkElement
             y += DecoderHeader;
             for (int r = 0; r < dec.Decoder.Rows.Length; r++)
             {
-                string rowName = dec.Decoder.Rows[r] == dec.Decoder.Name ? "Daten" : dec.Decoder.Rows[r];
+                string rowName = dec.Decoder.Rows[r] == dec.Decoder.Name ? Tr("Daten") : dec.Decoder.Rows[r];
                 DrawText(dc, rowName, 14, y + 5, Theme.TextDim, 11.5, maxWidth: NameWidth - 18);
                 dc.PushClip(traceClip);
                 if (r == 0 && dec.Error != null)
-                    DrawText(dc, "⚠ " + dec.Error + " – Doppelklick auf die Kopfzeile: Pins festlegen", NameWidth + 8, y + 4, Theme.ErrorText, 12);
+                    DrawText(dc, "⚠ " + dec.Error + Tr(" – „Erkennen“ sucht die Leitung, Doppelklick auf die Kopfzeile legt sie fest"), NameWidth + 8, y + 4, Theme.ErrorText, 12);
+                else if (r == 0 && dec.Result.Count == 0)
+                    DrawText(dc, Tr("keine Daten in diesem Bild – ein Trigger auf diese Leitung wartet darauf"), NameWidth + 8, y + 4, Theme.TextDim, 12);
                 else
                     DrawAnnotations(dc, dec, r, y);
                 dc.Pop();
@@ -339,7 +342,7 @@ public sealed class WaveformView : FrameworkElement
         {
             dc.DrawRectangle(Theme.NoData, null, new Rect(NameWidth, RulerHeight, x0 - NameWidth, h - RulerHeight));
             if (x0 - NameWidth > 70 && cap.TriggerIndex == 0)
-                DrawText(dc, "vor dem Trigger keine Daten", NameWidth + 6, h - 20, Theme.TextDim, 11, maxWidth: x0 - NameWidth - 10);
+                DrawText(dc, Tr("vor dem Trigger keine Daten"), NameWidth + 6, h - 20, Theme.TextDim, 11, maxWidth: x0 - NameWidth - 10);
         }
         if (x1 < w)
             dc.DrawRectangle(Theme.NoData, null, new Rect(x1, RulerHeight, w - x1, h - RulerHeight));
@@ -586,7 +589,7 @@ public sealed class WaveformView : FrameworkElement
         }
         dc.DrawRectangle(Theme.Ruler, null, new Rect(0, 0, NameWidth, RulerHeight));
         dc.DrawLine(Theme.Separator, new Point(NameWidth - 0.5, 0), new Point(NameWidth - 0.5, RulerHeight));
-        DrawText(dc, Units.Time(perDiv) + "/Feld", 10, 0, Theme.Text, 12, maxWidth: NameWidth - 14);
+        DrawText(dc, Units.Time(perDiv) + Tr("/Feld"), 10, 0, Theme.Text, 12, maxWidth: NameWidth - 14);
         DrawText(dc, Units.Frequency(rate) + " · " + Units.Count(_capture.Length), 10, 14, Theme.TextDim, 10.5, maxWidth: NameWidth - 14);
         if (_cursorsOn)
         {

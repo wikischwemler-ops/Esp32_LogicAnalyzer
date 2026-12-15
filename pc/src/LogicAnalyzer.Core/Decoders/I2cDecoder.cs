@@ -1,4 +1,5 @@
-﻿namespace LogicAnalyzer.Core.Decoders;
+﻿using static LogicAnalyzer.Core.Loc;
+namespace LogicAnalyzer.Core.Decoders;
 
 public sealed class I2cDecoder : Decoder
 {
@@ -109,12 +110,12 @@ public sealed class I2cDecoder : Decoder
             {
                 read = (value & 1) != 0;
                 int addr = eightBit ? value & 0xFE : value >> 1;
-                result.Add(new Annotation(byteStart, byteEnd, $"Adr. {Hex(addr)} {(read ? "R" : "W")}", 0, AnnotationKind.Address));
+                result.Add(new Annotation(byteStart, byteEnd, TrF($"Adr. {Hex(addr)} {(read ? "R" : "W")}"), 0, AnnotationKind.Address));
                 firstByte = false;
             }
             else
             {
-                result.Add(new Annotation(byteStart, byteEnd, (read ? "Lesen " : "Schreiben ") + Hex(value), 0));
+                result.Add(new Annotation(byteStart, byteEnd, (read ? Tr("Lesen ") : Tr("Schreiben ")) + Hex(value), 0));
             }
             long ackEnd = byteEnd + Math.Max(1, byteEnd - lastRise);
             result.Add(new Annotation(byteEnd, ackEnd, bit ? "NACK" : "ACK", 0, bit ? AnnotationKind.Error : AnnotationKind.Ack));

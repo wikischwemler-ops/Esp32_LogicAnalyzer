@@ -12,6 +12,7 @@ public partial class App : Application
     /// <summary>
     /// Aufrufe: Datei (Doppelklick auf .lacap), --demo (Beispielsitzung),
     /// --view von bis (Sekunden), --cursor a b (Sekunden), --snapshot bild.png (Fenster als Bild speichern und beenden),
+    /// --no-focus (Fenster öffnen, ohne den Tastaturfokus zu nehmen),
     /// --export-vcd datei.vcd (aktuelle Aufnahme als VCD schreiben; nach --demo bzw. der Datei angeben).
     /// </summary>
     protected override void OnStartup(StartupEventArgs e)
@@ -24,6 +25,7 @@ public partial class App : Application
             w.ShowActivated = false; w.ShowInTaskbar = false;
             w.Left = SystemParameters.VirtualScreenLeft - w.Width - 100;
         }
+        if (e.Args.Contains("--no-focus")) w.ShowActivated = false;
         w.Show();
         string? snapshot = null;
         (double, double)? view = null, cursor = null;

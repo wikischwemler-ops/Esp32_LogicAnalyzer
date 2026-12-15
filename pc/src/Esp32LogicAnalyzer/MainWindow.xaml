@@ -132,7 +132,7 @@
                 </Setter.Value>
             </Setter>
             <Style.Triggers>
-                <Trigger Property="Content" Value="■ Stopp">
+                <Trigger Property="Tag" Value="run">
                     <Setter Property="Background" Value="#FFD9453B"/>
                 </Trigger>
             </Style.Triggers>
@@ -213,10 +213,10 @@
                     </StackPanel>
                     <ComboBox x:Name="RepeatBox" Width="70" Margin="0,0,8,0"
                               ToolTip="Bleibt das Signal gleich, fährt ein Punkt langsam die Kennlinien ab: Die Aufnahme läuft. Hier stellst du ein, wie lange er einmal übers Bild braucht.">
-                        <ComboBoxItem Content="10 s" Tag="10000"/>
-                        <ComboBoxItem Content="25 s" Tag="25000"/>
-                        <ComboBoxItem Content="50 s" Tag="50000" IsSelected="True"/>
-                        <ComboBoxItem Content="100 s" Tag="100000"/>
+                        <ComboBoxItem Content="50 s" Tag="50000"/>
+                        <ComboBoxItem Content="100 s" Tag="100000" IsSelected="True"/>
+                        <ComboBoxItem Content="200 s" Tag="200000"/>
+                        <ComboBoxItem Content="300 s" Tag="300000"/>
                     </ComboBox>
                     <Button x:Name="RunButton" Style="{StaticResource Primary}" Content="▶ Start" Click="Run_Click"
                             ToolTip="Aufnahme starten/stoppen (Leertaste)"/>
@@ -232,6 +232,10 @@
                     <Button Style="{StaticResource Tool}" Content="Öffnen" Click="Open_Click" ToolTip="Aufnahme öffnen (Strg+O)"/>
                     <Button Style="{StaticResource Tool}" Content="Speichern" Click="Save_Click" ToolTip="Aufnahme speichern (Strg+S)"/>
                     <Button Style="{StaticResource Tool}" Content="VCD" Click="ExportVcd_Click" ToolTip="Als Value Change Dump exportieren (Strg+E)"/>
+                    <ComboBox x:Name="LanguageBox" Width="84" Margin="8,0,2,0" ToolTip="Sprache der Oberfläche">
+                        <ComboBoxItem Content="English" Tag="en"/>
+                        <ComboBoxItem Content="Deutsch" Tag="de"/>
+                    </ComboBox>
                 </StackPanel>
             <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
                 <Button Style="{StaticResource Accent}" Content="Erkennen" Click="Detect_Click"
@@ -259,7 +263,7 @@
                             ToolTip="Aufnahme läuft – Zähler der Aufnahmen">
                     <!-- fester Punkt, der nur heller/dunkler wird, und feste Breite: sonst zappelt der Text daneben -->
                     <Ellipse x:Name="LampDot" Width="8" Height="8" Fill="#FF2E9E55" VerticalAlignment="Center" Margin="0,1,6,0"/>
-                    <TextBlock x:Name="LampText" MinWidth="72" Foreground="#FF2E9E55" FontWeight="SemiBold" Text="läuft"/>
+                    <TextBlock x:Name="LampText" MinWidth="100" Foreground="#FF2E9E55" FontWeight="SemiBold" Text="läuft"/>
                 </StackPanel>
                 <TextBlock x:Name="StatusText" Foreground="#FF4A5260" Text="Bereit" TextTrimming="CharacterEllipsis"/>
             </DockPanel>

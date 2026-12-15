@@ -1,4 +1,5 @@
-﻿using System.Globalization;
+﻿using static LogicAnalyzer.Core.Loc;
+using System.Globalization;
 
 namespace LogicAnalyzer.Core.Decoders;
 
@@ -29,12 +30,12 @@ public sealed class UartDecoder : Decoder
         double stop = double.Parse(Opt(options, "stop"), CultureInfo.InvariantCulture);
         bool idleHigh = Opt(options, "idle") == "high";
         string format = Opt(options, "format");
-        if (baud <= 0) throw new InvalidOperationException("Baudrate muss größer 0 sein");
+        if (baud <= 0) throw new InvalidOperationException(Tr("Baudrate muss größer 0 sein"));
 
         double bit = c.SampleRate / baud;
         if (baudText == "auto" && Undersampled(c.Edges(ch), bit))
-            throw new InvalidOperationException("Abtastrate zu klein, um die Baudrate zu erkennen – kürzere Zeit je Feld oder mehr Speicher wählen");
-        if (bit < 2) throw new InvalidOperationException("Abtastrate zu klein für diese Baudrate");
+            throw new InvalidOperationException(Tr("Abtastrate zu klein, um die Baudrate zu erkennen – kürzere Zeit je Feld oder mehr Speicher wählen"));
+        if (bit < 2) throw new InvalidOperationException(Tr("Abtastrate zu klein für diese Baudrate"));
         int parityBits = parity == "keine" ? 0 : 1;
         var edges = c.Edges(ch);
         bool Level(long i) => c.Bit(ch, (int)Math.Min(i, c.Length - 1)) == idleHigh; // true = Ruhepegel
@@ -76,8 +77,8 @@ public sealed class UartDecoder : Decoder
             bool stopOk = Level((long)(s + (1 + bits + parityBits + 0.5) * bit));
             long end = (long)(s + (1 + bits + parityBits) * bit + bit * stop);
             string text = Format(value, format);
-            if (!stopOk) result.Add(new Annotation(s, end, text + " Rahmenfehler", 0, AnnotationKind.Error));
-            else if (!parityOk) result.Add(new Annotation(s, end, text + " Paritätsfehler", 0, AnnotationKind.Error));
+            if (!stopOk) result.Add(new Annotation(s, end, text + Tr(" Rahmenfehler"), 0, AnnotationKind.Error));
+            else if (!parityOk) result.Add(new Annotation(s, end, text + Tr(" Paritätsfehler"), 0, AnnotationKind.Error));
             else result.Add(new Annotation(s, end, text, 0));
             searchFrom = (long)(s + (1 + bits + parityBits + 0.5) * bit);
         }

@@ -1,3 +1,4 @@
+﻿using static LogicAnalyzer.Core.Loc;
 using System.Globalization;
 using System.IO.Compression;
 using System.Text;
@@ -46,12 +47,12 @@ public static class CaptureFile
     public static Session Load(string path)
     {
         using var zip = ZipFile.OpenRead(path);
-        var hEntry = zip.GetEntry("capture.json") ?? throw new InvalidDataException("capture.json fehlt");
+        var hEntry = zip.GetEntry("capture.json") ?? throw new InvalidDataException(Tr("capture.json fehlt"));
         HeaderDto h;
         using (var r = new StreamReader(hEntry.Open()))
-            h = JsonSerializer.Deserialize<HeaderDto>(r.ReadToEnd()) ?? throw new InvalidDataException("Kopf leer");
-        if (h.Version != 1) throw new InvalidDataException($"Unbekannte Version {h.Version}");
-        var bEntry = zip.GetEntry("samples.bin") ?? throw new InvalidDataException("samples.bin fehlt");
+            h = JsonSerializer.Deserialize<HeaderDto>(r.ReadToEnd()) ?? throw new InvalidDataException(Tr("Kopf leer"));
+        if (h.Version != 1) throw new InvalidDataException(TrF($"Unbekannte Version {h.Version}"));
+        var bEntry = zip.GetEntry("samples.bin") ?? throw new InvalidDataException(Tr("samples.bin fehlt"));
         var bytes = new byte[h.SampleCount * 2];
         using (var b = bEntry.Open()) b.ReadExactly(bytes);
         var samples = new ushort[h.SampleCount];

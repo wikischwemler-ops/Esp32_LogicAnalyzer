@@ -13,7 +13,7 @@ Stand 14.12.2026, Branch `feat/pc-app`.
 - Gerät am COM-Port selbst finden (SUMP-Kennung „1ALS“)
 - Bedienung wie am Oszilloskop: Betriebsart Auto/Normal/Einzel, Trigger-Position (Vorlauf 0–90 %), Trigger-Linie, Autoscale, Zoomen/Verschieben im Lauf ohne Anhalten, Zeitbasis mit Zeit/Feld (10 Felder, 1-2-5), Aufnahme alle 5 s, Punkt auf der Kennlinie bei gleichem Signal, Lauf-Anzeige
 - Vorlauf in der Firmware (normaler ESP32): DMA im Kreis, Flanke in den Daten suchen, Fenster ausschneiden; am Board bei 0/10/50/90 % geprüft
-- Automatische Erkennung UART (Kanal, Baudrate), I²C (SCL/SDA), SPI (CLK/MOSI/MISO/CS, Modus); einzelne Pins festlegbar
+- Automatische Erkennung UART (Kanal, Baudrate), I²C (SCL/SDA), SPI (CLK/MOSI/MISO/CS, Modus); einzelne Pins festlegbar; Suchlauf für Leitungen mit langen Sendepausen setzt den Trigger selbst
 - Helle Oberfläche: Kanal-Fähnchen, getönte Spuren mit Fläche unter High, Kopfzeile je Dekoder, zweizeilige Werkzeugleiste
 - Firmware-Profil `esp32-4mb` für den normalen ESP32 mit eingebauten Testsignalen (GPIO23 UART, GPIO22 Takt)
 

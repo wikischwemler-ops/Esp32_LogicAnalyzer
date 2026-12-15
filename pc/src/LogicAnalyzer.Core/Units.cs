@@ -1,11 +1,9 @@
-using System.Globalization;
+﻿using System.Globalization;
 
 namespace LogicAnalyzer.Core;
 
 public static class Units
 {
-    private static readonly CultureInfo De = CultureInfo.GetCultureInfo("de-DE");
-
     public static string Time(double seconds, int digits = 3)
     {
         double a = Math.Abs(seconds);
@@ -28,12 +26,12 @@ public static class Units
     {
         if (n >= 1_000_000 && n % 1_000_000 == 0) return n / 1_000_000 + " M";
         if (n >= 1_000 && n % 1_000 == 0) return n / 1_000 + " k";
-        return n.ToString(De);
+        return n.ToString(Loc.Culture);
     }
 
     private static string Fmt(double v, int digits)
     {
-        string s = Math.Round(v, digits).ToString("0.###", De);
+        string s = Math.Round(v, digits).ToString("0.###", Loc.Culture);
         return s;
     }
 }

@@ -176,12 +176,12 @@ public class DecoderTests
         Assert.Equal(0, uart.Effective["rx"]);
         var i2c = Auto("i2c");
         Assert.Equal((1, 2), (i2c.Effective["scl"], i2c.Effective["sda"]));
-        Assert.Contains(i2c.Result, a => a.Text == "Adr. 0x3C W");
+        Assert.Contains(i2c.Result, a => a.Text == "Addr 0x3C W");
         var spi = Auto("spi");
         Assert.Equal((3, 4, 5, 6), (spi.Effective["clk"], spi.Effective["mosi"], spi.Effective["miso"], spi.Effective["cs"]));
         Assert.Equal("0x9F 0x00 0x00", string.Join(" ", spi.Result.Where(a => a.Row == 0).Select(a => a.Text)));
         Assert.Equal("0xFF 0xEF 0x40", string.Join(" ", spi.Result.Where(a => a.Row == 1).Select(a => a.Text)));
-        Assert.EndsWith("Modus 0", spi.Summary);
+        Assert.EndsWith("Mode 0", spi.Summary);
     }
 
     [Fact] // wie am echten ESP32: UART auf D10 (und als Kopie auf D0), 1-kHz-Takt auf D9
@@ -281,6 +281,39 @@ public class DecoderTests
         Assert.Equal(3, inst.Effective["rx"]);
     }
 
+    /// <summary>Sendet wie die Testsignale der Firmware alle 500 ms „Hallo ESP32“ auf D10, dazu 1-kHz-Takt auf D9.</summary>
+    private sealed class BurstDevice(bool sends) : ILogicDevice
+    {
+        public string DisplayName => "Test";
+        public DeviceInfo? Info { get; } = new("Test", 16, 20e6, 130_000, PreTrigger: true);
+        public Task<DeviceInfo> ConnectAsync(CancellationToken ct) => Task.FromResult(Info!);
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        public Task<Capture> CaptureAsync(CaptureSettings s, IProgress<string>? progress, CancellationToken ct)
+        {
+            if (s.TriggerChannel == 10 && !sends) throw new NoDataException("kein Trigger");
+            var w = new SignalWriter(new ushort[s.SampleCount], s.SampleRate);
+            w.Clock(9, 1000);
+            w.Set(10, 0, s.SampleCount, true); w.Set(1, 0, s.SampleCount, true);
+            long start = s.TriggerChannel == 10 ? s.PreTriggerSamples : w.At(0.3);
+            if (sends && start < s.SampleCount) w.Uart(10, start, 115200, Encoding.ASCII.GetBytes("Hallo ESP32\r\n"));
+            return Task.FromResult(new Capture(w.Samples, s.SampleRate, 16, s.TriggerChannel >= 0 ? s.PreTriggerSamples : -1));
+        }
+    }
+
+    [Fact] // ein 10-ms-Bild trifft den Text fast nie: der Suchlauf lauscht länger und triggert dann auf die Leitung
+    public async Task Suchlauf_findet_seltenes_Uart_Paket()
+    {
+        var hit = await SignalSearch.FindAsync(new BurstDevice(sends: true), ["i2c", "spi", "uart"], new HashSet<int>(), null, default);
+        Assert.NotNull(hit);
+        Assert.Equal(10, hit.Channel);
+        Assert.Equal("uart", hit.Decoder.Decoder.Id);
+        Assert.Equal("D10 · 115200 Bd", hit.Decoder.Summary);
+    }
+
+    [Fact] // Dauertakt und ruhige Leitungen sind kein Fund
+    public async Task Suchlauf_ohne_Paket_findet_nichts() =>
+        Assert.Null(await SignalSearch.FindAsync(new BurstDevice(sends: false), ["i2c", "spi", "uart"], new HashSet<int>(), null, default));
+
     [Fact] // vom Nutzer festgelegte Pins bleiben, nur der Rest wird gesucht
     public void Spi_behaelt_festgelegte_Pins()
     {
@@ -329,7 +362,7 @@ public class DecoderTests
         d.Run(new Capture(w.Samples, 10e6, 8));
         Assert.Null(d.Error);
         var texts = d.Result.Select(a => a.Text).ToList();
-        Assert.Equal(["S", "Adr. 0x3C W", "ACK", "Schreiben 0x00", "ACK", "Schreiben 0xAF", "ACK", "P"], texts);
+        Assert.Equal(["S", "Addr 0x3C W", "ACK", "Write 0x00", "ACK", "Write 0xAF", "ACK", "P"], texts);
     }
 
     [Fact] // F-DEK-004
@@ -361,7 +394,7 @@ public class DecoderTests
         Assert.Equal("Hallo ESP32!", string.Concat(uart.Result.Select(a => a.Text.Trim('\''))));
         var i2c = Make("i2c", new() { ["scl"] = 1, ["sda"] = 2 });
         i2c.Run(cap);
-        Assert.Contains(i2c.Result, a => a.Text == "Adr. 0x3C W");
+        Assert.Contains(i2c.Result, a => a.Text == "Addr 0x3C W");
         var spi = Make("spi", new() { ["clk"] = 3, ["mosi"] = 4, ["miso"] = 5, ["cs"] = 6 });
         spi.Run(cap);
         Assert.Equal(["0x9F", "0x00", "0x00"], spi.Result.Where(a => a.Row == 0).Select(a => a.Text));
@@ -505,5 +538,23 @@ public class ChannelSuggestionTests
         Assert.Equal(1, spi.Channels["mosi"]);
         Assert.Equal(2, spi.Channels["miso"]);
         Assert.Equal(-1, spi.Channels["cs"]);
+    }
+}
+
+public class SprachTests
+{
+    [Fact] // sonst fehlt auf Englisch ein Wert oder string.Format wirft
+    public void Uebersetzungen_haben_dieselben_Platzhalter()
+    {
+        static string[] Holes(string t) => System.Text.RegularExpressions.Regex.Matches(t, @"\{\d+[^}]*\}").Select(m => m.Value).Order().ToArray();
+        foreach (var (de, en) in Loc.Texts) Assert.Equal(Holes(de), Holes(en));
+    }
+
+    [Fact]
+    public void Englisch_ist_Standard()
+    {
+        Assert.True(Loc.English);
+        Assert.Equal("Waiting for trigger on D10 …", Loc.TrF($"Warte auf Trigger an D{10} …"));
+        Assert.Equal("1.5 ms", Units.Time(1.5e-3));
     }
 }
