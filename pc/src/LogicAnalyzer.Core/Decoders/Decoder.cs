@@ -4,7 +4,11 @@ namespace LogicAnalyzer.Core.Decoders;
 public enum AnnotationKind { Data, Address, Control, Ack, Error }
 
 /// <summary>Ein Ergebnis eines Dekoders über einen Sample-Bereich [Start, End).</summary>
-public sealed record Annotation(long Start, long End, string Text, int Row, AnnotationKind Kind = AnnotationKind.Data);
+public sealed record Annotation(long Start, long End, string Text, int Row, AnnotationKind Kind = AnnotationKind.Data)
+{
+    /// <summary>Zahlenwert des Zeichens (UART), -1 = keiner.</summary>
+    public int Value { get; init; } = -1;
+}
 
 public sealed record DecoderChannel(string Key, string Label, bool Optional = false);
 

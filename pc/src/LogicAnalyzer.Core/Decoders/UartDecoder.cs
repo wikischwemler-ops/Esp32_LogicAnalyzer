@@ -80,7 +80,7 @@ public sealed class UartDecoder : Decoder
             string text = Format(value, format);
             if (!stopOk) result.Add(new Annotation(s, end, text + Tr(" Rahmenfehler"), 0, AnnotationKind.Error));
             else if (!parityOk) result.Add(new Annotation(s, end, text + Tr(" Paritätsfehler"), 0, AnnotationKind.Error));
-            else result.Add(new Annotation(s, end, text, 0));
+            else result.Add(new Annotation(s, end, text, 0) { Value = value });
             searchFrom = (long)(s + (1 + bits + parityBits + 0.5) * bit);
         }
         return result;

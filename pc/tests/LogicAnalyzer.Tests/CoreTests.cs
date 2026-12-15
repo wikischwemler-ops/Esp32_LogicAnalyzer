@@ -45,6 +45,43 @@ public class SumpTests
     public void Triggertext_wird_gelesen(string text, string? hex) =>
         Assert.Equal(hex, TextTrigger.Parse(text) is { } b ? Convert.ToHexString(b) : null);
 
+    [Fact] // verlorene Bytes: nicht bis zum Trigger-Zeitlimit hängen, sondern gleich neu aufnehmen
+    public async Task Verlorene_Bytes_werden_schnell_bemerkt_und_wiederholt()
+    {
+        var fake = new FakeSumpStream(16, i => (ushort)(i & 1)) { LossyCaptures = 2 };
+        await using var dev = new SumpDevice(fake, "Test") { StallTimeout = TimeSpan.FromMilliseconds(100) };
+        await dev.ConnectAsync(default);
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var cap = await dev.CaptureAsync(new CaptureSettings(1000, 1e6, TimeoutSeconds: 3600), null, default);
+        Assert.Equal(1000, cap.Length);
+        Assert.Equal(3, fake.Captures);
+        Assert.True(sw.Elapsed.TotalSeconds < 5);
+    }
+
+    [Theory]
+    [InlineData("72 6C 64", "726C64")]
+    [InlineData("726c64", "726C64")]
+    [InlineData("0x72, 0x6C,0x64", "726C64")]
+    [InlineData("d a", "0D0A")]
+    [InlineData("", null)]
+    [InlineData("rld", null)]
+    [InlineData("72 6C6", null)]
+    public void Triggertext_als_Hex_wird_gelesen(string text, string? hex) =>
+        Assert.Equal(hex, TextTrigger.ParseHex(text) is { } b ? Convert.ToHexString(b) : null);
+
+    [Fact] // Umschalten Text <-> Hex und Kopieren aus dem Paket ändern die Zeichenfolge nie
+    public void Triggertext_bleibt_beim_Umschalten_gleich()
+    {
+        for (int start = 0; start < 256; start += 32)
+        {
+            var b = Enumerable.Range(start, 32).Select(i => (byte)i).ToArray();
+            Assert.Equal(b, TextTrigger.Parse(TextTrigger.FormatText(b)));
+            Assert.Equal(b, TextTrigger.ParseHex(TextTrigger.FormatHex(b)));
+        }
+        Assert.Equal("72 6C 64", TextTrigger.FormatHex("rld"u8.ToArray()));
+        Assert.Equal(@"7\r\n", TextTrigger.FormatText("7\r\n"u8.ToArray()));
+    }
+
     [Theory] // beginnt die Aufnahme mitten im Satz, müssen Trigger und Zeichen trotzdem stimmen
     [InlineData(0.0)]
     [InlineData(0.37)]

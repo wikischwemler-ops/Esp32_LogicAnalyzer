@@ -31,7 +31,7 @@ public sealed class SumpDevice : ILogicDevice
         };
         try { port.Open(); }
         catch (Exception e) { port.Dispose(); throw new DeviceException(TrF($"{portName} lässt sich nicht öffnen: {e.Message}"), e); }
-        return new SumpDevice(port.BaseStream, portName, port);
+        return new SumpDevice(port.BaseStream, portName, port) { StallTimeout = TimeSpan.FromSeconds(1) };
     }
 
     /// <summary>
@@ -113,7 +113,18 @@ public sealed class SumpDevice : ILogicDevice
         var wait = _quietAfter - DateTime.UtcNow;
         if (wait > TimeSpan.Zero) Thread.Sleep(wait);
         DrainUntilQuiet(TimeSpan.FromMilliseconds(60), TimeSpan.FromSeconds(5));
-        try { return CaptureCore(s, info, progress, ct); }
+        try
+        {
+            for (int attempt = 1; ; attempt++)
+            {
+                try { return CaptureCore(s, info, progress, ct); }
+                catch (IncompleteException) when (attempt < 4)
+                {
+                    // USB-Seriell-Wandler ohne Flusskontrolle (CH340) verlieren gelegentlich Bytes: gleich noch einmal aufnehmen
+                    DrainUntilQuiet(TimeSpan.FromMilliseconds(60), TimeSpan.FromSeconds(5));
+                }
+            }
+        }
         catch (OperationCanceledException)
         {
             if (s.Text != null) Write([SumpProtocol.Reset]); // beendet das Warten auf die Zeichenfolge
@@ -196,23 +207,31 @@ public sealed class SumpDevice : ILogicDevice
         }
     }
 
+    private sealed class IncompleteException(string message) : DeviceException(message);
+
+    /// <summary>So lange darf mitten in einer Antwort nichts kommen; im WLAN sind kurze Pausen normal.</summary>
+    public TimeSpan StallTimeout { get; init; } = TimeSpan.FromSeconds(3);
+
     private byte[] ReadExact(int count, TimeSpan timeout, CancellationToken ct, Action<int>? onProgress = null)
     {
         var buf = new byte[count];
         int got = 0, lastReport = 0;
+        var lastData = DateTime.UtcNow;
         var end = DateTime.UtcNow + (timeout < TimeSpan.Zero ? TimeSpan.Zero : timeout);
         while (got < count)
         {
             ct.ThrowIfCancellationRequested();
-            if (DateTime.UtcNow > end)
+            // die Daten kommen am Stück: reißt der Strom ab, fehlt etwas und es kommt auch nichts mehr
+            if (DateTime.UtcNow > end || got > 0 && DateTime.UtcNow - lastData > StallTimeout)
                 throw got == 0
                     ? new NoDataException(Tr("Keine Antwort vom Gerät (Zeitüberschreitung)"))
-                    : new DeviceException(TrF($"Übertragung unvollständig: {got} von {count} Byte"));
+                    : new IncompleteException(TrF($"Übertragung unvollständig: {got} von {count} Byte"));
             int n;
             try { n = _stream.Read(buf, got, count - got); }
             catch (TimeoutException) { continue; }
             if (n <= 0) { Thread.Sleep(5); continue; }
             got += n;
+            lastData = DateTime.UtcNow;
             if (onProgress != null && got - lastReport > count / 50) { lastReport = got; onProgress(got); }
         }
         return buf;

@@ -13,7 +13,9 @@ public partial class App : Application
     /// Aufrufe: Datei (Doppelklick auf .lacap), --demo (Beispielsitzung),
     /// --view von bis (Sekunden), --cursor a b (Sekunden), --snapshot bild.png (Fenster als Bild speichern und beenden),
     /// --no-focus (Fenster öffnen, ohne den Tastaturfokus zu nehmen),
-    /// --trigger-text text (Trigger auf diese Zeichenfolge einstellen),
+    /// --trigger-text text bzw. --trigger-hex "72 6C 64" (Trigger auf diese Zeichenfolge einstellen),
+    /// --run (mit --snapshot: Aufnahme starten, Bild nach 4 s),
+    /// --select von bis (Sekunden, UART-Zeichen markieren),
     /// --export-vcd datei.vcd (aktuelle Aufnahme als VCD schreiben; nach --demo bzw. der Datei angeben).
     /// </summary>
     protected override void OnStartup(StartupEventArgs e)
@@ -29,27 +31,31 @@ public partial class App : Application
         if (e.Args.Contains("--no-focus")) w.ShowActivated = false;
         w.Show();
         string? snapshot = null;
-        (double, double)? view = null, cursor = null;
+        (double, double)? view = null, cursor = null, select = null;
         var a = e.Args;
         for (int i = 0; i < a.Length; i++)
         {
             if (a[i] == "--demo") w.LoadDemoSession();
-            else if (a[i] == "--trigger-text" && i + 1 < a.Length) w.SetTriggerText(a[++i]);
+            else if (a[i] == "--trigger-text" && i + 1 < a.Length) w.SetTriggerText(a[++i], hex: false);
+            else if (a[i] == "--trigger-hex" && i + 1 < a.Length) w.SetTriggerText(a[++i], hex: true);
+            else if (a[i] == "--select" && i + 2 < a.Length) select = (Num(a[++i]), Num(a[++i]));
             else if (a[i] == "--snapshot" && i + 1 < a.Length) snapshot = a[++i];
             else if (a[i] == "--export-vcd" && i + 1 < a.Length) w.ExportVcd(a[++i]);
             else if (a[i] == "--view" && i + 2 < a.Length) view = (Num(a[++i]), Num(a[++i]));
             else if (a[i] == "--cursor" && i + 2 < a.Length) cursor = (Num(a[++i]), Num(a[++i]));
             else if (File.Exists(a[i])) w.OpenFile(a[i]);
         }
-        if (view == null && cursor == null && snapshot == null) return;
+        if (view == null && cursor == null && select == null && snapshot == null) return;
 
         w.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () =>
         {
             if (view is var (v0, v1)) w.ShowSeconds(v0, v1);
             if (cursor is var (c0, c1)) w.ShowCursors(c0, c1);
+            if (select is var (s0, s1)) w.SelectSeconds(s0, s1);
             if (snapshot == null) return;
-            w.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () =>
+            w.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, async () =>
             {
+                if (a.Contains("--run")) { w.StartRun(); await Task.Delay(4000); } // Bild aus dem laufenden Betrieb
                 SaveWindow(w, snapshot);
                 Shutdown();
             });
@@ -61,9 +67,15 @@ public partial class App : Application
     private static void SaveWindow(Window w, string path)
     {
         var content = (FrameworkElement)w.Content;
-        var dpi = VisualTreeHelper.GetDpi(w);
-        var bmp = new RenderTargetBitmap((int)(content.ActualWidth * dpi.DpiScaleX), (int)(content.ActualHeight * dpi.DpiScaleY),
-            dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
+        // Bilder immer gleich groß: Windows begrenzt das Fenster auf den Bildschirm. Deshalb den Inhalt verkleinert
+        // einpassen und das Bild entsprechend feiner zeichnen.
+        const int width = 1384, height = 761;
+        double scale = Math.Min(1, Math.Min(content.ActualWidth / width, content.ActualHeight / height));
+        content.LayoutTransform = new ScaleTransform(scale, scale);
+        content.Width = width; content.Height = height;
+        content.HorizontalAlignment = HorizontalAlignment.Left; content.VerticalAlignment = VerticalAlignment.Top;
+        w.UpdateLayout();
+        var bmp = new RenderTargetBitmap(width, height, 96 / scale, 96 / scale, PixelFormats.Pbgra32);
         bmp.Render(content);
         var enc = new PngBitmapEncoder();
         enc.Frames.Add(BitmapFrame.Create(bmp));
