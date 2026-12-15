@@ -21,6 +21,31 @@ public class SumpTests
         Assert.Equal(140_000, info.MaxSamples);
     }
 
+    [Fact] // Datenpaket steht unter dem Signal, aus dem es stammt
+    public void Ergebniszeile_gehoert_zu_ihrem_Kanal()
+    {
+        foreach (var d in DecoderRegistry.All)
+        {
+            Assert.Equal(d.Rows.Length, d.RowChannels.Length);
+            Assert.All(d.RowChannels, k => Assert.Contains(d.Channels, c => c.Key == k));
+        }
+        var spi = DecoderInstance.Auto(new SpiDecoder());
+        Assert.Equal(-1, spi.RowChannel(0)); // noch nicht gefunden
+        spi.Channels["mosi"] = 4; spi.Channels["miso"] = -1;
+        Assert.Equal(4, spi.RowChannel(0));
+        Assert.Equal(-1, spi.RowChannel(1));
+    }
+
+    [Fact] // 16-Kanal-Firmware: die App zeigt nur D0 bis D7
+    public async Task Nur_die_ersten_acht_Kanaele()
+    {
+        await using var dev = new FirstChannels(new SumpDevice(new FakeSumpStream(16, i => (ushort)(i * 7)), "Test"), 8);
+        Assert.Equal(8, (await dev.ConnectAsync(CancellationToken.None)).Channels);
+        var cap = await dev.CaptureAsync(new CaptureSettings(1000, 10_000_000, TriggerChannel: 3), null, CancellationToken.None);
+        Assert.Equal(8, cap.ChannelCount);
+        for (int i = 0; i < 1000; i++) Assert.Equal((ushort)(i * 7 & 0xFF), cap.Samples[i]);
+    }
+
     [Theory] // F-AUF-001/002/004
     [InlineData(8)]
     [InlineData(16)]

@@ -11,6 +11,7 @@ public sealed class I2cDecoder : Decoder
         new("addr", "Adressformat", "7 Bit", ["7 Bit", "8 Bit"]),
     ];
     public override string[] Rows { get; } = ["I²C"];
+    public override string[] RowChannels { get; } = ["sda"];
 
     public override bool SupportsAutoChannel => true;
 

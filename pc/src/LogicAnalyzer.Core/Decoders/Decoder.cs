@@ -18,6 +18,8 @@ public abstract class Decoder
     public abstract DecoderOption[] Options { get; }
     /// <summary>Namen der Ergebniszeilen, z. B. „MOSI“, „MISO“.</summary>
     public abstract string[] Rows { get; }
+    /// <summary>Zu jeder Ergebniszeile der Kanalschlüssel, unter dessen Signal die Daten stehen.</summary>
+    public abstract string[] RowChannels { get; }
 
     /// <summary>Kann der Dekoder seine Kanäle selbst im Signal finden (Kanalwert <see cref="DecoderInstance.AutoChannel"/>)?</summary>
     public virtual bool SupportsAutoChannel => false;
@@ -118,6 +120,13 @@ public sealed class DecoderInstance(Decoder decoder)
     public bool IsAuto => Channels.ContainsValue(AutoChannel);
     public List<Annotation> Result { get; private set; } = [];
     public string? Error { get; private set; }
+
+    /// <summary>Kanal, unter dessen Signal die Ergebniszeile gehört, oder -1 (nicht belegt bzw. noch nicht gefunden).</summary>
+    public int RowChannel(int row)
+    {
+        var map = Effective.Count > 0 ? Effective : Channels;
+        return map.TryGetValue(Decoder.RowChannels[row], out var v) && v >= 0 ? v : -1;
+    }
 
     public string Title
     {
