@@ -36,35 +36,22 @@ public sealed class WaveformView : FrameworkElement
     /// <summary>Der Nutzer hat gezoomt oder verschoben (nicht bei automatischem Einpassen).</summary>
     public event EventHandler? UserNavigated;
 
-    // ---------- Bildaufbau: das neue Bild überschreibt das alte langsam von rechts nach links ----------
-    private DrawingGroup? _picture;     // aktuelles Bild, fertig gezeichnet
-    private DrawingGroup? _oldPicture;  // voriges Bild, steht noch links der Auffrischkante
-    private double _refresh = 1;        // 0 = noch ganz altes Bild, 1 = ganz neues Bild
+    private DrawingGroup? _picture;     // fertig gezeichnetes Bild, damit der Punkt allein wandern kann
     private bool _dirty = true;
-    private (Size, double, string) _layout;
+    private double? _dot;
 
-    /// <summary>Fortschritt der Auffrischung (0..1). Bei 1 steht nur noch das neue Bild.</summary>
-    public double RefreshProgress
+    /// <summary>Lebenszeichen bei gleichbleibendem Signal: Punkt auf jeder Kennlinie, 0 = rechts, 1 = links, null = aus.</summary>
+    public double? Dot
     {
-        set
-        {
-            if (_oldPicture == null) return;
-            _refresh = Math.Clamp(value, 0, 1);
-            if (_refresh >= 1) _oldPicture = null;
-            InvalidateVisual(); // nur die Kante wandert, die Bilder bleiben
-        }
+        set { if (_dot == value) return; _dot = value; InvalidateVisual(); } // nur der Punkt wandert
     }
 
-    /// <summary>Inhalt neu zeichnen; eine laufende Auffrischung ist damit beendet (Zoomen, Schieben, Cursor).</summary>
+    /// <summary>Inhalt neu zeichnen.</summary>
     private void Redraw()
     {
-        _dirty = true; _oldPicture = null; _refresh = 1;
+        _dirty = true;
         InvalidateVisual();
     }
-
-    /// <summary>Altes Bild nur behalten, wenn Größe, Zeitbasis und Zeilen gleich sind – sonst passt es nicht zum neuen.</summary>
-    private (Size, double, string) Layout() =>
-        (RenderSize, _capture == null ? 0 : TimePerDiv, string.Join(",", VisibleChannels()) + "|" + string.Join(",", _decoders.Select(d => d.Decoder.Id)));
 
     public WaveformView()
     {
@@ -91,10 +78,8 @@ public sealed class WaveformView : FrameworkElement
     public double CursorA => _cursorA;
     public double CursorB => _cursorB;
 
-    public void SetData(Capture? capture, string[] names, bool[] visible, IReadOnlyList<DecoderInstance> decoders, bool fit, bool refresh = false)
+    public void SetData(Capture? capture, string[] names, bool[] visible, IReadOnlyList<DecoderInstance> decoders, bool fit)
     {
-        var old = refresh && !_dirty ? _picture : null;
-        var oldLayout = _layout;
         // Ohne Einpassen: Ansicht relativ zum Trigger halten (wie die Horizontalposition am Oszilloskop).
         // So bleibt bei jeder neuen Aufnahme der Trigger an derselben Stelle auf dem Bildschirm.
         long oldTrig = _capture?.TriggerIndex ?? -1, newTrig = capture?.TriggerIndex ?? -1;
@@ -105,7 +90,6 @@ public sealed class WaveformView : FrameworkElement
         }
         _capture = capture; _names = names; _visible = visible; _decoders = decoders;
         if (fit) ZoomFit(); else { Clamp(); Changed(); }
-        if (old != null && Layout() == oldLayout) { _oldPicture = old; _refresh = 0; }
         InvalidateMeasure();
     }
 
@@ -255,21 +239,15 @@ public sealed class WaveformView : FrameworkElement
             _picture = new DrawingGroup();
             using (var pdc = _picture.Open()) DrawPicture(pdc, w, h);
             _picture.Freeze();
-            _layout = Layout();
             _dirty = false;
         }
         dc.DrawDrawing(_picture);
-        if (_oldPicture == null || _capture == null) return;
+        if (_capture == null || _dot is not double dot) return;
 
-        // links der Kante steht noch das alte Bild samt seiner Zeitachse, rechts schon das neue
-        double edge = w - _refresh * TraceWidth;
-        dc.PushClip(new RectangleGeometry(new Rect(NameWidth, 0, Math.Max(0, edge - NameWidth), h)));
-        dc.DrawDrawing(_oldPicture);
-        dc.Pop();
-        dc.DrawLine(Theme.RefreshEdge, new Point(edge, RulerHeight), new Point(edge, h));
+        double x = w - dot * TraceWidth;
         dc.PushClip(new RectangleGeometry(new Rect(NameWidth, 0, Math.Max(0, w - NameWidth), h)));
         double y = RulerHeight;
-        foreach (int ch in VisibleChannels()) { DrawRefreshDot(dc, ch, y, edge); y += TraceHeight; }
+        foreach (int ch in VisibleChannels()) { DrawDot(dc, ch, y, x); y += TraceHeight; }
         dc.Pop();
     }
 
@@ -348,7 +326,7 @@ public sealed class WaveformView : FrameworkElement
         var first = text.Split(' ')[0];
         if (first.StartsWith("0x")) yield return first[2..];                                       // 48
         var last = text.Split(' ')[^1];
-        if (last != text && last.Length <= 3) yield return last;                                  // \r
+        if (last != text && last.Length <= 3 && last != "'") yield return last;                                  // \r
     }
 
     /// <summary>Vor dem ersten und nach dem letzten Sample gibt es keine Daten: grau abdecken und beschriften.</summary>
@@ -404,13 +382,13 @@ public sealed class WaveformView : FrameworkElement
         if (info.Length > 0) DrawText(dc, info, NameWidth + 8, y + 3, Theme.TextDim, 11.5, maxWidth: Math.Max(10, w - NameWidth - 16));
     }
 
-    /// <summary>Punkt in Kanalfarbe auf der Auffrischkante, folgt dem Pegel des neuen Bilds.</summary>
-    private void DrawRefreshDot(DrawingContext dc, int ch, double top, double x)
+    /// <summary>Kleiner Punkt, nur wenig dicker als die Linie (1,5 px), fährt die Kennlinie ab.</summary>
+    private void DrawDot(DrawingContext dc, int ch, double top, double x)
     {
         long smp = (long)SampleAt(x);
         if (smp < 0 || smp >= _capture!.Length) return;
         double y = _capture.Bit(ch, (int)smp) ? top + 7 : top + TraceHeight - 7;
-        dc.DrawEllipse(Theme.Frozen(Theme.Channel[ch % 16]), Theme.SweepRing, new Point(x, y), 4.5, 4.5);
+        dc.DrawEllipse(Theme.Frozen(Theme.Channel[ch % 16]), null, new Point(x, y), 2, 2);
     }
 
     private void DrawChannel(DrawingContext dc, int ch, double top)

@@ -1,4 +1,4 @@
-namespace LogicAnalyzer.Core;
+﻿namespace LogicAnalyzer.Core;
 
 /// <summary>Eine Aufnahme: bis zu 16 Kanäle, ein Sample = ein Bit je Kanal.</summary>
 public sealed class Capture
@@ -39,6 +39,25 @@ public sealed class Capture
         cached = list.ToArray();
         _edges[channel] = cached;
         return cached;
+    }
+
+    /// <summary>
+    /// Sieht die Aufnahme für den Betrachter gleich aus? Gleiche Zeitbasis und je Kanal gleich viele Flanken,
+    /// höchstens 0,5 % der Bildbreite verschoben (etwas Zittern ist normal).
+    /// </summary>
+    public bool LooksLike(Capture other, IEnumerable<int> channels)
+    {
+        if (Length != other.Length || SampleRate != other.SampleRate || TriggerIndex != other.TriggerIndex) return false;
+        if (Length == 0) return true;
+        int tolerance = Math.Max(2, Length / 200);
+        foreach (int ch in channels)
+        {
+            if (ch >= ChannelCount || ch >= other.ChannelCount) continue;
+            int[] a = Edges(ch), b = other.Edges(ch);
+            if (a.Length != b.Length || Bit(ch, 0) != other.Bit(ch, 0)) return false;
+            for (int i = 0; i < a.Length; i++) if (Math.Abs(a[i] - b[i]) > tolerance) return false;
+        }
+        return true;
     }
 
     /// <summary>Erster Flankenindex &gt;= index (oder Länge des Arrays).</summary>

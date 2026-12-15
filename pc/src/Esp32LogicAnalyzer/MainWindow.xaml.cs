@@ -51,7 +51,7 @@ public partial class MainWindow : Window
         Loaded += async (_, _) => await ScanPortsAsync(selectFound: true);
         HostBox.Text = _settings.Host;
         foreach (ComboBoxItem it in RepeatBox.Items)
-            if ((string)it.Tag == _settings.RefreshMs.ToString()) RepeatBox.SelectedItem = it;
+            if ((string)it.Tag == _settings.DotTravelMs.ToString()) RepeatBox.SelectedItem = it;
         foreach (ComboBoxItem it in PositionBox.Items)
             if ((string)it.Tag == _settings.TriggerPosition.ToString()) PositionBox.SelectedItem = it;
         View.ViewChanged += (_, _) => UpdateScrollBar();
@@ -59,6 +59,10 @@ public partial class MainWindow : Window
         View.CursorsChanged += (_, _) => UpdateCursorText();
         View.NameDoubleClick += View_NameDoubleClick;
         TriggerBox.SelectionChanged += (_, _) => SuggestEdge();
+        foreach (var box in new[] { TriggerBox, EdgeBox, PositionBox, TimeBox, SamplesBox })
+            box.SelectionChanged += (_, _) => _changed.TrySetResult();
+        foreach (var mode in new[] { ModeAuto, ModeNormal, ModeSingle })
+            mode.Checked += (_, _) => _changed.TrySetResult();
         View.MouseRightButtonUp += View_MouseRightButtonUp;
         Closing += (_, _) => { SaveSettings(); _runCts?.Cancel(); };
         PreviewKeyDown += Window_PreviewKeyDown;
@@ -242,23 +246,25 @@ public partial class MainWindow : Window
                 try
                 {
                     var dev = await EnsureDevice(ct);
+                    bool atOnce = _changed.Task.IsCompleted; // Einstellung geändert: neues Bild sofort ganz zeigen
+                    _changed = new(TaskCreationOptions.RunContinuationsAsynchronously);
                     var settings = CurrentSettings(); // Änderungen an Trigger, Position, Rate wirken sofort
                     var cap = await CaptureOnce(dev, settings, ModeAuto.IsChecked == true, progress, ct);
                     if (cap == null) break;
-                    // erst das vorige Bild fertig aufbauen, dann das neue beginnen
-                    var rest = _sweepStart.AddSeconds(SweepSeconds) - DateTime.Now;
-                    if (Running && round > 0 && rest > TimeSpan.Zero) await Task.Delay(rest, ct);
                     round++; failures = 0;
-                    SetCapture(cap, keepNames: true, fit: View.Capture == null || AutoscaleToggle.IsChecked == true, refresh: Running);
-                    if (Running) NewRound();
+                    // gleiches Signal wie eben: der Punkt zeigt, dass trotzdem neu aufgenommen wird
+                    bool same = round > 1 && !atOnce && _capture != null &&
+                                cap.LooksLike(_capture, Enumerable.Range(0, cap.ChannelCount).Where(ch => _visible[ch]));
+                    SetCapture(cap, keepNames: true, fit: View.Capture == null || AutoscaleToggle.IsChecked == true);
+                    if (Running) NewRound(same);
                     if (detect && _decoders.Count == 0) DetectProtocols(quiet: true);
                     _filePath = null;
                     UpdateTitle();
                     Status($"Aufnahme{(Running ? $" {round}" : "")}: {Units.Count(cap.Length)} Samples mit {Units.Frequency(cap.SampleRate)} = {Units.Time(cap.Duration)}{DecoderStatus()}");
                     if (!Running) break;
-                    // ruhiges Bild: höchstens eine Aufnahme je eingestellter Wiederholzeit (Standard 1 s)
-                    var wait = TimeSpan.FromMilliseconds(RepeatMs) - (DateTime.Now - started);
-                    await Task.Delay(wait > TimeSpan.FromMilliseconds(100) ? wait : TimeSpan.FromMilliseconds(100), ct);
+                    // ruhiges Bild: alle 5 s eine Aufnahme
+                    var wait = CaptureEvery - (DateTime.Now - started);
+                    await WaitOrChange(wait > TimeSpan.FromMilliseconds(100) ? wait : TimeSpan.FromMilliseconds(100), ct);
                 }
                 catch (Exception ex) when (Running && !ct.IsCancellationRequested)
                 {
@@ -318,16 +324,26 @@ public partial class MainWindow : Window
         }
     }
 
-    // ---------- Lauf-Anzeige: Bildaufbau von rechts nach links und blinkende Lampe ----------
-    private readonly System.Windows.Threading.DispatcherTimer _sweepTimer = new() { Interval = TimeSpan.FromMilliseconds(33) };
-    private DateTime _sweepStart;
+    // ---------- Lauf-Anzeige: blinkende Lampe, bei gleichem Signal ein Punkt auf jeder Kennlinie ----------
+    private readonly System.Windows.Threading.DispatcherTimer _sweepTimer =
+        new(System.Windows.Threading.DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(16) }; // ruckelfrei
+    private static readonly TimeSpan CaptureEvery = TimeSpan.FromSeconds(5);
+    private DateTime? _dotStart; // null = Signal hat sich geändert, kein Punkt
     private int _rounds;
-    private int RepeatMs => RepeatBox.SelectedItem is ComboBoxItem { Tag: string t } ? int.Parse(t) : 1000;
-    private double SweepSeconds => RepeatMs / 1000.0 * 0.92; // das Bild baut sich fast über die ganze Zeit auf
+    private int RepeatMs => RepeatBox.SelectedItem is ComboBoxItem { Tag: string t } ? int.Parse(t) : 50000;
+
+    // Wird erfüllt, sobald der Nutzer Trigger, Zeitbasis o. Ä. ändert: dann nicht bis zum nächsten Bild warten
+    private TaskCompletionSource _changed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    private async Task WaitOrChange(TimeSpan time, CancellationToken ct)
+    {
+        await Task.WhenAny(Task.Delay(time, ct), _changed.Task);
+        ct.ThrowIfCancellationRequested();
+    }
 
     private void StartRunIndicator()
     {
-        _rounds = 0;
+        _rounds = 0; _dotStart = null;
         RunLamp.Visibility = Visibility.Visible;
         RunLamp.Text = "● läuft";
         RunLamp.Foreground = new SolidColorBrush(Color.FromRgb(0x2E, 0x9E, 0x55));
@@ -335,23 +351,23 @@ public partial class MainWindow : Window
         _sweepTimer.Start();
     }
 
-    private void NewRound()
+    private void NewRound(bool same)
     {
         _rounds++;
-        _sweepStart = DateTime.Now; // jede neue Aufnahme startet den Bildaufbau neu
+        _dotStart = same ? _dotStart ?? DateTime.Now : null;
     }
 
     private void StopRunIndicator()
     {
         _sweepTimer.Stop();
-        View.RefreshProgress = 1;
+        View.Dot = null;
         RunLamp.Visibility = Visibility.Collapsed;
     }
 
     private void SweepTick(object? sender, EventArgs e)
     {
-        double t = (DateTime.Now - _sweepStart).TotalSeconds;
-        if (_rounds > 0) View.RefreshProgress = t / SweepSeconds;
+        // einmal in RepeatMs von rechts nach links, dann von vorn
+        View.Dot = _dotStart is { } d ? (DateTime.Now - d).TotalMilliseconds / RepeatMs % 1.0 : null;
         bool on = DateTime.Now.Millisecond < 600;
         RunLamp.Text = $"{(on ? "●" : "○")} läuft · {_rounds}";
     }
@@ -434,12 +450,12 @@ public partial class MainWindow : Window
 
     private void Detect_Click(object sender, RoutedEventArgs e) => DetectProtocols(quiet: false);
 
-    private void SetCapture(Capture cap, bool keepNames, bool fit = true, bool refresh = false)
+    private void SetCapture(Capture cap, bool keepNames, bool fit = true)
     {
         _capture = cap;
         if (!keepNames) { _names = Enumerable.Range(0, 16).Select(i => $"D{i}").ToArray(); _visible = Enumerable.Repeat(true, 16).ToArray(); }
         RunDecoders();
-        View.SetData(cap, _names, _visible, _decoders, fit: fit, refresh: refresh);
+        View.SetData(cap, _names, _visible, _decoders, fit: fit);
         UpdateCursorText();
     }
 
@@ -773,7 +789,7 @@ public partial class MainWindow : Window
         _settings.Host = HostBox.Text.Trim();
         if (SamplesBox.SelectedItem is ComboBoxItem { Tag: int c }) _settings.Samples = c;
         if (PositionBox.SelectedItem is ComboBoxItem { Tag: string pos }) _settings.TriggerPosition = int.Parse(pos);
-        _settings.RefreshMs = RepeatMs;
+        _settings.DotTravelMs = RepeatMs;
         _settings.TimePerDiv = TimePerDiv;
         _settings.Save();
     }

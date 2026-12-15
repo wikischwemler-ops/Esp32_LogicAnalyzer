@@ -212,10 +212,11 @@
                                      ToolTip="Einzel: wartet auf die Trigger-Flanke, nimmt genau einmal auf und hält an."/>
                     </StackPanel>
                     <ComboBox x:Name="RepeatBox" Width="70" Margin="0,0,8,0"
-                              ToolTip="Auffrischung im Lauf: So lange dauert ein neues Bild, es baut sich von rechts nach links auf.">
-                        <ComboBoxItem Content="1 s" Tag="1000" IsSelected="True"/>
-                        <ComboBoxItem Content="3 s" Tag="3000"/>
-                        <ComboBoxItem Content="5 s" Tag="5000"/>
+                              ToolTip="Bleibt das Signal gleich, fährt ein Punkt langsam die Kennlinien ab: Die Aufnahme läuft. Hier stellst du ein, wie lange er einmal übers Bild braucht.">
+                        <ComboBoxItem Content="10 s" Tag="10000"/>
+                        <ComboBoxItem Content="25 s" Tag="25000"/>
+                        <ComboBoxItem Content="50 s" Tag="50000" IsSelected="True"/>
+                        <ComboBoxItem Content="100 s" Tag="100000"/>
                     </ComboBox>
                     <Button x:Name="RunButton" Style="{StaticResource Primary}" Content="▶ Start" Click="Run_Click"
                             ToolTip="Aufnahme starten/stoppen (Leertaste)"/>

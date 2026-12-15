@@ -370,6 +370,23 @@ public class DecoderTests
 
 public class TimeBaseTests
 {
+    [Fact] // Punkt als Lebenszeichen nur bei gleichem Signal
+    public void Gleiches_Signal_wird_erkannt()
+    {
+        static Capture Pulse(int at, int width, long trigger = 0)
+        {
+            var s = new ushort[20_000];
+            for (int i = at; i < at + width; i++) s[i] = 1;
+            return new Capture(s, 1e6, 16, trigger);
+        }
+        var a = Pulse(5000, 1000);
+        Assert.True(a.LooksLike(Pulse(5003, 1000), [0]));        // Zittern
+        Assert.False(a.LooksLike(Pulse(7000, 1000), [0]));       // verschoben
+        Assert.False(a.LooksLike(Pulse(5000, 0), [0]));          // Puls fehlt
+        Assert.False(a.LooksLike(Pulse(5000, 1000, -1), [0]));   // ohne Trigger
+        Assert.True(a.LooksLike(Pulse(7000, 1000), [1]));        // Änderung nur auf ausgeblendetem Kanal
+    }
+
     private static readonly double[] Rates = [5e3, 10e3, 20e3, 50e3, 100e3, 200e3, 500e3, 1e6, 2e6, 5e6, 10e6, 20e6];
 
     [Theory] // 10 Felder sind immer die ganze Aufnahme
