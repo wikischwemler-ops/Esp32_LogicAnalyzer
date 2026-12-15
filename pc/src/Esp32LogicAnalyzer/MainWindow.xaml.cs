@@ -46,6 +46,11 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        // immer mittig auf dem Hauptmonitor öffnen (CenterScreen nähme den Monitor mit der Maus)
+        var area = SystemParameters.WorkArea;
+        WindowStartupLocation = WindowStartupLocation.Manual;
+        Width = Math.Min(Width, area.Width); Height = Math.Min(Height, area.Height);
+        Left = area.Left + (area.Width - Width) / 2; Top = area.Top + (area.Height - Height) / 2;
         FillDevices();
         FillLists(null);
         Loaded += async (_, _) => await ScanPortsAsync(selectFound: true);
@@ -345,8 +350,7 @@ public partial class MainWindow : Window
     {
         _rounds = 0; _dotStart = null;
         RunLamp.Visibility = Visibility.Visible;
-        RunLamp.Text = "● läuft";
-        RunLamp.Foreground = new SolidColorBrush(Color.FromRgb(0x2E, 0x9E, 0x55));
+        LampText.Text = "läuft";
         _sweepTimer.Tick -= SweepTick; _sweepTimer.Tick += SweepTick;
         _sweepTimer.Start();
     }
@@ -368,8 +372,8 @@ public partial class MainWindow : Window
     {
         // einmal in RepeatMs von rechts nach links, dann von vorn
         View.Dot = _dotStart is { } d ? (DateTime.Now - d).TotalMilliseconds / RepeatMs % 1.0 : null;
-        bool on = DateTime.Now.Millisecond < 600;
-        RunLamp.Text = $"{(on ? "●" : "○")} läuft · {_rounds}";
+        LampDot.Opacity = 0.7 + 0.3 * Math.Cos(DateTime.Now.TimeOfDay.TotalSeconds * Math.PI / 2); // weich, alle 4 s, schont die Augen
+        LampText.Text = $"läuft · {_rounds}";
     }
 
     /// <summary>Aufnahme-Einstellungen aus der Leiste, bei jeder Aufnahme neu gelesen.</summary>

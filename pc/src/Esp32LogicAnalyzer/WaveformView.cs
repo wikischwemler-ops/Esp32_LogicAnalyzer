@@ -267,6 +267,9 @@ public sealed class WaveformView : FrameworkElement
 
         var traceClip = new RectangleGeometry(new Rect(NameWidth, 0, Math.Max(0, w - NameWidth), h));
         DrawNoData(dc, w, h);
+        dc.PushClip(traceClip);
+        DrawGrid(dc, w, h); // hinter den Signalen
+        dc.Pop();
         double y = RulerHeight;
         foreach (int ch in VisibleChannels())
         {
@@ -306,7 +309,6 @@ public sealed class WaveformView : FrameworkElement
 
         dc.DrawLine(Theme.Separator, new Point(NameWidth - 0.5, RulerHeight), new Point(NameWidth - 0.5, h));
         dc.PushClip(traceClip);
-        DrawGrid(dc, h);
         if (_capture.TriggerIndex >= 0)
         {
             double tx = X(_capture.TriggerIndex);
@@ -509,12 +511,24 @@ public sealed class WaveformView : FrameworkElement
         dc.DrawLine(Theme.CursorB, new Point(xb, RulerHeight), new Point(xb, h));
     }
 
-    /// <summary>Feldlinien: 10 Felder je Bildbreite, gezählt ab dem Trigger.</summary>
-    private void DrawGrid(DrawingContext dc, double h)
+    /// <summary>
+    /// Punktiertes Raster wie am Oszilloskop: senkrecht 10 Felder je Bildbreite, gezählt ab dem Trigger,
+    /// waagerecht alle zwei Kanalzeilen, damit die Linien zwischen den Kanälen liegen.
+    /// </summary>
+    private void DrawGrid(DrawingContext dc, double w, double h)
     {
+        double half = HalfStep ? TraceWidth / TimeBase.Divisions / 2 : 0;
         foreach (var (x, _) in DivisionLines())
+        {
             dc.DrawLine(Theme.Grid, new Point(x, RulerHeight), new Point(x, h));
+            if (half > 0) dc.DrawLine(Theme.Grid, new Point(x + half, RulerHeight), new Point(x + half, h));
+        }
+        for (double y = RulerHeight + 2 * TraceHeight; y < h; y += 2 * TraceHeight)
+            dc.DrawLine(Theme.Grid, new Point(NameWidth, y - 0.5), new Point(w, y - 0.5));
     }
+
+    /// <summary>2er-Stufen (2 ms, 20 ms …) zusätzlich halbieren: 4 ms, 5 ms, 6 ms statt krummer Fünftel zu 0,4 ms.</summary>
+    private bool HalfStep => TimePerDiv is > 0 and var t && Math.Round(t / Math.Pow(10, Math.Floor(Math.Log10(t) + 1e-9))) == 2;
 
     /// <summary>Feldlinien im Bild: Pixelposition und Nummer (0 = Trigger bzw. Anfang); eine mehr links für die Unterteilung.</summary>
     private IEnumerable<(double X, long N)> DivisionLines()
@@ -536,8 +550,14 @@ public sealed class WaveformView : FrameworkElement
         {
             dc.DrawLine(Theme.Tick, new Point(x, RulerHeight - 10), new Point(x, RulerHeight));
             DrawText(dc, Units.Time(n * perDiv), x + 3, 3, Theme.TextDim, 11);
-            for (int m = 1; m < 5; m++)
-                dc.DrawLine(Theme.Tick, new Point(x + divPx * m / 5, RulerHeight - 4), new Point(x + divPx * m / 5, RulerHeight));
+            int parts = HalfStep ? 4 : 5; // kleine Striche immer auf glatten Werten
+            for (int m = 1; m < parts; m++)
+            {
+                double xm = x + divPx * m / parts;
+                bool middle = HalfStep && m == 2;
+                dc.DrawLine(Theme.Tick, new Point(xm, RulerHeight - (middle ? 10 : 4)), new Point(xm, RulerHeight));
+                if (middle && divPx >= 110) DrawText(dc, Units.Time((n + 0.5) * perDiv), xm + 3, 3, Theme.TextDim, 11);
+            }
         }
         if (_capture.TriggerIndex >= 0)
         {

@@ -255,8 +255,12 @@
         <Border DockPanel.Dock="Bottom" Background="#FFEEF1F5" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="10,5">
             <DockPanel>
                 <TextBlock x:Name="CursorText" DockPanel.Dock="Right" Foreground="{StaticResource Ink}" FontFamily="Consolas"/>
-                <TextBlock x:Name="RunLamp" DockPanel.Dock="Left" Margin="0,0,10,0" FontWeight="SemiBold" Visibility="Collapsed"
-                           ToolTip="Aufnahme läuft – Zähler der Aufnahmen"/>
+                <StackPanel x:Name="RunLamp" DockPanel.Dock="Left" Orientation="Horizontal" Margin="0,0,10,0" Visibility="Collapsed"
+                            ToolTip="Aufnahme läuft – Zähler der Aufnahmen">
+                    <!-- fester Punkt, der nur heller/dunkler wird, und feste Breite: sonst zappelt der Text daneben -->
+                    <Ellipse x:Name="LampDot" Width="8" Height="8" Fill="#FF2E9E55" VerticalAlignment="Center" Margin="0,1,6,0"/>
+                    <TextBlock x:Name="LampText" MinWidth="72" Foreground="#FF2E9E55" FontWeight="SemiBold" Text="läuft"/>
+                </StackPanel>
                 <TextBlock x:Name="StatusText" Foreground="#FF4A5260" Text="Bereit" TextTrimming="CharacterEllipsis"/>
             </DockPanel>
         </Border>
