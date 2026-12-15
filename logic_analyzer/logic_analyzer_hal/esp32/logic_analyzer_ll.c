@@ -9,6 +9,13 @@
 
 #include "logic_analyzer_ll.h"
 #include <string.h>
+#include "driver/uart.h"
+#include "hal/uart_ll.h"
+#include "soc/uart_periph.h"
+#include "esp_timer.h"
+
+#define LA_TEXT_UART UART_NUM_2 // UART0 spricht mit dem PC, UART1 sendet das Testsignal
+#define LA_RING_TEXT_MAX 32
 
 // if define external logic analyzer - define pin as gpio input
 // else - self diagnostic analyzer - define pin as defined on firmware + input to i2s
@@ -287,9 +294,47 @@ typedef struct
     uint32_t post_desc;
     int pin;
     TaskHandle_t task;
+    // Text-Trigger: UART2 liest die Triggerleitung mit, jedes Zeichen löst einen Interrupt aus
+    int text_len;                 // 0 = Trigger auf Flanke
+    uint8_t text[LA_RING_TEXT_MAX];
+    uint8_t last[LA_RING_TEXT_MAX]; // die letzten text_len Zeichen, im Kreis
+    int last_pos;
+    int last_cnt;
+    volatile int64_t eof_us;      // Zeitpunkt des letzten fertigen Deskriptors
+    volatile uint32_t trig_us;    // Trigger so viele µs nach diesem Zeitpunkt
 } la_ring_state_t;
 
 static la_ring_state_t ring;
+static intr_handle_t text_isr_handle;
+static portMUX_TYPE ring_mux = portMUX_INITIALIZER_UNLOCKED;
+
+static void IRAM_ATTR la_ll_text_isr(void *arg)
+{
+    uart_dev_t *hw = UART_LL_GET_HW(LA_TEXT_UART);
+    uart_ll_clr_intsts_mask(hw, uart_ll_get_intsts_mask(hw));
+    while (uart_ll_get_rxfifo_len(hw) > 0)
+    {
+        uint8_t b;
+        uart_ll_read_rxfifo(hw, &b, 1);
+        ring.last[ring.last_pos] = b;
+        ring.last_pos = (ring.last_pos + 1) % ring.text_len;
+        if (ring.last_cnt < ring.text_len)
+            ring.last_cnt++;
+        if (!ring.armed || ring.triggered || ring.last_cnt < ring.text_len)
+            continue;
+        int i = 0;
+        while (i < ring.text_len && ring.last[(ring.last_pos + i) % ring.text_len] == ring.text[i])
+            i++;
+        if (i < ring.text_len)
+            continue;
+        portENTER_CRITICAL_ISR(&ring_mux);
+        ring.trig_cnt = ring.eof_cnt;
+        ring.trig_us = (uint32_t)(esp_timer_get_time() - ring.eof_us);
+        ring.stop_at = ring.trig_cnt + 1 + ring.post_desc;
+        ring.triggered = 1;
+        portEXIT_CRITICAL_ISR(&ring_mux);
+    }
+}
 
 static void IRAM_ATTR la_ll_ring_trigger_isr(void *arg)
 {
@@ -310,7 +355,10 @@ static void IRAM_ATTR la_ll_ring_isr(void *arg)
     I2SX.int_clr.val = status.val;
     if (status.in_done && !ring.stopped)
     {
+        portENTER_CRITICAL_ISR(&ring_mux);
         uint32_t cnt = ++ring.eof_cnt;
+        ring.eof_us = esp_timer_get_time();
+        portEXIT_CRITICAL_ISR(&ring_mux);
         if (ring.triggered && cnt >= ring.stop_at)
         {
             I2SX.conf.rx_start = 0;
@@ -322,7 +370,8 @@ static void IRAM_ATTR la_ll_ring_isr(void *arg)
         {
             ring.arm_cnt = cnt;
             ring.armed = 1;
-            gpio_intr_enable(ring.pin);
+            if (ring.text_len == 0)
+                gpio_intr_enable(ring.pin);
         }
     }
     if (HPTaskAwoken == pdTRUE)
@@ -345,13 +394,76 @@ void logic_analyzer_ll_config_ring(int *data_pins, int sample_rate, int channels
     I2SX.in_link.start = 1;
 }
 
-esp_err_t logic_analyzer_ll_init_ring_isr(TaskHandle_t task, int pin_trigger, int trigger_edge, uint32_t arm_at, uint32_t post_desc)
+// Text-Trigger: UART2 zusätzlich an die Triggerleitung hängen. Der Pin selbst bleibt unverändert.
+static esp_err_t la_ll_text_start(int pin, int baud)
+{
+    uart_config_t cfg = {.baud_rate = baud, .data_bits = UART_DATA_8_BITS, .parity = UART_PARITY_DISABLE,
+                         .stop_bits = UART_STOP_BITS_1, .flow_ctrl = UART_HW_FLOWCTRL_DISABLE, .source_clk = UART_SCLK_DEFAULT};
+    esp_err_t err = uart_param_config(LA_TEXT_UART, &cfg);
+    if (err != ESP_OK)
+        return err;
+    uart_dev_t *hw = UART_LL_GET_HW(LA_TEXT_UART);
+    uart_ll_disable_intr_mask(hw, UART_LL_INTR_MASK);
+    gpio_matrix_in(pin, U2RXD_IN_IDX, false);
+    uart_ll_rxfifo_rst(hw);
+    uart_ll_set_rxfifo_full_thr(hw, 1); // Interrupt nach jedem Zeichen
+    uart_ll_clr_intsts_mask(hw, UART_LL_INTR_MASK);
+    err = esp_intr_alloc(ETS_UART2_INTR_SOURCE, ESP_INTR_FLAG_LOWMED | ESP_INTR_FLAG_IRAM, la_ll_text_isr, NULL, &text_isr_handle);
+    if (err == ESP_OK)
+        uart_ll_ena_intr_mask(hw, UART_INTR_RXFIFO_FULL);
+    return err;
+}
+
+static void la_ll_text_stop(void)
+{
+    if (text_isr_handle == NULL)
+        return;
+    uart_ll_disable_intr_mask(UART_LL_GET_HW(LA_TEXT_UART), UART_LL_INTR_MASK);
+    esp_intr_free(text_isr_handle);
+    text_isr_handle = NULL;
+    gpio_matrix_in(0x38, U2RXD_IN_IDX, false); // Ruhepegel
+}
+
+// Die Interrupt-Verwaltung behält beim ersten Anmelden kleine Blöcke für immer. Kämen sie während einer Aufnahme,
+// lägen sie mitten im Heap und der größte freie Block wäre danach viel kleiner. Deshalb einmal vorab anmelden.
+void logic_analyzer_ll_warmup(void)
+{
+    intr_handle_t i2s = NULL, uart = NULL;
+    uart_config_t cfg = {.baud_rate = 115200, .data_bits = UART_DATA_8_BITS, .stop_bits = UART_STOP_BITS_1, .source_clk = UART_SCLK_DEFAULT};
+    uart_param_config(LA_TEXT_UART, &cfg);
+    if (gpio_install_isr_service(ESP_INTR_FLAG_IRAM) != ESP_OK)
+        return;
+    esp_intr_alloc(ETS_UART2_INTR_SOURCE, ESP_INTR_FLAG_LOWMED | ESP_INTR_FLAG_IRAM | ESP_INTR_FLAG_INTRDISABLED, la_ll_text_isr, NULL, &uart);
+    esp_intr_alloc(ETS_I2SX_INTR_SOURCE, ESP_INTR_FLAG_LOWMED | ESP_INTR_FLAG_IRAM | ESP_INTR_FLAG_INTRDISABLED, la_ll_ring_isr, NULL, &i2s);
+    if (i2s)
+        esp_intr_free(i2s);
+    if (uart)
+        esp_intr_free(uart);
+    gpio_uninstall_isr_service();
+}
+
+int logic_analyzer_ll_ring_triggered(void)
+{
+    return ring.triggered;
+}
+
+uint32_t logic_analyzer_ll_ring_trigger_us(void)
+{
+    return ring.trig_us;
+}
+
+esp_err_t logic_analyzer_ll_init_ring_isr(TaskHandle_t task, int pin_trigger, int trigger_edge, uint32_t arm_at, uint32_t post_desc,
+                                          const uint8_t *text, int text_len, int text_baud)
 {
     memset((void *)&ring, 0, sizeof(ring));
     ring.task = task;
     ring.pin = pin_trigger;
     ring.arm_at = arm_at;
     ring.post_desc = post_desc;
+    ring.eof_us = esp_timer_get_time();
+    ring.text_len = text_len;
+    for (int i = 0; i < text_len; i++)
+        ring.text[i] = text[i];
     esp_err_t err = gpio_install_isr_service(ESP_INTR_FLAG_IRAM);
     if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) // schon installiert ist in Ordnung
         return err;
@@ -360,12 +472,23 @@ esp_err_t logic_analyzer_ll_init_ring_isr(TaskHandle_t task, int pin_trigger, in
     err = gpio_isr_handler_add(pin_trigger, la_ll_ring_trigger_isr, NULL);
     if (err != ESP_OK)
         return err;
-    return esp_intr_alloc(ETS_I2SX_INTR_SOURCE, ESP_INTR_FLAG_LOWMED | ESP_INTR_FLAG_IRAM, la_ll_ring_isr, NULL, &isr_handle);
+    gpio_intr_disable(pin_trigger); // gpio_isr_handler_add schaltet ihn ein; scharf wird er erst mit genug Vorlauf, beim Text-Trigger nie
+    if (text_len > 0)
+    {
+        err = la_ll_text_start(pin_trigger, text_baud);
+        if (err != ESP_OK)
+            return err;
+    }
+    err = esp_intr_alloc(ETS_I2SX_INTR_SOURCE, ESP_INTR_FLAG_LOWMED | ESP_INTR_FLAG_IRAM, la_ll_ring_isr, NULL, &isr_handle);
+    if (err != ESP_OK)
+        la_ll_text_stop();
+    return err;
 }
 
 void logic_analyzer_ll_deinit_ring_isr(void)
 {
     I2S_ISR_DISABLE(in_done);
+    la_ll_text_stop();
     gpio_intr_disable(ring.pin);
     gpio_isr_handler_remove(ring.pin);
     gpio_set_intr_type(ring.pin, GPIO_INTR_DISABLE);

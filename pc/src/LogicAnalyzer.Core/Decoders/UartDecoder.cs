@@ -94,7 +94,20 @@ public sealed class UartDecoder : Decoder
         // oder ungetriggert und die Leitung wechselt schon im ersten halben Bit.
         bool startsInFrame = edges.Length > 0 && !(c.TriggerIndex == 0 && !Level(0))
             && (c.TriggerIndex == 0 ? edges[0] < frame : edges[0] < bit / 2);
-        if (startsInFrame && best.Count > 0 && best.Take(3).Any(a => a.Kind == AnnotationKind.Error))
+        if (c.FrameStart >= 0)
+        {
+            // Text-Trigger: dort beginnt sicher ein Zeichen. Den Takt davor so wählen, dass er dort ankommt.
+            int Good(List<Annotation> l) => l.Any(a => Math.Abs(a.Start - c.FrameStart) < bit / 2)
+                ? l.Count(a => a.Kind != AnnotationKind.Error) - 2 * l.Count(a => a.Kind == AnnotationKind.Error) : int.MinValue;
+            int good = Good(best);
+            foreach (var edge in edges.TakeWhile(x => x <= c.FrameStart && x < edges[0] + 2 * frame).Append((int)c.FrameStart))
+            {
+                if (Level(edge)) continue;
+                var r = Run(edge, false);
+                if (Good(r) > good) { good = Good(r); best = r; }
+            }
+        }
+        else if (startsInFrame && best.Count > 0 && best.Take(3).Any(a => a.Kind == AnnotationKind.Error))
         {
             int Score(List<Annotation> l) => l.Count(a => a.Kind != AnnotationKind.Error) - 2 * l.Count(a => a.Kind == AnnotationKind.Error);
             int bestScore = Score(best);

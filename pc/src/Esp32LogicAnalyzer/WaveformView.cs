@@ -40,6 +40,8 @@ public sealed class WaveformView : FrameworkElement
     public event EventHandler<Hit>? NameDoubleClick;
     /// <summary>Der Nutzer hat gezoomt oder verschoben (nicht bei automatischem Einpassen).</summary>
     public event EventHandler? UserNavigated;
+    /// <summary>Herauszoomen, obwohl schon die ganze Aufnahme zu sehen ist: Der Nutzer will mehr Zeit sehen.</summary>
+    public event EventHandler? WantsLonger;
 
     private DrawingGroup? _picture;     // fertig gezeichnetes Bild, damit der Punkt allein wandern kann
     private bool _dirty = true;
@@ -155,7 +157,11 @@ public sealed class WaveformView : FrameworkElement
     {
         if (_capture == null) return;
         double next = finer ? TimeBase.Finer(TimePerDiv) : TimeBase.Coarser(TimePerDiv);
-        if (next > TimeBase.Fit(_capture.Duration) * 1.01) next = TimeBase.Fit(_capture.Duration);
+        if (next > TimeBase.Fit(_capture.Duration) * 1.01)
+        {
+            WantsLonger?.Invoke(this, EventArgs.Empty);
+            return;
+        }
         if (next * TimeBase.Divisions * _capture.SampleRate / TraceWidth < 1.0 / 64) return;
         double anchor = _viewStart + (xPixel - NameWidth) * _spp;
         SetTimePerDiv(next);
@@ -358,7 +364,11 @@ public sealed class WaveformView : FrameworkElement
     {
         yield return text;
         int q = text.IndexOf('\'');
-        if (q >= 0 && text.LastIndexOf('\'') > q) yield return text[q..(text.LastIndexOf('\'') + 1)]; // 'H'
+        if (q >= 0 && text.LastIndexOf('\'') is var q2 && q2 > q)
+        {
+            yield return text[q..(q2 + 1)]; // 'H'
+            if (q2 - q == 2) yield return text[q + 1] == ' ' ? "␣" : text[(q + 1)..q2]; // H: so bleibt ein Satz auch in schmalen Kästchen lesbar
+        }
         var first = text.Split(' ')[0];
         if (first.StartsWith("0x")) yield return first[2..];                                       // 48
         var last = text.Split(' ')[^1];

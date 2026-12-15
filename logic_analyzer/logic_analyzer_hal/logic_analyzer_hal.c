@@ -44,6 +44,8 @@ typedef struct
     int count;        // gewünschte Samples insgesamt
     int trig_bit;     // Kanal des Triggers (Bit im Sample)
     int rising;       // 1 = steigende Flanke
+    int text;         // 1 = Trigger auf Zeichenfolge, Lage aus der Zeit statt aus der Flanke
+    int rate;         // wirkliche Abtastrate
 } la_ring_t;
 static la_ring_t la_ring = {0};
 
@@ -86,6 +88,14 @@ static void ring_extract(uint16_t *buf)
     if (to > valid_hi)
         to = valid_hi;
     uint32_t t = trig * ds; // Ersatz, falls der Impuls kürzer als ein Sample war
+    if (la_ring.text)
+    {
+        // Ende der Zeichenfolge, auf wenige µs genau; den Anfang sucht die PC-App in den Daten
+        t += (uint32_t)((uint64_t)logic_analyzer_ll_ring_trigger_us() * la_ring.rate / 1000000);
+        if (t > valid_hi)
+            t = valid_hi;
+        to = from; // keine Flanke suchen
+    }
     const uint16_t mask = 1 << la_ring.trig_bit;
     for (uint32_t a = from; a < to; a++)
     {
@@ -345,6 +355,19 @@ static void logic_analyzer_task(void *arg)
         }
     }
 }
+void logic_analyzer_warmup(void)
+{
+#ifdef CONFIG_IDF_TARGET_ESP32
+    logic_analyzer_ll_warmup();
+#endif
+}
+void logic_analyzer_abort_text_wait(void)
+{
+#ifdef CONFIG_IDF_TARGET_ESP32
+    if (logic_analyzer_started && la_ring.active && la_ring.text && !logic_analyzer_ll_ring_triggered())
+        xTaskAbortDelay(logic_analyzer_task_handle); // die Task räumt selbst auf wie bei Timeout
+#endif
+}
 /**
  * @brief Start logic analyzer
  *
@@ -470,6 +493,8 @@ esp_err_t start_logic_analyzer(logic_analyzer_config_t *config)
                 la_ring.count = config->number_of_samples;
                 la_ring.trig_bit = trig_bit;
                 la_ring.rising = config->trigger_edge == GPIO_INTR_POSEDGE;
+                la_ring.text = config->trigger_text_len > 0 && config->trigger_text_len <= LA_TRIGGER_TEXT_MAX;
+                la_ring.rate = logic_analyzer_ll_get_sample_rate(config->sample_rate);
                 int post = config->number_of_samples - config->pretrigger_samples;
                 uint32_t arm_at = (config->pretrigger_samples + ds - 1) / ds + 2; // genug Vorlauf im Ring
                 uint32_t post_desc = (post + ds - 1) / ds;
@@ -480,7 +505,8 @@ esp_err_t start_logic_analyzer(logic_analyzer_config_t *config)
                     la_ring.active = 0;
                     goto _freedma_ret;
                 }
-                ret = logic_analyzer_ll_init_ring_isr(logic_analyzer_task_handle, config->pin_trigger, config->trigger_edge, arm_at, post_desc);
+                ret = logic_analyzer_ll_init_ring_isr(logic_analyzer_task_handle, config->pin_trigger, config->trigger_edge, arm_at, post_desc,
+                                                      config->trigger_text, la_ring.text ? config->trigger_text_len : 0, config->trigger_text_baud);
                 if (ret != ESP_OK)
                 {
                     la_ring.active = 0;

@@ -68,9 +68,20 @@ public partial class MainWindow : Window
             if ((string)it.Tag == _settings.TriggerPosition.ToString()) PositionBox.SelectedItem = it;
         View.ViewChanged += (_, _) => UpdateScrollBar();
         View.UserNavigated += (_, _) => AutoscaleToggle.IsChecked = false; // wer zoomt oder schiebt, will die Ansicht behalten
+        View.WantsLonger += (_, _) => RecordLonger();
         View.CursorsChanged += (_, _) => UpdateCursorText();
         View.NameDoubleClick += View_NameDoubleClick;
         TriggerBox.SelectionChanged += (_, _) => SuggestEdge();
+        TriggerText.Text = _appliedText = _settings.TriggerText;
+        EdgeBox.SelectionChanged += (_, _) =>
+        {
+            TextField.IsEnabled = TextMode;
+            TextField.Opacity = TextMode ? 1 : 0.45;
+        };
+        TriggerText.LostKeyboardFocus += (_, _) => ApplyTriggerText();
+        TriggerText.PreviewKeyDown += (_, e) => { if (e.Key == Key.Enter) { ApplyTriggerText(); e.Handled = true; } };
+        // Autoscale holt die ganze Aufnahme samt Triggerlinie sofort zurück, nicht erst mit der nächsten
+        AutoscaleToggle.Checked += (_, _) => View.ZoomFit();
         foreach (var box in new[] { TriggerBox, EdgeBox, PositionBox, TimeBox, SamplesBox })
             box.SelectionChanged += (_, _) => _changed.TrySetResult();
         foreach (var mode in new[] { ModeAuto, ModeNormal, ModeSingle })
@@ -262,6 +273,46 @@ public partial class MainWindow : Window
         if (AutoscaleToggle != null && e.AddedItems.Count > 0 && e.RemovedItems.Count > 0) AutoscaleToggle.IsChecked = true;
     }
 
+    /// <summary>Weiter herauszoomen als die Aufnahme lang ist: im Lauf eine Stufe länger aufnehmen.</summary>
+    private void RecordLonger()
+    {
+        if (_capture == null) return;
+        if (_runCts == null)
+        {
+            Status(Tr("Das ist die ganze Aufnahme – für mehr Zeit Zeit/Feld größer wählen und neu starten"));
+            return;
+        }
+        if (TimeBase.Fit(_capture.Duration) < TimePerDiv * 0.99) return; // voriger Schritt wird gerade noch aufgenommen
+        var next = TimeBase.Longer(TimePerDiv, Memory, TimeSteps, SamplesBox.Items.Cast<ComboBoxItem>().Select(i => (int)i.Tag),
+            DeviceRates().ToList(), NeededRate());
+        if (next is not { } n)
+        {
+            Status(Tr("Länger geht nicht: Die Abtastrate würde für die Dekoder zu klein (über Zeit/Feld trotzdem wählbar)"));
+            return;
+        }
+        if (n.Memory != Memory) Select(SamplesBox, n.Memory);
+        Select(TimeBox, n.PerDiv);
+    }
+
+    /// <summary>Kleinste Abtastrate, mit der die gezeigten Dekoder noch lesen können (0 = beliebig).</summary>
+    private double NeededRate()
+    {
+        double need = 0;
+        foreach (var d in _decoders.Where(d => d.Error == null))
+        {
+            if (UartBaud(d) is { } baud) need = Math.Max(need, baud * 5);
+            // I²C und SPI: je Taktpegel mindestens 2 Messpunkte, gemessen am kürzesten Taktpuls im Bild
+            else if ((d.Effective.TryGetValue("scl", out int clk) || d.Effective.TryGetValue("clk", out clk)) && clk >= 0
+                     && _capture!.Edges(clk) is { Length: > 1 } e)
+                need = Math.Max(need, 2 * _capture.SampleRate / e.Zip(e.Skip(1), (a, b) => b - a).Min());
+        }
+        return need;
+    }
+
+    private static double? UartBaud(DecoderInstance d) =>
+        d.Decoder.Id == "uart" && double.TryParse(d.Summary.Split(' ').Reverse().Skip(1).FirstOrDefault(),
+            System.Globalization.CultureInfo.InvariantCulture, out double baud) ? baud : null;
+
     private static void Select<T>(ComboBox box, T value) where T : IComparable<T>
     {
         ComboBoxItem? best = null;
@@ -300,7 +351,7 @@ public partial class MainWindow : Window
                     _changed = new(TaskCreationOptions.RunContinuationsAsynchronously);
                     var settings = CurrentSettings(); // Änderungen an Trigger, Position, Rate wirken sofort
                     var cap = await CaptureOnce(dev, settings, ModeAuto.IsChecked == true, progress, ct);
-                    if (cap == null) break;
+                    if (cap == null) continue; // beim Warten auf die Zeichenfolge wurde etwas umgestellt
                     round++; failures = 0;
                     // gleiches Signal wie eben: der Punkt zeigt, dass trotzdem neu aufgenommen wird
                     bool same = round > 1 && !atOnce && _capture != null &&
@@ -348,6 +399,17 @@ public partial class MainWindow : Window
     /// </summary>
     private async Task<Capture?> CaptureOnce(ILogicDevice dev, CaptureSettings settings, bool auto, IProgress<string> progress, CancellationToken ct)
     {
+        if (TextMode && settings.TriggerChannel >= 0 && CurrentTextTrigger(settings) is { } text)
+        {
+            // auch im Auto-Betrieb warten: ein beliebiges anderes Bild wäre hier nicht gefragt. Änderungen brechen das Warten ab.
+            using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            var wait = text.CaptureAsync(dev, settings, null, stop.Token);
+            if (await Task.WhenAny(wait, _changed.Task, Task.Delay(700, ct)) != wait && !_changed.Task.IsCompleted)
+                Status(TrF($"Warte auf „{_appliedText}“ an D{settings.TriggerChannel} …"));
+            if (await Task.WhenAny(wait, _changed.Task) != wait) await stop.CancelAsync();
+            try { return await wait; }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return null; }
+        }
         while (true)
         {
             try { return await dev.CaptureAsync(settings, progress, ct); }
@@ -361,6 +423,40 @@ public partial class MainWindow : Window
                 Status(TrF($"Warte auf Trigger an D{settings.TriggerChannel} …"));
             }
         }
+    }
+
+    // ---------- Trigger auf Zeichenfolge ----------
+    private string _appliedText = "";
+    private bool TextMode => EdgeBox.SelectedIndex == 2;
+
+    /// <summary>Trigger auf diese Zeichenfolge stellen (Startoption).</summary>
+    public void SetTriggerText(string text)
+    {
+        TriggerText.Text = _appliedText = text;
+        EdgeBox.SelectedIndex = 2;
+    }
+
+    private void ApplyTriggerText()
+    {
+        if (TriggerText.Text == _appliedText) return;
+        _appliedText = TriggerText.Text;
+        if (TextMode) _changed.TrySetResult();
+    }
+
+    /// <summary>Text-Trigger aus Eingabe und erkanntem UART; null (mit Hinweis), wenn etwas fehlt – dann gilt die fallende Flanke.</summary>
+    private TextTrigger? CurrentTextTrigger(CaptureSettings s)
+    {
+        if (TextTrigger.Parse(_appliedText) is not { } pattern)
+        {
+            if (_appliedText.Length > 0) Status(Tr("Diese Zeichenfolge geht nicht: höchstens 32 Zeichen, Sonderzeichen als \\r \\n \\x41"));
+            return null;
+        }
+        var uart = _decoders.FirstOrDefault(d => UartBaud(d) != null && d.RowChannel(0) == s.TriggerChannel);
+        if (uart == null) return null;
+        string Opt(string key) => uart.Options.TryGetValue(key, out var v) ? v : uart.Decoder.Options.First(o => o.Key == key).Default;
+        if (Opt("bits") != "8" || Opt("parity") != "keine" || Opt("idle") != "high") return null;
+        double baud = UartBaud(uart)!.Value;
+        return s.SampleRate >= baud * 3 ? new TextTrigger(s.TriggerChannel, baud, pattern) : null;
     }
 
     // ---------- Suchlauf: Leitungen finden, auf denen nur ab und zu gesendet wird ----------
@@ -395,7 +491,7 @@ public partial class MainWindow : Window
             return false;
         }
         TriggerBox.SelectedIndex = hit.Channel + 1;
-        EdgeBox.SelectedIndex = 1;
+        if (!TextMode) EdgeBox.SelectedIndex = 1;
         EnsureRate(hit);
         return true;
     }
@@ -404,9 +500,7 @@ public partial class MainWindow : Window
     private void EnsureRate(SignalSearch.Hit hit)
     {
         double need = hit.SampleRate;
-        if (hit.Decoder.Decoder.Id == "uart" && double.TryParse(hit.Decoder.Summary.Split(' ').Reverse().Skip(1).FirstOrDefault(),
-                System.Globalization.CultureInfo.InvariantCulture, out double baud))
-            need = Math.Min(need, baud * 5);
+        if (UartBaud(hit.Decoder) is { } baud) need = Math.Min(need, baud * 5);
         bool Enough(double t) => TimeBase.Choose(t, Memory, DeviceRates()) is { } c && c.Rate >= need;
         if (Enough(TimePerDiv)) return;
         var fit = TimeBox.Items.Cast<ComboBoxItem>().LastOrDefault(i => i.Tag is double t && Enough(t));
@@ -419,7 +513,7 @@ public partial class MainWindow : Window
         int ch = TriggerBox.SelectedIndex - 1;
         if (ch < 0) return;
         bool uart = _decoders.Any(d => d.Decoder.Id == "uart" && d.Error == null && d.Effective.TryGetValue("rx", out var rx) && rx == ch);
-        if (uart && EdgeBox.SelectedIndex != 1)
+        if (uart && EdgeBox.SelectedIndex == 0)
         {
             EdgeBox.SelectedIndex = 1;
             Status(TrF($"D{ch} ist eine UART-Leitung – Trigger auf fallende Flanke (Startbit) gestellt"));
@@ -908,6 +1002,7 @@ public partial class MainWindow : Window
         if (PositionBox.SelectedItem is ComboBoxItem { Tag: string pos }) _settings.TriggerPosition = int.Parse(pos);
         _settings.DotCrossingMs = RepeatMs;
         _settings.TimePerDiv = TimePerDiv;
+        _settings.TriggerText = TriggerText.Text;
         _settings.Save();
     }
 }

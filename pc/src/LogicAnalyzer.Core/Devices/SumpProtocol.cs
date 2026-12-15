@@ -12,6 +12,7 @@ public static class SumpProtocol
 
     public const byte Reset = 0x00, Arm = 0x01, Query = 0x02, Metadata = 0x04;
     public const byte SetDivider = 0x80, SetReadDelay = 0x81, SetFlags = 0x82, SetBigReadCount = 0x83;
+    public const byte SetTextBaud = 0xD0, AddTextBytes = 0xD1; // Erweiterung unserer Firmware ("-text")
     public const byte TriggerMask0 = 0xC0, TriggerValues0 = 0xC1, TriggerConfig0 = 0xC2;
 
     public static byte[] Long(byte cmd, uint value) =>
@@ -27,7 +28,8 @@ public static class SumpProtocol
     public static int AlignCount(int count) => Math.Max(4, (count + 3) / 4 * 4);
 
     /// <summary>Befehle für eine Aufnahme bis einschließlich „Arm“.</summary>
-    public static List<byte[]> CaptureCommands(CaptureSettings s, int channels)
+    /// <param name="textTrigger">Firmware kennt den Text-Trigger (sonst dürfen die Befehle nicht gesendet werden).</param>
+    public static List<byte[]> CaptureCommands(CaptureSettings s, int channels, bool textTrigger = false)
     {
         int count = AlignCount(s.SampleCount);
         uint quarter = (uint)(count / 4 - 1);
@@ -58,6 +60,12 @@ public static class SumpProtocol
         cmds.Add(Long(TriggerMask0, mask));
         cmds.Add(Long(TriggerValues0, values));
         cmds.Add(Long(TriggerConfig0, 0x0800_0000)); // Stufe 0 startet die Aufnahme
+        if (textTrigger)
+        {
+            cmds.Add(Long(SetTextBaud, s.Text is { } t ? (uint)Math.Round(t.Baud) : 0)); // 0 schaltet ihn aus
+            foreach (var part in (s.Text?.Pattern ?? []).Chunk(3))
+                cmds.Add([AddTextBytes, (byte)part.Length, .. part, .. new byte[3 - part.Length]]);
+        }
         cmds.Add([Arm]);
         return cmds;
     }

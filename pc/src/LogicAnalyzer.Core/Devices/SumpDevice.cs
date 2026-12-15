@@ -99,7 +99,8 @@ public sealed class SumpDevice : ILogicDevice
         long maxSamples = meta.SampleMemoryBytes > 0 ? meta.SampleMemoryBytes / bps : 0;
         Info = new DeviceInfo(string.IsNullOrEmpty(meta.Name) ? Tr("SUMP-Gerät") : meta.Name, channels,
             meta.MaxSampleRate > 0 ? meta.MaxSampleRate : SumpProtocol.BaseClock, maxSamples,
-            PreTrigger: meta.Firmware.EndsWith("-pre", StringComparison.Ordinal)); // Firmware meldet Vorlauf
+            PreTrigger: meta.Firmware.EndsWith("-pre", StringComparison.Ordinal), // Firmware meldet Vorlauf
+            TextTrigger: meta.Firmware.Contains("-text", StringComparison.Ordinal));
         return Info;
     }, ct);
 
@@ -115,6 +116,7 @@ public sealed class SumpDevice : ILogicDevice
         try { return CaptureCore(s, info, progress, ct); }
         catch (OperationCanceledException)
         {
+            if (s.Text != null) Write([SumpProtocol.Reset]); // beendet das Warten auf die Zeichenfolge
             // Die Firmware bricht selbst nach 1 s ab (CONFIG_ANALYZER_TIMEOUT), länger muss niemand warten
             _quietAfter = DateTime.UtcNow.AddSeconds(Math.Min(s.TimeoutSeconds, 1) + 0.3);
             throw;
@@ -125,7 +127,7 @@ public sealed class SumpDevice : ILogicDevice
     {
         int count = SumpProtocol.AlignCount(s.SampleCount);
         if (!info.PreTrigger) s = s with { PreTriggerSamples = 0 }; // ältere Firmware: Trigger immer am Anfang
-        foreach (var cmd in SumpProtocol.CaptureCommands(s with { SampleCount = count }, info.Channels))
+        foreach (var cmd in SumpProtocol.CaptureCommands(s with { SampleCount = count }, info.Channels, info.TextTrigger))
             Write(cmd);
         progress?.Report(s.TriggerChannel >= 0 ? Tr("Warte auf Trigger …") : Tr("Nehme auf …"));
 

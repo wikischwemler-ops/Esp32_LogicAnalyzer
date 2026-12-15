@@ -18,6 +18,8 @@ extern "C"
      * if param == 0 -> timeout detected
      *
      */
+#define LA_TRIGGER_TEXT_MAX 32 // höchstens so viele Zeichen im Text-Trigger
+
     typedef void (*logic_analyzer_cb_t)(uint8_t *samle_buf, int samples, int sample_rate, int channels);
 
     typedef struct
@@ -32,6 +34,9 @@ extern "C"
         int meashure_timeout;                  // MAX meashured time in FreeRtos Tick - if timeout = 0 - stop&reset logic analyser
         logic_analyzer_cb_t logic_analyzer_cb; // logic analyzer callback
         int pretrigger_samples;                // Vorlauf: Samples vor dem Trigger (0 = keiner; nur ESP32, 16 Kanäle)
+        int trigger_text_len;                  // Text-Trigger: Länge der Zeichenfolge, 0 = Trigger auf Flanke (nur mit Vorlauf)
+        int trigger_text_baud;                 // Baudrate der UART-Leitung pin_trigger (8N1, Ruhepegel high)
+        uint8_t trigger_text[LA_TRIGGER_TEXT_MAX];
     } logic_analyzer_config_t;
 
     /**
@@ -77,6 +82,15 @@ extern "C"
      *     - ESP_FAIL               Initialize fail
      */
     esp_err_t start_logic_analyzer(logic_analyzer_config_t *config);
+
+    /**
+     * @brief Wartet die Aufnahme noch auf den Text-Trigger, das Warten beenden (Callback mit NULL wie bei Timeout).
+     *        Eine Aufnahme, die schon ausgelöst hat oder gerade gesendet wird, bleibt unberührt.
+     */
+    void logic_analyzer_abort_text_wait(void);
+
+    /** @brief Einmal beim Start aufrufen, damit der Speicher für Aufnahmen in einem Stück bleibt. */
+    void logic_analyzer_warmup(void);
 
 #ifdef __cplusplus
 }

@@ -192,7 +192,13 @@
                     <ComboBox x:Name="EdgeBox" Width="76">
                         <ComboBoxItem Content="↑ steigt" IsSelected="True"/>
                         <ComboBoxItem Content="↓ fällt"/>
+                        <ComboBoxItem Content="Text"/>
                     </ComboBox>
+                    <!-- immer da, nur gesperrt: so springt beim Umschalten nichts -->
+                    <Border x:Name="TextField" Style="{StaticResource FixedField}" Width="112" Margin="2,0" VerticalAlignment="Center" IsEnabled="False" Opacity="0.45">
+                        <TextBox x:Name="TriggerText" Style="{StaticResource PlainBox}" MaxLength="80"
+                                 ToolTip="Zeichenfolge für „Text“: Der Trigger löst aus, sobald sie auf der UART-Leitung kommt. Eingabetaste übernimmt. Auch \r \n und \x41 (Hex) gehen. Groß und klein zählt."/>
+                    </Border>
                     <ComboBox x:Name="PositionBox" Width="62"
                               ToolTip="Trigger-Position im Bild (Vorlauf): so viel der Aufnahme liegt vor dem Trigger – wie die Trigger-Position am Oszilloskop.">
                         <ComboBoxItem Content="0 %" Tag="0"/>

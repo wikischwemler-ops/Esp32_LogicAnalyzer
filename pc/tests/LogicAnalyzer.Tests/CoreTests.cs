@@ -21,6 +21,80 @@ public class SumpTests
         Assert.Equal(140_000, info.MaxSamples);
     }
 
+    [Fact] // Herauszoomen über die Aufnahme hinaus: länger aufnehmen, solange der UART lesbar bleibt
+    public void Herauszoomen_verlaengert_die_Aufnahme()
+    {
+        double[] steps = [200e-6, 500e-6, 1e-3, 2e-3, 5e-3, 10e-3], rates = [100e3, 500e3, 1e6, 2e6, 10e6];
+        int[] mem = [20_000, 50_000];
+        double need = 115200 * 5;
+        Assert.Equal((500e-6, 20_000), TimeBase.Longer(200e-6, 20_000, steps, mem, rates, need));
+        Assert.Equal((2e-3, 20_000), TimeBase.Longer(1e-3, 20_000, steps, mem, rates, need));
+        Assert.Equal((5e-3, 50_000), TimeBase.Longer(2e-3, 20_000, steps, mem, rates, need)); // mehr Speicher statt zu wenig Rate
+        Assert.Null(TimeBase.Longer(5e-3, 50_000, steps, mem, rates, need));
+        Assert.Equal((10e-3, 20_000), TimeBase.Longer(5e-3, 20_000, steps, mem, rates, 0)); // ohne Dekoder frei
+        Assert.Null(TimeBase.Longer(10e-3, 20_000, steps, mem, rates, 0));
+    }
+
+    [Theory]
+    [InlineData("World", "576F726C64")]
+    [InlineData(@"7\r\n", "370D0A")]
+    [InlineData(@"\x00A\\", "00415C")]
+    [InlineData("", null)]
+    [InlineData(@"\q", null)]
+    [InlineData(@"a\", null)]
+    public void Triggertext_wird_gelesen(string text, string? hex) =>
+        Assert.Equal(hex, TextTrigger.Parse(text) is { } b ? Convert.ToHexString(b) : null);
+
+    [Theory] // beginnt die Aufnahme mitten im Satz, müssen Trigger und Zeichen trotzdem stimmen
+    [InlineData(0.0)]
+    [InlineData(0.37)]
+    [InlineData(0.52)]
+    [InlineData(0.81)]
+    public void Triggertext_wird_mitten_im_Satz_gefunden(double cut)
+    {
+        const double rate = 2e6, baud = 115200;
+        var w = new SignalWriter(new ushort[20_000], rate);
+        // lückenlos gesendet wie vom Hardware-UART
+        double bit = rate / baud, t = 1000;
+        w.Set(0, 0, 20_000, true);
+        const string text = "Hello World, this is packet 7\r\n";
+        foreach (char ch in text)
+        {
+            w.Set(0, (long)t, (long)(t + bit), false);
+            for (int i = 0; i < 8; i++) w.Set(0, (long)(t + (1 + i) * bit), (long)(t + (2 + i) * bit), (ch >> i & 1) != 0);
+            w.Set(0, (long)(t + 9 * bit), (long)(t + 10 * bit), true);
+            t += 10 * bit;
+        }
+        int from = (int)(cut * 3000);
+        var cap = new Capture(w.Samples[from..], rate, 8, 0);
+        var trig = new TextTrigger(0, baud, TextTrigger.Parse("packet 7")!);
+        int at = trig.Find(cap);
+        Assert.Equal(1000 + 21 * 10 * bit - from, at, 2.0);
+        Assert.Equal(-1, (trig with { Pattern = TextTrigger.Parse("packet 8")! }).Find(cap));
+
+        var part = TextTrigger.Crop(cap, at, 600, 4000);
+        Assert.Equal(600, part.TriggerIndex);
+        var uart = DecoderInstance.Auto(new UartDecoder());
+        uart.Options["baud"] = "115200"; uart.Options["format"] = "ascii";
+        uart.Run(part);
+        string read = string.Concat(uart.Result.Select(a => a.Text.Trim('\''))); 
+        Assert.Contains("packet 7", read);
+        Assert.Contains(uart.Result, a => Math.Abs(a.Start - 600) <= 1);
+    }
+
+    [Fact] // Firmware ohne Text-Trigger bekommt die neuen Befehle nie
+    public void Texttrigger_Befehle_nur_wenn_die_Firmware_sie_kennt()
+    {
+        var s = new CaptureSettings(1000, 1e6, 0, false, 1, 100, new TextTrigger(0, 115200, "World"u8.ToArray()));
+        var with = SumpProtocol.CaptureCommands(s, 16, textTrigger: true);
+        Assert.Contains(with, c => c.SequenceEqual(SumpProtocol.Long(SumpProtocol.SetTextBaud, 115200)));
+        Assert.Contains(with, c => c.SequenceEqual(new byte[] { 0xD1, 3, (byte)'W', (byte)'o', (byte)'r' }));
+        Assert.Contains(with, c => c.SequenceEqual(new byte[] { 0xD1, 2, (byte)'l', (byte)'d', 0 }));
+        Assert.Equal(SumpProtocol.Arm, with[^1][0]);
+        Assert.DoesNotContain(SumpProtocol.CaptureCommands(s, 16), c => c[0] is 0xD0 or 0xD1);
+        Assert.Contains(SumpProtocol.CaptureCommands(s with { Text = null }, 16, true), c => c.SequenceEqual(SumpProtocol.Long(0xD0, 0)));
+    }
+
     [Fact] // Datenpaket steht unter dem Signal, aus dem es stammt
     public void Ergebniszeile_gehoert_zu_ihrem_Kanal()
     {
