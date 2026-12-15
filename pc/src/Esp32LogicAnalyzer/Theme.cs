@@ -10,16 +10,14 @@ internal static class Theme
     public static readonly Brush Ruler = Frozen(Color.FromRgb(0xF6, 0xF7, 0xF9));
     /// <summary>Bereich ohne Daten (vor dem ersten bzw. nach dem letzten Sample).</summary>
     public static readonly Brush NoData = Frozen(Color.FromRgb(0xEC, 0xEE, 0xF2));
-    public static readonly Pen SweepRing = FrozenPen(Colors.White, 1.5);
-    public static readonly Brush DecoderBand = Frozen(Color.FromRgb(0xFA, 0xFB, 0xFC));
+    public static readonly Brush DecoderBand = Frozen(Color.FromArgb(0x0A, 0x30, 0x58, 0x90));
     public static readonly Brush Text = Frozen(Color.FromRgb(0x1F, 0x24, 0x2E));
     public static readonly Brush TextDim = Frozen(Color.FromRgb(0x6A, 0x72, 0x80));
     public static readonly Brush TextOnColor = Frozen(Colors.White);
     public static readonly Brush ErrorText = Frozen(Color.FromRgb(0xB4, 0x23, 0x18));
     public static readonly Pen Tick = FrozenPen(Color.FromRgb(0x9A, 0xA1, 0xAD), 1);
     public static readonly Pen Separator = FrozenPen(Color.FromRgb(0xDD, 0xE1, 0xE7), 1);
-    public static readonly Pen RowLine = FrozenPen(Color.FromArgb(0x60, 0xDD, 0xE1, 0xE7), 1);
-    public static readonly Pen Grid = FrozenPen(Color.FromArgb(0x40, 0xC8, 0xCD, 0xD5), 1, true);
+    public static readonly Pen Grid = Dotted(Color.FromRgb(0x8C, 0x95, 0xA4));
     public static readonly Pen Trigger = FrozenPen(Color.FromRgb(0xD3, 0x2F, 0x2F), 2, false);
     public static readonly Brush TriggerMark = Frozen(Color.FromRgb(0xD3, 0x2F, 0x2F));
     public static readonly Pen CursorA = FrozenPen(Color.FromRgb(0x0E, 0x8F, 0xA3), 1.5);
@@ -56,6 +54,14 @@ internal static class Theme
     }
 
     public static Brush Frozen(Color c) { var b = new SolidColorBrush(c); b.Freeze(); return b; }
+
+    /// <summary>Punktiert wie das Raster am Oszilloskop: 1 px Punkt, 4 px Lücke.</summary>
+    private static Pen Dotted(Color c)
+    {
+        var p = new Pen(new SolidColorBrush(c), 1) { DashStyle = new DashStyle([1, 4], 0), DashCap = PenLineCap.Flat };
+        p.Freeze();
+        return p;
+    }
 
     public static Pen FrozenPen(Color c, double w, bool dashed = false)
     {

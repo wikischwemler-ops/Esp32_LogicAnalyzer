@@ -32,6 +32,8 @@ public sealed class UartDecoder : Decoder
         if (baud <= 0) throw new InvalidOperationException("Baudrate muss größer 0 sein");
 
         double bit = c.SampleRate / baud;
+        if (baudText == "auto" && Undersampled(c.Edges(ch), bit))
+            throw new InvalidOperationException("Abtastrate zu klein, um die Baudrate zu erkennen – kürzere Zeit je Feld oder mehr Speicher wählen");
         if (bit < 2) throw new InvalidOperationException("Abtastrate zu klein für diese Baudrate");
         int parityBits = parity == "keine" ? 0 : 1;
         var edges = c.Edges(ch);
@@ -135,6 +137,17 @@ public sealed class UartDecoder : Decoder
         if (string.IsNullOrWhiteSpace(baud) || baud == "auto")
             baud = DetectBaud(c, Ch(channels, "rx")).ToString("0", CultureInfo.InvariantCulture);
         return $"D{Ch(channels, "rx")} · {baud} Bd";
+    }
+
+    /// <summary>
+    /// Zu grob abgetastet: unter 4 Samples je Bit oder viele 1-Sample-Pulse. Dann wäre jede erkannte Baudrate geraten.
+    /// </summary>
+    private static bool Undersampled(int[] edges, double bit)
+    {
+        if (bit < 4) return true;
+        int single = 0;
+        for (int i = 1; i < edges.Length; i++) if (edges[i] - edges[i - 1] == 1) single++;
+        return edges.Length > 8 && single * 4 > edges.Length;
     }
 
     private static readonly double[] StandardBauds =

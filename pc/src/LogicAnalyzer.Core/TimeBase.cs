@@ -1,0 +1,37 @@
+namespace LogicAnalyzer.Core;
+
+/// <summary>Zeitbasis wie am Oszilloskop: 10 Felder über die Bildbreite, Zeit je Feld in 1-2-5-Stufen.</summary>
+public static class TimeBase
+{
+    public const int Divisions = 10;
+
+    /// <summary>Alle Stufen von 1 ns bis 500 s je Feld.</summary>
+    private static readonly double[] Steps =
+        Enumerable.Range(-9, 12).SelectMany(e => new[] { 1, 2, 5 }.Select(m => double.Parse($"{m}e{e}", System.Globalization.CultureInfo.InvariantCulture))).ToArray();
+
+    /// <summary>Nächstliegende Stufe (gleicht Rundungsfehler aus).</summary>
+    public static double Nearest(double perDiv) => Steps.MinBy(s => Math.Abs(Math.Log(s / perDiv)));
+
+    /// <summary>Kleinste Stufe, bei der die Dauer ganz in 10 Felder passt.</summary>
+    public static double Fit(double duration) => Steps.FirstOrDefault(s => s * Divisions >= duration * 0.995, Steps[^1]);
+
+    /// <summary>Eine Stufe feiner.</summary>
+    public static double Finer(double perDiv) => Steps.LastOrDefault(s => s < perDiv * 0.99, Steps[0]);
+
+    /// <summary>Eine Stufe gröber.</summary>
+    public static double Coarser(double perDiv) => Steps.FirstOrDefault(s => s > perDiv * 1.01, Steps[^1]);
+
+    /// <summary>
+    /// Höchste Abtastrate, mit der 10 Felder in den Speicher passen, und die Sampleanzahl dafür.
+    /// null, wenn selbst die kleinste Rate zu viele oder die größte zu wenige Samples liefert.
+    /// </summary>
+    public static (double Rate, int Count)? Choose(double perDiv, int maxSamples, IEnumerable<double> rates, int minSamples = 200)
+    {
+        double window = perDiv * Divisions;
+        var fits = rates.Where(r => r * window <= maxSamples * 1.0001).ToList();
+        if (fits.Count == 0) return null;
+        double rate = fits.Max();
+        int count = (int)Math.Round(rate * window);
+        return count < minSamples ? null : (rate, count);
+    }
+}

@@ -19,7 +19,11 @@ public partial class MainWindow : Window
     private static readonly int[] SampleCounts =
         [1_000, 2_000, 5_000, 10_000, 20_000, 50_000, 100_000, 140_000, 200_000, 500_000, 1_000_000, 2_000_000, 5_000_000, 8_000_000];
     private static readonly double[] Rates =
-        [1e3, 2e3, 5e3, 10e3, 20e3, 50e3, 100e3, 200e3, 500e3, 1e6, 2e6, 4e6, 5e6, 10e6, 20e6, 25e6, 40e6, 50e6, 80e6];
+        [1e3, 2e3, 5e3, 10e3, 20e3, 40e3, 50e3, 100e3, 200e3, 400e3, 500e3, 1e6, 2e6, 4e6, 5e6, 10e6, 20e6, 25e6, 40e6, 50e6, 80e6];
+
+    /// <summary>Wählbare Zeit je Feld. Länger als 50 ms geht nicht: Die Firmware bricht nach 1 s ab.</summary>
+    private static readonly double[] TimeSteps =
+        [5e-6, 10e-6, 20e-6, 50e-6, 100e-6, 200e-6, 500e-6, 1e-3, 2e-3, 5e-3, 10e-3, 20e-3, 50e-3];
 
     private const string DemoItem = "Demo-Gerät";
     private const string WlanItem = "WLAN (Websocket)";
@@ -42,12 +46,17 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        // immer mittig auf dem Hauptmonitor öffnen (CenterScreen nähme den Monitor mit der Maus)
+        var area = SystemParameters.WorkArea;
+        WindowStartupLocation = WindowStartupLocation.Manual;
+        Width = Math.Min(Width, area.Width); Height = Math.Min(Height, area.Height);
+        Left = area.Left + (area.Width - Width) / 2; Top = area.Top + (area.Height - Height) / 2;
         FillDevices();
         FillLists(null);
         Loaded += async (_, _) => await ScanPortsAsync(selectFound: true);
         HostBox.Text = _settings.Host;
         foreach (ComboBoxItem it in RepeatBox.Items)
-            if ((string)it.Tag == _settings.RepeatMs.ToString()) RepeatBox.SelectedItem = it;
+            if ((string)it.Tag == _settings.DotTravelMs.ToString()) RepeatBox.SelectedItem = it;
         foreach (ComboBoxItem it in PositionBox.Items)
             if ((string)it.Tag == _settings.TriggerPosition.ToString()) PositionBox.SelectedItem = it;
         View.ViewChanged += (_, _) => UpdateScrollBar();
@@ -55,6 +64,10 @@ public partial class MainWindow : Window
         View.CursorsChanged += (_, _) => UpdateCursorText();
         View.NameDoubleClick += View_NameDoubleClick;
         TriggerBox.SelectionChanged += (_, _) => SuggestEdge();
+        foreach (var box in new[] { TriggerBox, EdgeBox, PositionBox, TimeBox, SamplesBox })
+            box.SelectionChanged += (_, _) => _changed.TrySetResult();
+        foreach (var mode in new[] { ModeAuto, ModeNormal, ModeSingle })
+            mode.Checked += (_, _) => _changed.TrySetResult();
         View.MouseRightButtonUp += View_MouseRightButtonUp;
         Closing += (_, _) => { SaveSettings(); _runCts?.Cancel(); };
         PreviewKeyDown += Window_PreviewKeyDown;
@@ -162,17 +175,12 @@ public partial class MainWindow : Window
     {
         var info = dev?.Info;
         int keepCount = SamplesBox.SelectedItem is ComboBoxItem { Tag: int c } ? c : _settings.Samples;
-        double keepRate = RateBox.SelectedItem is ComboBoxItem { Tag: double r } ? r : _settings.Rate;
-
         SamplesBox.Items.Clear();
         foreach (var n in SampleCounts.Where(n => info == null || info.MaxSamples <= 0 || n <= info.MaxSamples))
             SamplesBox.Items.Add(new ComboBoxItem { Content = Units.Count(n), Tag = n });
         Select(SamplesBox, keepCount);
 
-        RateBox.Items.Clear();
-        foreach (var hz in Rates.Where(x => (info == null || x <= info.MaxSampleRate) && (dev == null || dev.SupportsRate(x))))
-            RateBox.Items.Add(new ComboBoxItem { Content = Units.Frequency(hz), Tag = hz });
-        Select(RateBox, keepRate);
+        FillTimes();
 
         int channels = info?.Channels ?? 8;
         int keepTrig = TriggerBox.SelectedIndex >= 0 ? TriggerBox.SelectedIndex - 1 : -1;
@@ -180,6 +188,35 @@ public partial class MainWindow : Window
         TriggerBox.Items.Add("aus");
         for (int i = 0; i < Math.Min(channels, 16); i++) TriggerBox.Items.Add($"D{i}");
         TriggerBox.SelectedIndex = keepTrig + 1 < TriggerBox.Items.Count ? keepTrig + 1 : 0;
+    }
+
+    private int Memory => SamplesBox.SelectedItem is ComboBoxItem { Tag: int c } ? c : 20_000;
+    private double TimePerDiv => TimeBox.SelectedItem is ComboBoxItem { Tag: double t } ? t : 2e-3;
+
+    /// <summary>Abtastraten, die das verbundene Gerät kann.</summary>
+    private IEnumerable<double> DeviceRates() =>
+        Rates.Where(x => (_device == null || _device.SupportsRate(x)) && x <= (_device?.Info?.MaxSampleRate ?? double.MaxValue)
+                         && x >= 5e3); // langsamer taktet der ESP32 nicht
+
+    /// <summary>Zeitbasis-Liste: nur Stufen, die mit Speicher und Abtastraten des Geräts gehen.</summary>
+    private void FillTimes()
+    {
+        double keep = TimeBox.SelectedItem is ComboBoxItem { Tag: double t } ? t : _settings.TimePerDiv;
+        TimeBox.Items.Clear();
+        foreach (var t2 in TimeSteps.Where(t2 => TimeBase.Choose(t2, Memory, DeviceRates()) != null))
+            TimeBox.Items.Add(new ComboBoxItem { Content = Units.Time(t2), Tag = t2 });
+        Select(TimeBox, keep);
+    }
+
+    private void SamplesBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (SamplesBox.SelectedItem != null && TimeBox != null) FillTimes();
+    }
+
+    /// <summary>Neue Zeitbasis: Die nächste Aufnahme füllt das Bild wieder ganz.</summary>
+    private void TimeBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (AutoscaleToggle != null && e.AddedItems.Count > 0 && e.RemovedItems.Count > 0) AutoscaleToggle.IsChecked = true;
     }
 
     private static void Select<T>(ComboBox box, T value) where T : IComparable<T>
@@ -214,20 +251,25 @@ public partial class MainWindow : Window
                 try
                 {
                     var dev = await EnsureDevice(ct);
+                    bool atOnce = _changed.Task.IsCompleted; // Einstellung geändert: neues Bild sofort ganz zeigen
+                    _changed = new(TaskCreationOptions.RunContinuationsAsynchronously);
                     var settings = CurrentSettings(); // Änderungen an Trigger, Position, Rate wirken sofort
                     var cap = await CaptureOnce(dev, settings, ModeAuto.IsChecked == true, progress, ct);
                     if (cap == null) break;
                     round++; failures = 0;
-                    if (Running) NewRound();
+                    // gleiches Signal wie eben: der Punkt zeigt, dass trotzdem neu aufgenommen wird
+                    bool same = round > 1 && !atOnce && _capture != null &&
+                                cap.LooksLike(_capture, Enumerable.Range(0, cap.ChannelCount).Where(ch => _visible[ch]));
                     SetCapture(cap, keepNames: true, fit: View.Capture == null || AutoscaleToggle.IsChecked == true);
+                    if (Running) NewRound(same);
                     if (detect && _decoders.Count == 0) DetectProtocols(quiet: true);
                     _filePath = null;
                     UpdateTitle();
                     Status($"Aufnahme{(Running ? $" {round}" : "")}: {Units.Count(cap.Length)} Samples mit {Units.Frequency(cap.SampleRate)} = {Units.Time(cap.Duration)}{DecoderStatus()}");
                     if (!Running) break;
-                    // ruhiges Bild: höchstens eine Aufnahme je eingestellter Wiederholzeit (Standard 3 s)
-                    var wait = TimeSpan.FromMilliseconds(RepeatMs) - (DateTime.Now - started);
-                    await Task.Delay(wait > TimeSpan.FromMilliseconds(100) ? wait : TimeSpan.FromMilliseconds(100), ct);
+                    // ruhiges Bild: alle 5 s eine Aufnahme
+                    var wait = CaptureEvery - (DateTime.Now - started);
+                    await WaitOrChange(wait > TimeSpan.FromMilliseconds(100) ? wait : TimeSpan.FromMilliseconds(100), ct);
                 }
                 catch (Exception ex) when (Running && !ct.IsCancellationRequested)
                 {
@@ -287,49 +329,58 @@ public partial class MainWindow : Window
         }
     }
 
-    // ---------- Lauf-Anzeige: Strahlpunkt auf jeder Kurve und blinkende Lampe ----------
-    private readonly System.Windows.Threading.DispatcherTimer _sweepTimer = new() { Interval = TimeSpan.FromMilliseconds(33) };
-    private DateTime _sweepStart;
+    // ---------- Lauf-Anzeige: blinkende Lampe, bei gleichem Signal ein Punkt auf jeder Kennlinie ----------
+    private readonly System.Windows.Threading.DispatcherTimer _sweepTimer =
+        new(System.Windows.Threading.DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(16) }; // ruckelfrei
+    private static readonly TimeSpan CaptureEvery = TimeSpan.FromSeconds(5);
+    private DateTime? _dotStart; // null = Signal hat sich geändert, kein Punkt
     private int _rounds;
-    private int RepeatMs => RepeatBox.SelectedItem is ComboBoxItem { Tag: string t } ? int.Parse(t) : 3000;
-    private double SweepSeconds => Math.Clamp(RepeatMs / 1000.0 * 0.6, 0.4, 2.0); // Strahl läuft passend zur Wiederholung
+    private int RepeatMs => RepeatBox.SelectedItem is ComboBoxItem { Tag: string t } ? int.Parse(t) : 50000;
+
+    // Wird erfüllt, sobald der Nutzer Trigger, Zeitbasis o. Ä. ändert: dann nicht bis zum nächsten Bild warten
+    private TaskCompletionSource _changed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    private async Task WaitOrChange(TimeSpan time, CancellationToken ct)
+    {
+        await Task.WhenAny(Task.Delay(time, ct), _changed.Task);
+        ct.ThrowIfCancellationRequested();
+    }
 
     private void StartRunIndicator()
     {
-        _rounds = 0;
+        _rounds = 0; _dotStart = null;
         RunLamp.Visibility = Visibility.Visible;
-        RunLamp.Text = "● läuft";
-        RunLamp.Foreground = new SolidColorBrush(Color.FromRgb(0x2E, 0x9E, 0x55));
+        LampText.Text = "läuft";
         _sweepTimer.Tick -= SweepTick; _sweepTimer.Tick += SweepTick;
         _sweepTimer.Start();
     }
 
-    private void NewRound()
+    private void NewRound(bool same)
     {
         _rounds++;
-        _sweepStart = DateTime.Now; // jede neue Aufnahme startet den Strahl neu
+        _dotStart = same ? _dotStart ?? DateTime.Now : null;
     }
 
     private void StopRunIndicator()
     {
         _sweepTimer.Stop();
-        View.Sweep = null;
+        View.Dot = null;
         RunLamp.Visibility = Visibility.Collapsed;
     }
 
     private void SweepTick(object? sender, EventArgs e)
     {
-        double t = (DateTime.Now - _sweepStart).TotalSeconds;
-        View.Sweep = _rounds > 0 && t < SweepSeconds ? t / SweepSeconds : null;
-        bool on = DateTime.Now.Millisecond < 600;
-        RunLamp.Text = $"{(on ? "●" : "○")} läuft · {_rounds}";
+        // einmal in RepeatMs von rechts nach links, dann von vorn
+        View.Dot = _dotStart is { } d ? (DateTime.Now - d).TotalMilliseconds / RepeatMs % 1.0 : null;
+        LampDot.Opacity = 0.7 + 0.3 * Math.Cos(DateTime.Now.TimeOfDay.TotalSeconds * Math.PI / 2); // weich, alle 4 s, schont die Augen
+        LampText.Text = $"läuft · {_rounds}";
     }
 
     /// <summary>Aufnahme-Einstellungen aus der Leiste, bei jeder Aufnahme neu gelesen.</summary>
     private CaptureSettings CurrentSettings()
     {
-        int count = SamplesBox.SelectedItem is ComboBoxItem { Tag: int c } ? c : 100_000;
-        double rate = RateBox.SelectedItem is ComboBoxItem { Tag: double r } ? r : 10e6;
+        var (rate, count) = TimeBase.Choose(TimePerDiv, Memory, DeviceRates())
+                            ?? throw new DeviceException("Diese Zeitbasis kann das Gerät nicht.");
         int trig = TriggerBox.SelectedIndex - 1;
         // Vorlauf: Anteil der Aufnahme vor dem Trigger (Trigger-Position wie am Oszilloskop)
         int percent = PositionBox.SelectedItem is ComboBoxItem { Tag: string p } ? int.Parse(p) : 0;
@@ -427,8 +478,8 @@ public partial class MainWindow : Window
 
     // ---------- Ansicht ----------
 
-    private void ZoomIn_Click(object sender, RoutedEventArgs e) => View.Zoom(2);
-    private void ZoomOut_Click(object sender, RoutedEventArgs e) => View.Zoom(0.5);
+    private void ZoomIn_Click(object sender, RoutedEventArgs e) => View.Zoom(finer: true);
+    private void ZoomOut_Click(object sender, RoutedEventArgs e) => View.Zoom(finer: false);
     private void ZoomFit_Click(object sender, RoutedEventArgs e) => View.ZoomFit();
     private void Cursor_Click(object sender, RoutedEventArgs e) => View.SetCursors(CursorToggle.IsChecked == true);
 
@@ -460,7 +511,7 @@ public partial class MainWindow : Window
     {
         var cap = View.Capture;
         if (cap == null) { CursorText.Text = ""; return; }
-        string view = $"Ansicht {Units.Time(View.VisibleSamples / cap.SampleRate)}";
+        string view = $"{Units.Time(View.TimePerDiv)}/Feld · Bild {Units.Time(View.TimePerDiv * TimeBase.Divisions)}";
         if (!View.CursorsOn) { CursorText.Text = view; return; }
         double origin = cap.TriggerIndex >= 0 ? cap.TriggerIndex : 0;
         double ta = (View.CursorA - origin) / cap.SampleRate, tb = (View.CursorB - origin) / cap.SampleRate;
@@ -721,8 +772,8 @@ public partial class MainWindow : Window
             case Key.O when ctrl: Open_Click(this, e); break;
             case Key.S when ctrl: Save_Click(this, e); break;
             case Key.E when ctrl: ExportVcd_Click(this, e); break;
-            case Key.Add or Key.OemPlus: View.Zoom(2); break;
-            case Key.Subtract or Key.OemMinus: View.Zoom(0.5); break;
+            case Key.Add or Key.OemPlus: View.Zoom(finer: true); break;
+            case Key.Subtract or Key.OemMinus: View.Zoom(finer: false); break;
             case Key.Home: View.ZoomFit(); break;
             case Key.C when Keyboard.Modifiers == ModifierKeys.None:
                 CursorToggle.IsChecked = !(CursorToggle.IsChecked == true); View.SetCursors(CursorToggle.IsChecked == true); break;
@@ -742,8 +793,8 @@ public partial class MainWindow : Window
         _settings.Host = HostBox.Text.Trim();
         if (SamplesBox.SelectedItem is ComboBoxItem { Tag: int c }) _settings.Samples = c;
         if (PositionBox.SelectedItem is ComboBoxItem { Tag: string pos }) _settings.TriggerPosition = int.Parse(pos);
-        _settings.RepeatMs = RepeatMs;
-        if (RateBox.SelectedItem is ComboBoxItem { Tag: double r }) _settings.Rate = r;
+        _settings.DotTravelMs = RepeatMs;
+        _settings.TimePerDiv = TimePerDiv;
         _settings.Save();
     }
 }

@@ -9,10 +9,10 @@ internal sealed class Settings
     public string? Device { get; set; }
     public string Host { get; set; } = "";
     public int Samples { get; set; } = 100_000;
-    public double Rate { get; set; } = 10e6;
     public string? Folder { get; set; }
     public int TriggerPosition { get; set; } = 10; // Vorlauf in Prozent
-    public int RepeatMs { get; set; } = 3000; // Wiederholung im Lauf
+    public int DotTravelMs { get; set; } = 50000; // so lange braucht der Punkt einmal übers Bild
+    public double TimePerDiv { get; set; } = 2e-3; // Zeit je Feld, 10 Felder
 
     private static string FilePath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Esp32LogicAnalyzer", "settings.json");

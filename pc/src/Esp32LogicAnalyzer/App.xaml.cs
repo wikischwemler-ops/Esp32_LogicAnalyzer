@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.IO;
 using System.Windows;
 using System.Windows.Media;
@@ -18,6 +18,12 @@ public partial class App : Application
     {
         base.OnStartup(e);
         var w = new MainWindow();
+        if (e.Args.Contains("--snapshot"))
+        {
+            // nur ein Bild speichern: nichts auf dem Bildschirm zeigen und den Fokus nicht nehmen
+            w.ShowActivated = false; w.ShowInTaskbar = false;
+            w.Left = SystemParameters.VirtualScreenLeft - w.Width - 100;
+        }
         w.Show();
         string? snapshot = null;
         (double, double)? view = null, cursor = null;

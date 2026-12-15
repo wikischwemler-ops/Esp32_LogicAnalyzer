@@ -36,9 +36,22 @@ public sealed class WaveformView : FrameworkElement
     /// <summary>Der Nutzer hat gezoomt oder verschoben (nicht bei automatischem Einpassen).</summary>
     public event EventHandler? UserNavigated;
 
-    private double? _sweep;
-    /// <summary>Laufender Punkt wie der Strahl am Oszilloskop (0..1 über die Breite), null = aus.</summary>
-    public double? Sweep { get => _sweep; set { _sweep = value; InvalidateVisual(); } }
+    private DrawingGroup? _picture;     // fertig gezeichnetes Bild, damit der Punkt allein wandern kann
+    private bool _dirty = true;
+    private double? _dot;
+
+    /// <summary>Lebenszeichen bei gleichbleibendem Signal: Punkt auf jeder Kennlinie, 0 = rechts, 1 = links, null = aus.</summary>
+    public double? Dot
+    {
+        set { if (_dot == value) return; _dot = value; InvalidateVisual(); } // nur der Punkt wandert
+    }
+
+    /// <summary>Inhalt neu zeichnen.</summary>
+    private void Redraw()
+    {
+        _dirty = true;
+        InvalidateVisual();
+    }
 
     public WaveformView()
     {
@@ -55,9 +68,12 @@ public sealed class WaveformView : FrameworkElement
 
     /// <summary>Rand links und rechts, um den die Ansicht über Anfang und Ende hinaus verschoben werden kann.</summary>
     private double Margin => VisibleSamples * 0.04;
-    public double MinViewStart => -Margin;
+    public double MinViewStart => _capture == null ? 0 : Math.Min(-Margin, FitStart);
     public double MaxViewStart => _capture == null ? 0 : Math.Max(-Margin, _capture.Length - VisibleSamples + Margin);
-    private const double FitShare = 0.94; // „Alles“ zeigt die Aufnahme mit 3 % Rand je Seite
+    /// <summary>Zeit je Feld (10 Felder über die Breite).</summary>
+    public double TimePerDiv => _capture == null ? 0 : TimeBase.Nearest(VisibleSamples / TimeBase.Divisions / _capture.SampleRate);
+    private void SetTimePerDiv(double t) => _spp = t * TimeBase.Divisions * _capture!.SampleRate / TraceWidth;
+    private double FitStart => -(VisibleSamples - _capture!.Length) / 2;
     public bool CursorsOn => _cursorsOn;
     public double CursorA => _cursorA;
     public double CursorB => _cursorB;
@@ -77,7 +93,7 @@ public sealed class WaveformView : FrameworkElement
         InvalidateMeasure();
     }
 
-    public void Refresh() { InvalidateMeasure(); InvalidateVisual(); }
+    public void Refresh() { InvalidateMeasure(); Redraw(); }
 
     protected override Size MeasureOverride(Size available)
     {
@@ -101,36 +117,39 @@ public sealed class WaveformView : FrameworkElement
     public void ZoomFit()
     {
         if (_capture == null) return;
-        _spp = Math.Max(_capture.Length / (TraceWidth * FitShare), 1.0 / 64);
-        _viewStart = -(VisibleSamples - _capture.Length) / 2;
+        SetTimePerDiv(TimeBase.Fit(_capture.Duration)); // volle 10 Felder
+        _viewStart = FitStart;
         Changed();
     }
 
-    public void ZoomAt(double factor, double xPixel)
+    /// <summary>Eine Stufe der Zeitbasis (1-2-5) feiner oder gröber; der Punkt unter xPixel bleibt stehen.</summary>
+    public void ZoomAt(bool finer, double xPixel)
     {
         if (_capture == null) return;
+        double next = finer ? TimeBase.Finer(TimePerDiv) : TimeBase.Coarser(TimePerDiv);
+        if (next > TimeBase.Fit(_capture.Duration) * 1.01) next = TimeBase.Fit(_capture.Duration);
+        if (next * TimeBase.Divisions * _capture.SampleRate / TraceWidth < 1.0 / 64) return;
         double anchor = _viewStart + (xPixel - NameWidth) * _spp;
-        double maxSpp = Math.Max(_capture.Length / (TraceWidth * FitShare), 1.0 / 64);
-        _spp = Math.Clamp(_spp / factor, 1.0 / 64, maxSpp);
+        SetTimePerDiv(next);
         _viewStart = anchor - (xPixel - NameWidth) * _spp;
         Clamp();
         Changed();
         UserNavigated?.Invoke(this, EventArgs.Empty);
     }
 
-    public void Zoom(double factor)
+    public void Zoom(bool finer)
     {
         double x = NameWidth + TraceWidth / 2;
         if (_capture is { TriggerIndex: >= 0 } c && X(c.TriggerIndex) is var tx && tx >= NameWidth && tx <= NameWidth + TraceWidth)
             x = tx; // Trigger bleibt beim Zoomen stehen
-        ZoomAt(factor, x);
+        ZoomAt(finer, x);
     }
 
     /// <summary>Ansicht auf einen Sample-Bereich setzen.</summary>
     public void ShowRange(double from, double to)
     {
         if (_capture == null || to <= from) return;
-        _spp = Math.Max((to - from) / TraceWidth, 1.0 / 64);
+        SetTimePerDiv(TimeBase.Fit((to - from) / _capture.SampleRate));
         _viewStart = from;
         Clamp();
         Changed();
@@ -152,14 +171,14 @@ public sealed class WaveformView : FrameworkElement
             _cursorA = _viewStart + VisibleSamples / 3;
             _cursorB = _viewStart + VisibleSamples * 2 / 3;
         }
-        InvalidateVisual();
+        Redraw();
         CursorsChanged?.Invoke(this, EventArgs.Empty);
     }
 
     public void SetCursorPositions(double a, double b)
     {
         _cursorA = a; _cursorB = b;
-        InvalidateVisual();
+        Redraw();
         CursorsChanged?.Invoke(this, EventArgs.Empty);
     }
 
@@ -171,14 +190,19 @@ public sealed class WaveformView : FrameworkElement
 
     private void Changed()
     {
-        InvalidateVisual();
+        Redraw();
         ViewChanged?.Invoke(this, EventArgs.Empty);
     }
 
     protected override void OnRenderSizeChanged(SizeChangedInfo info)
     {
         base.OnRenderSizeChanged(info);
-        if (info.WidthChanged) { Clamp(); Changed(); }
+        if (info.WidthChanged)
+        {
+            _spp *= Math.Max(10, info.PreviousSize.Width - NameWidth) / TraceWidth; // Zeit je Feld bleibt gleich
+            Clamp(); Changed();
+        }
+        Redraw();
     }
 
     private double X(double sample) => NameWidth + (sample - _viewStart) / _spp;
@@ -210,6 +234,26 @@ public sealed class WaveformView : FrameworkElement
     protected override void OnRender(DrawingContext dc)
     {
         double w = ActualWidth, h = ActualHeight;
+        if (_dirty || _picture == null)
+        {
+            _picture = new DrawingGroup();
+            using (var pdc = _picture.Open()) DrawPicture(pdc, w, h);
+            _picture.Freeze();
+            _dirty = false;
+        }
+        dc.DrawDrawing(_picture);
+        if (_capture == null || _dot is not double dot) return;
+
+        double x = w - dot * TraceWidth;
+        dc.PushClip(new RectangleGeometry(new Rect(NameWidth, 0, Math.Max(0, w - NameWidth), h)));
+        double y = RulerHeight;
+        foreach (int ch in VisibleChannels()) { DrawDot(dc, ch, y, x); y += TraceHeight; }
+        dc.Pop();
+    }
+
+    /// <summary>Das ganze Bild einer Aufnahme.</summary>
+    private void DrawPicture(DrawingContext dc, double w, double h)
+    {
         dc.DrawRectangle(Theme.Background, null, new Rect(0, 0, w, h));
         dc.DrawRectangle(Theme.NamePanel, null, new Rect(0, 0, NameWidth, h));
         if (_capture == null)
@@ -223,15 +267,16 @@ public sealed class WaveformView : FrameworkElement
 
         var traceClip = new RectangleGeometry(new Rect(NameWidth, 0, Math.Max(0, w - NameWidth), h));
         DrawNoData(dc, w, h);
+        dc.PushClip(traceClip);
+        DrawGrid(dc, w, h); // hinter den Signalen
+        dc.Pop();
         double y = RulerHeight;
         foreach (int ch in VisibleChannels())
         {
             double dx0 = Math.Clamp(X(0), NameWidth, w), dx1 = Math.Clamp(X(_capture.Length), NameWidth, w);
             dc.DrawRectangle(Theme.Tint(ch, 0x10), null, new Rect(dx0, y, Math.Max(0, dx1 - dx0), TraceHeight));
-            dc.DrawLine(Theme.RowLine, new Point(NameWidth, y + TraceHeight - 0.5), new Point(w, y + TraceHeight - 0.5));
             dc.PushClip(traceClip);
             DrawChannel(dc, ch, y);
-            if (_sweep is double sw) DrawSweepDot(dc, ch, y, sw);
             dc.Pop();
             DrawChannelName(dc, ch, y);
             y += TraceHeight;
@@ -282,7 +327,7 @@ public sealed class WaveformView : FrameworkElement
         var first = text.Split(' ')[0];
         if (first.StartsWith("0x")) yield return first[2..];                                       // 48
         var last = text.Split(' ')[^1];
-        if (last != text && last.Length <= 3) yield return last;                                  // \r
+        if (last != text && last.Length <= 3 && last != "'") yield return last;                                  // \r
     }
 
     /// <summary>Vor dem ersten und nach dem letzten Sample gibt es keine Daten: grau abdecken und beschriften.</summary>
@@ -338,24 +383,13 @@ public sealed class WaveformView : FrameworkElement
         if (info.Length > 0) DrawText(dc, info, NameWidth + 8, y + 3, Theme.TextDim, 11.5, maxWidth: Math.Max(10, w - NameWidth - 16));
     }
 
-    /// <summary>Punkt in Kanalfarbe auf der Kurve, mit kurzem verblassendem Schweif.</summary>
-    private void DrawSweepDot(DrawingContext dc, int ch, double top, double sweep)
+    /// <summary>Kleiner Punkt, nur wenig dicker als die Linie (1,5 px), fährt die Kennlinie ab.</summary>
+    private void DrawDot(DrawingContext dc, int ch, double top, double x)
     {
-        var cap = _capture!;
-        var color = Theme.Channel[ch % 16];
-        double yHigh = top + 7, yLow = top + TraceHeight - 7;
-        for (int k = 4; k >= 0; k--)
-        {
-            double x = NameWidth + (sweep - k * 0.012) * TraceWidth;
-            if (x < NameWidth) continue;
-            long smp = (long)SampleAt(x);
-            if (smp < 0 || smp >= cap.Length) continue;
-            double y = cap.Bit(ch, (int)smp) ? yHigh : yLow;
-            byte a = (byte)(k == 0 ? 0xFF : 0x70 - k * 0x14);
-            var b = new SolidColorBrush(Color.FromArgb(a, color.R, color.G, color.B)); b.Freeze();
-            double r = k == 0 ? 4.5 : 3.5 - k * 0.4;
-            dc.DrawEllipse(b, k == 0 ? Theme.SweepRing : null, new Point(x, y), r, r);
-        }
+        long smp = (long)SampleAt(x);
+        if (smp < 0 || smp >= _capture!.Length) return;
+        double y = _capture.Bit(ch, (int)smp) ? top + 7 : top + TraceHeight - 7;
+        dc.DrawEllipse(Theme.Frozen(Theme.Channel[ch % 16]), null, new Point(x, y), 2, 2);
     }
 
     private void DrawChannel(DrawingContext dc, int ch, double top)
@@ -476,27 +510,59 @@ public sealed class WaveformView : FrameworkElement
         dc.DrawLine(Theme.CursorB, new Point(xb, RulerHeight), new Point(xb, h));
     }
 
+    /// <summary>
+    /// Punktiertes Raster wie am Oszilloskop: senkrecht 10 Felder je Bildbreite, gezählt ab dem Trigger,
+    /// waagerecht je Kanal eine Bezugslinie genau auf Low: Das Signal liegt bei Low darauf und hebt sich bei High ab.
+    /// </summary>
+    private void DrawGrid(DrawingContext dc, double w, double h)
+    {
+        double half = HalfStep ? TraceWidth / TimeBase.Divisions / 2 : 0;
+        foreach (var (x, _) in DivisionLines())
+        {
+            dc.DrawLine(Theme.Grid, new Point(x, RulerHeight), new Point(x, h));
+            if (half > 0) dc.DrawLine(Theme.Grid, new Point(x + half, RulerHeight), new Point(x + half, h));
+        }
+        double y = RulerHeight - 7; // Low-Pegel liegt 7 px über dem unteren Zeilenrand
+        foreach (int _ in VisibleChannels()) // gehört zum Kanal: ausgeblendet = keine Linie
+        {
+            y += TraceHeight;
+            dc.DrawLine(Theme.Grid, new Point(NameWidth, y), new Point(w, y));
+        }
+        // Dekoderzeilen bleiben frei, darunter geht das Raster gleichmäßig weiter
+        for (y += 7 + _decoders.Sum(DecoderHeight) + TraceHeight; y < h; y += 2 * TraceHeight)
+            dc.DrawLine(Theme.Grid, new Point(NameWidth, y), new Point(w, y));
+    }
+
+    /// <summary>2er-Stufen (2 ms, 20 ms …) zusätzlich halbieren: 4 ms, 5 ms, 6 ms statt krummer Fünftel zu 0,4 ms.</summary>
+    private bool HalfStep => TimePerDiv is > 0 and var t && Math.Round(t / Math.Pow(10, Math.Floor(Math.Log10(t) + 1e-9))) == 2;
+
+    /// <summary>Feldlinien im Bild: Pixelposition und Nummer (0 = Trigger bzw. Anfang); eine mehr links für die Unterteilung.</summary>
+    private IEnumerable<(double X, long N)> DivisionLines()
+    {
+        double origin = Math.Max(0, _capture!.TriggerIndex);
+        double step = TimePerDiv * _capture.SampleRate; // Samples je Feld
+        long first = (long)Math.Floor((_viewStart - origin) / step + 1e-6), last = (long)Math.Floor((_viewStart + VisibleSamples - origin) / step + 1e-6);
+        for (long n = first; n <= last; n++) yield return (X(origin + n * step), n);
+    }
+
     private void DrawRuler(DrawingContext dc, double w)
     {
         dc.DrawRectangle(Theme.Ruler, null, new Rect(0, 0, w, RulerHeight));
         dc.DrawLine(Theme.Separator, new Point(0, RulerHeight - 0.5), new Point(w, RulerHeight - 0.5));
         if (_capture == null) return;
         double rate = _capture.SampleRate;
-        double origin = _capture.TriggerIndex >= 0 ? _capture.TriggerIndex : 0;
-        double secPerPx = _spp / rate;
-        double step = NiceStep(secPerPx * 110);
-        double tStart = (_viewStart - origin) / rate, tEnd = tStart + TraceWidth * secPerPx;
-        double t = Math.Ceiling(tStart / step) * step;
-        int digits = Math.Max(0, (int)-Math.Floor(Math.Log10(step)) % 3 + 1);
-        for (; t <= tEnd; t += step)
+        double perDiv = TimePerDiv, divPx = TraceWidth / TimeBase.Divisions;
+        foreach (var (x, n) in DivisionLines())
         {
-            double x = X(t * rate + origin);
             dc.DrawLine(Theme.Tick, new Point(x, RulerHeight - 10), new Point(x, RulerHeight));
-            DrawText(dc, Units.Time(t, digits), x + 3, 3, Theme.TextDim, 11);
-            for (int m = 1; m < 5; m++)
+            DrawText(dc, Units.Time(n * perDiv), x + 3, 3, Theme.TextDim, 11);
+            int parts = HalfStep ? 4 : 5; // kleine Striche immer auf glatten Werten
+            for (int m = 1; m < parts; m++)
             {
-                double xm = X((t + step * m / 5) * rate + origin);
-                dc.DrawLine(Theme.Tick, new Point(xm, RulerHeight - 4), new Point(xm, RulerHeight));
+                double xm = x + divPx * m / parts;
+                bool middle = HalfStep && m == 2;
+                dc.DrawLine(Theme.Tick, new Point(xm, RulerHeight - (middle ? 10 : 4)), new Point(xm, RulerHeight));
+                if (middle && divPx >= 110) DrawText(dc, Units.Time((n + 0.5) * perDiv), xm + 3, 3, Theme.TextDim, 11);
             }
         }
         if (_capture.TriggerIndex >= 0)
@@ -520,7 +586,8 @@ public sealed class WaveformView : FrameworkElement
         }
         dc.DrawRectangle(Theme.Ruler, null, new Rect(0, 0, NameWidth, RulerHeight));
         dc.DrawLine(Theme.Separator, new Point(NameWidth - 0.5, 0), new Point(NameWidth - 0.5, RulerHeight));
-        DrawText(dc, Units.Frequency(rate) + " · " + Units.Count(_capture.Length), 10, 8, Theme.TextDim, 11, maxWidth: NameWidth - 14);
+        DrawText(dc, Units.Time(perDiv) + "/Feld", 10, 0, Theme.Text, 12, maxWidth: NameWidth - 14);
+        DrawText(dc, Units.Frequency(rate) + " · " + Units.Count(_capture.Length), 10, 14, Theme.TextDim, 10.5, maxWidth: NameWidth - 14);
         if (_cursorsOn)
         {
             DrawCursorFlag(dc, X(_cursorA), "A", Theme.CursorA.Brush);
@@ -533,13 +600,6 @@ public sealed class WaveformView : FrameworkElement
         if (x < NameWidth || x > ActualWidth) return;
         dc.DrawRoundedRectangle(b, null, new Rect(x - 8, RulerHeight - 17, 16, 16), 3, 3);
         DrawText(dc, label, x - 4, RulerHeight - 17, Theme.TextOnColor, 11);
-    }
-
-    private static double NiceStep(double raw)
-    {
-        double exp = Math.Pow(10, Math.Floor(Math.Log10(raw)));
-        double f = raw / exp;
-        return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * exp;
     }
 
     private FormattedText Text(string s, Brush b, double size, bool mono = false) =>
@@ -562,7 +622,7 @@ public sealed class WaveformView : FrameworkElement
         if (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))
             ScrollTo(_viewStart - e.Delta / 120.0 * VisibleSamples / 10);
         else
-            ZoomAt(e.Delta > 0 ? 1.25 : 0.8, Math.Max(p.X, NameWidth));
+            ZoomAt(e.Delta > 0, Math.Max(p.X, NameWidth));
         e.Handled = true;
     }
 
@@ -596,7 +656,7 @@ public sealed class WaveformView : FrameworkElement
             {
                 double s = Math.Clamp(SampleAt(p.X), 0, _capture!.Length);
                 if (_dragCursor == 1) _cursorA = s; else _cursorB = s;
-                InvalidateVisual();
+                Redraw();
                 CursorsChanged?.Invoke(this, EventArgs.Empty);
             }
             else ScrollTo(_dragStartView - (p.X - from.X) * _spp);

@@ -114,7 +114,8 @@ public sealed class SumpDevice : ILogicDevice
         try { return CaptureCore(s, info, progress, ct); }
         catch (OperationCanceledException)
         {
-            _quietAfter = DateTime.UtcNow.AddSeconds(s.TimeoutSeconds + 0.3);
+            // Die Firmware bricht selbst nach 1 s ab (CONFIG_ANALYZER_TIMEOUT), länger muss niemand warten
+            _quietAfter = DateTime.UtcNow.AddSeconds(Math.Min(s.TimeoutSeconds, 1) + 0.3);
             throw;
         }
     }, ct);
