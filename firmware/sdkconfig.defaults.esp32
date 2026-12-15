@@ -50,5 +50,5 @@ CONFIG_ANALYZER_TIMEOUT=1
 CONFIG_ANALYZER_CHANNELS=16
 CONFIG_ANALYZER_PSRAM=0
 
-# Testsignale (Selbstdiagnose, ohne Drahtbruecke): GPIO23 = Kanal 10 = UART 115200 "Hallo ESP32", GPIO22 = Kanal 9 = Takt 1 kHz
+# Testsignale (Selbstdiagnose, ohne Drahtbruecke): GPIO23 = Kanal 10 = UART 115200 "Hello" + "World", GPIO22 = Kanal 9 = Takt 1 kHz
 CONFIG_LA_TESTSIGNAL=y

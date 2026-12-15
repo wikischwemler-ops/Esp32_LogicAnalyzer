@@ -39,7 +39,7 @@ cd firmware
 pio run -e esp32-4mb -t upload --upload-port COMx
 ```
 SUMP läuft hier über die USB-Buchse (UART0, 921600 Baud). Zum Testen ohne Schaltung sendet die Firmware selbst Signale:
-GPIO23 = Kanal 10 gibt alle 500 ms „Hallo ESP32“ mit 115200 Baud aus, GPIO22 = Kanal 9 einen Takt mit 1 kHz.
+GPIO23 = Kanal 10 gibt alle 500 ms zwei Pakete mit 115200 Baud aus, „Hello“ und 0,8 ms danach „World“ (zum Ausprobieren des Triggers GPIO23 mit einem Draht auf GPIO4 = D0 legen), GPIO22 = Kanal 9 einen Takt mit 1 kHz.
 Abschalten mit `CONFIG_LA_TESTSIGNAL=n` in `firmware/sdkconfig.defaults.esp32`; danach die erzeugte `firmware/sdkconfig.esp32-4mb` löschen, sonst bleibt die alte Einstellung.
 
 | Kanal | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 |
@@ -74,7 +74,7 @@ Open-Source-Oberflächen für Logic Analyzer. Kein fremder Code, eigene Gestaltu
 *Zwei Cursor messen ein UART-Zeichen: 86,8 µs = 10 Bit bei 115200 Baud.*
 
 ![Aufnahme vom ESP32](docs/images/esp32-board.png)
-*Aufnahme vom normalen ESP32 (Testsignal der Firmware auf D0): 8 Signale mit je einer punktierten Bezugslinie auf Low; das Datenpaket des erkannten UART (115200 Baud) steht direkt unter D0.*
+*Aufnahme vom normalen ESP32 (Testsignal der Firmware auf D0, zwei Pakete „Hello“ und „World“, Trigger auf die erste fallende Flanke): 8 Signale mit je einer punktierten Bezugslinie auf Low; das Datenpaket des erkannten UART (115200 Baud) steht direkt unter D0.*
 
 - **Geräte:** Demo-Gerät ohne Hardware, ESP32 über COM (SUMP, 921600 Baud) oder über WLAN (Websocket `ws://<IP>/la/ws`). Beim Start und beim Aufklappen der Geräteliste fragt die App alle COM-Ports mit dem SUMP-Kennungsbefehl ab und wählt einen gefundenen Logic Analyzer selbst aus.
 - **Sprache:** Die Oberfläche ist Englisch (Standard) oder Deutsch, umschaltbar oben rechts, auch im laufenden Betrieb. Die Bilder zeigen Englisch, dieser Text nennt die deutschen Namen: Erkennen = Detect, Dekoder = Decoders, Kanäle = Channels, Zeit/Feld = Time/div, Speicher = Memory, Einzel = Single, Stopp = Stop.

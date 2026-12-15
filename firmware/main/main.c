@@ -13,8 +13,9 @@ static const char *TAG = "la_main";
 #ifdef CONFIG_LA_TESTSIGNAL
 #include "driver/uart.h"
 #include "driver/ledc.h"
+#include "esp_rom_sys.h"
 
-// Testsignale: UART1 sendet "Hallo ESP32" alle 500 ms, LEDC gibt 1 kHz aus.
+// Testsignale: UART1 sendet alle 500 ms zwei Pakete, "Hello" und 0,8 ms danach "World"; LEDC gibt 1 kHz aus.
 // Per Drahtbruecke auf einen Analysatoreingang legen und in der PC-App ansehen.
 static void test_uart_task(void *arg)
 {
@@ -25,7 +26,11 @@ static void test_uart_task(void *arg)
     uart_param_config(UART_NUM_1, &cfg);
     uart_set_pin(UART_NUM_1, CONFIG_LA_TEST_UART_TX_PIN, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE);
     while (1) {
-        uart_write_bytes(UART_NUM_1, "Hallo ESP32\r\n", 13);
+        // Pause kurz genug, dass beide Pakete bei 200 us/Feld in ein Bild passen; der Trigger rastet auf "Hello" ein
+        uart_write_bytes(UART_NUM_1, "Hello", 5);
+        uart_wait_tx_done(UART_NUM_1, pdMS_TO_TICKS(100));
+        esp_rom_delay_us(800);
+        uart_write_bytes(UART_NUM_1, "World", 5);
         vTaskDelay(pdMS_TO_TICKS(500));
     }
 }
