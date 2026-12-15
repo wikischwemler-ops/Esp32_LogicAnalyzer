@@ -171,11 +171,6 @@
         <!-- Werkzeugleiste, Zeile 1: Aufnehmen -->
         <Border DockPanel.Dock="Top" Background="White" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="8,7">
             <DockPanel LastChildFill="True">
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button Style="{StaticResource Tool}" Content="Öffnen" Click="Open_Click" ToolTip="Aufnahme öffnen (Strg+O)"/>
-                    <Button Style="{StaticResource Tool}" Content="Speichern" Click="Save_Click" ToolTip="Aufnahme speichern (Strg+S)"/>
-                    <Button Style="{StaticResource Tool}" Content="VCD" Click="ExportVcd_Click" ToolTip="Als Value Change Dump exportieren (Strg+E)"/>
-                </StackPanel>
                 <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock Style="{StaticResource Label}" Text="Gerät"/>
                     <ComboBox x:Name="DeviceBox" Width="190" SelectionChanged="DeviceBox_SelectionChanged" DropDownOpened="DeviceBox_DropDownOpened"
@@ -185,10 +180,12 @@
                                  ToolTip="IP-Adresse oder Name des ESP32 im WLAN" TextChanged="HostBox_TextChanged"/>
                     </Border>
                     <Rectangle Style="{StaticResource Divider}"/>
-                    <TextBlock Style="{StaticResource Label}" Text="Samples"/>
-                    <ComboBox x:Name="SamplesBox" Width="78"/>
-                    <TextBlock Style="{StaticResource Label}" Text="Rate"/>
-                    <ComboBox x:Name="RateBox" Width="88"/>
+                    <TextBlock Style="{StaticResource Label}" Text="Zeit/Feld"/>
+                    <ComboBox x:Name="TimeBox" Width="82" SelectionChanged="TimeBox_SelectionChanged"
+                              ToolTip="Zeitbasis wie am Oszilloskop: Das Bild ist 10 Felder breit. Die Abtastrate stellt sich passend ein."/>
+                    <TextBlock Style="{StaticResource Label}" Text="Speicher"/>
+                    <ComboBox x:Name="SamplesBox" Width="78" SelectionChanged="SamplesBox_SelectionChanged"
+                              ToolTip="Höchstens so viele Samples je Bild. Mehr Speicher = höhere Abtastrate, aber längere Übertragung (20 k etwa 0,5 s)."/>
                     <Rectangle Style="{StaticResource Divider}"/>
                     <TextBlock Style="{StaticResource Label}" Text="Trigger"/>
                     <ComboBox x:Name="TriggerBox" Width="68"/>
@@ -215,10 +212,9 @@
                                      ToolTip="Einzel: wartet auf die Trigger-Flanke, nimmt genau einmal auf und hält an."/>
                     </StackPanel>
                     <ComboBox x:Name="RepeatBox" Width="70" Margin="0,0,8,0"
-                              ToolTip="Wiederholung im Lauf: so oft kommt höchstens ein neues Bild.">
-                        <ComboBoxItem Content="0,5 s" Tag="500"/>
-                        <ComboBoxItem Content="1 s" Tag="1000"/>
-                        <ComboBoxItem Content="3 s" Tag="3000" IsSelected="True"/>
+                              ToolTip="Auffrischung im Lauf: So lange dauert ein neues Bild, es baut sich von rechts nach links auf.">
+                        <ComboBoxItem Content="1 s" Tag="1000" IsSelected="True"/>
+                        <ComboBoxItem Content="3 s" Tag="3000"/>
                         <ComboBoxItem Content="5 s" Tag="5000"/>
                     </ComboBox>
                     <Button x:Name="RunButton" Style="{StaticResource Primary}" Content="▶ Start" Click="Run_Click"
@@ -230,6 +226,12 @@
 
         <!-- Werkzeugleiste, Zeile 2: Auswerten und Ansicht -->
         <Border DockPanel.Dock="Top" Background="#FFFAFBFC" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="8,4">
+            <DockPanel LastChildFill="True">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Style="{StaticResource Tool}" Content="Öffnen" Click="Open_Click" ToolTip="Aufnahme öffnen (Strg+O)"/>
+                    <Button Style="{StaticResource Tool}" Content="Speichern" Click="Save_Click" ToolTip="Aufnahme speichern (Strg+S)"/>
+                    <Button Style="{StaticResource Tool}" Content="VCD" Click="ExportVcd_Click" ToolTip="Als Value Change Dump exportieren (Strg+E)"/>
+                </StackPanel>
             <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
                 <Button Style="{StaticResource Accent}" Content="Erkennen" Click="Detect_Click"
                         ToolTip="UART, I²C und SPI in der Aufnahme suchen und dekodieren – Pins, Baudrate und SPI-Modus werden selbst erkannt. Pins festlegen: Doppelklick auf die Kopfzeile des Dekoders."/>
@@ -243,8 +245,9 @@
                                   ToolTip="Nach jeder Aufnahme die ganze Aufnahme zeigen. Aus: Zoom und Position bleiben stehen."/>
                 <ToggleButton x:Name="CursorToggle" Style="{StaticResource ToolToggle}" Content="Cursor" Click="Cursor_Click" ToolTip="Zwei Messcursor ein/aus (C)"/>
                 <TextBlock Style="{StaticResource Label}" Margin="14,0,0,0"
-                           Text="Mausrad: zoomen · Ziehen: verschieben · Doppelklick auf Kanal/Dekoder: bearbeiten"/>
+                           Text="Mausrad: Zeit/Feld · Ziehen: verschieben · Doppelklick: bearbeiten"/>
             </WrapPanel>
+            </DockPanel>
         </Border>
 
         <!-- Statuszeile -->

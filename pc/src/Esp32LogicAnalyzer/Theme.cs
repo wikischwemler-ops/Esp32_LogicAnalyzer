@@ -10,6 +10,7 @@ internal static class Theme
     public static readonly Brush Ruler = Frozen(Color.FromRgb(0xF6, 0xF7, 0xF9));
     /// <summary>Bereich ohne Daten (vor dem ersten bzw. nach dem letzten Sample).</summary>
     public static readonly Brush NoData = Frozen(Color.FromRgb(0xEC, 0xEE, 0xF2));
+    public static readonly Pen RefreshEdge = FrozenPen(Color.FromRgb(0x8A, 0x93, 0xA3), 1);
     public static readonly Pen SweepRing = FrozenPen(Colors.White, 1.5);
     public static readonly Brush DecoderBand = Frozen(Color.FromRgb(0xFA, 0xFB, 0xFC));
     public static readonly Brush Text = Frozen(Color.FromRgb(0x1F, 0x24, 0x2E));
@@ -19,7 +20,7 @@ internal static class Theme
     public static readonly Pen Tick = FrozenPen(Color.FromRgb(0x9A, 0xA1, 0xAD), 1);
     public static readonly Pen Separator = FrozenPen(Color.FromRgb(0xDD, 0xE1, 0xE7), 1);
     public static readonly Pen RowLine = FrozenPen(Color.FromArgb(0x60, 0xDD, 0xE1, 0xE7), 1);
-    public static readonly Pen Grid = FrozenPen(Color.FromArgb(0x40, 0xC8, 0xCD, 0xD5), 1, true);
+    public static readonly Pen Grid = FrozenPen(Color.FromArgb(0x90, 0xB4, 0xBB, 0xC6), 1, true);
     public static readonly Pen Trigger = FrozenPen(Color.FromRgb(0xD3, 0x2F, 0x2F), 2, false);
     public static readonly Brush TriggerMark = Frozen(Color.FromRgb(0xD3, 0x2F, 0x2F));
     public static readonly Pen CursorA = FrozenPen(Color.FromRgb(0x0E, 0x8F, 0xA3), 1.5);

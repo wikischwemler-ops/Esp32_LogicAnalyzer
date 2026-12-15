@@ -231,6 +231,23 @@ public class DecoderTests
         Assert.DoesNotContain(inst.Result, a => a.Kind == AnnotationKind.Error);
     }
 
+    [Theory] // zu grob abgetastet: lieber keine Baudrate als eine falsche
+    [InlineData(40e3)]
+    [InlineData(100e3)]
+    [InlineData(200e3)]
+    public void Uart_raet_keine_Baudrate_bei_zu_kleiner_Abtastrate(double rate)
+    {
+        const double fine = 10e6;
+        var w = new SignalWriter(new ushort[200_000], fine);
+        w.Uart(0, 1000, 115200, Encoding.ASCII.GetBytes("Hallo ESP32\r\n"));
+        int step = (int)(fine / rate);
+        var s = Enumerable.Range(0, w.Samples.Length / step).Select(i => w.Samples[i * step]).ToArray();
+        var inst = new DecoderInstance(new UartDecoder());
+        inst.Channels["rx"] = 0;
+        inst.Run(new Capture(s, rate, 8));
+        Assert.NotNull(inst.Error);
+    }
+
     [Fact] // Dauertakt plus ein rauschender offener Eingang ist kein I²C
     public void Dauertakt_mit_Stoerimpulsen_ist_kein_I2c()
     {
@@ -348,6 +365,36 @@ public class DecoderTests
         var spi = Make("spi", new() { ["clk"] = 3, ["mosi"] = 4, ["miso"] = 5, ["cs"] = 6 });
         spi.Run(cap);
         Assert.Equal(["0x9F", "0x00", "0x00"], spi.Result.Where(a => a.Row == 0).Select(a => a.Text));
+    }
+}
+
+public class TimeBaseTests
+{
+    private static readonly double[] Rates = [5e3, 10e3, 20e3, 50e3, 100e3, 200e3, 500e3, 1e6, 2e6, 5e6, 10e6, 20e6];
+
+    [Theory] // 10 Felder sind immer die ganze Aufnahme
+    [InlineData(2e-3, 1e6, 20_000)]
+    [InlineData(5e-3, 200e3, 10_000)]
+    [InlineData(50e-6, 20e6, 10_000)]
+    [InlineData(50e-3, 20e3, 10_000)]
+    public void Rate_passt_zur_Zeit_je_Feld(double perDiv, double rate, int count) =>
+        Assert.Equal((rate, count), TimeBase.Choose(perDiv, 20_000, Rates));
+
+    [Fact]
+    public void Unmoegliche_Zeitbasis_liefert_null()
+    {
+        Assert.Null(TimeBase.Choose(1, 20_000, Rates));     // selbst 5 kHz bräuchten 50 k Samples
+        Assert.Null(TimeBase.Choose(1e-7, 20_000, Rates));  // nur 20 Samples
+    }
+
+    [Fact]
+    public void Stufen_1_2_5()
+    {
+        Assert.Equal(2e-3, TimeBase.Fit(0.02));
+        Assert.Equal(5e-3, TimeBase.Fit(0.021));
+        Assert.Equal(1e-3, TimeBase.Finer(2e-3));
+        Assert.Equal(5e-3, TimeBase.Coarser(2e-3));
+        Assert.Equal(2e-3, TimeBase.Nearest(2.0001e-3));
     }
 }
 
