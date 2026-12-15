@@ -8,6 +8,9 @@ public sealed class FakeSumpStream(int channels, Func<int, ushort> sample) : Str
     private readonly ConcurrentQueue<byte> _out = new();
     private readonly List<byte> _in = [];
     public int ReadCount { get; private set; }
+    /// <summary>So viele der nächsten Aufnahmen verlieren Bytes.</summary>
+    public int LossyCaptures { get; set; }
+    public int Captures { get; private set; }
     public uint Divider { get; private set; }
     public uint TriggerMask { get; private set; }
     public uint TriggerValues { get; private set; }
@@ -41,6 +44,8 @@ public sealed class FakeSumpStream(int channels, Func<int, ushort> sample) : Str
                         _out.Enqueue((byte)s);
                         if (channels > 8) _out.Enqueue((byte)(s >> 8));
                     }
+                    Captures++;
+                    if (LossyCaptures > 0) { LossyCaptures--; for (int i = 0; i < 7; i++) _out.TryDequeue(out _); }
                     break;
             }
         }

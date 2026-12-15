@@ -45,6 +45,19 @@ public class SumpTests
     public void Triggertext_wird_gelesen(string text, string? hex) =>
         Assert.Equal(hex, TextTrigger.Parse(text) is { } b ? Convert.ToHexString(b) : null);
 
+    [Fact] // verlorene Bytes: nicht bis zum Trigger-Zeitlimit hängen, sondern gleich neu aufnehmen
+    public async Task Verlorene_Bytes_werden_schnell_bemerkt_und_wiederholt()
+    {
+        var fake = new FakeSumpStream(16, i => (ushort)(i & 1)) { LossyCaptures = 2 };
+        await using var dev = new SumpDevice(fake, "Test") { StallTimeout = TimeSpan.FromMilliseconds(100) };
+        await dev.ConnectAsync(default);
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var cap = await dev.CaptureAsync(new CaptureSettings(1000, 1e6, TimeoutSeconds: 3600), null, default);
+        Assert.Equal(1000, cap.Length);
+        Assert.Equal(3, fake.Captures);
+        Assert.True(sw.Elapsed.TotalSeconds < 5);
+    }
+
     [Theory]
     [InlineData("72 6C 64", "726C64")]
     [InlineData("726c64", "726C64")]
