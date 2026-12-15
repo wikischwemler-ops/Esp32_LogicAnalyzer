@@ -11,7 +11,7 @@ Logic Analyzer auf einem ESP32-S3 mit der offenen Firmware [ok-home/logic_analyz
 
 ## Inhalt
 - `logic_analyzer/`: Quellcode von [ok-home/logic_analyzer](https://github.com/ok-home/logic_analyzer) (MIT-Lizenz, siehe `logic_analyzer/LICENSE`), als Git-Subtree übernommen, Stand `bfb15c2` vom 20.11.2026. Es ist eine ESP-IDF-Komponente mit Beispielprojekt in `logic_analyzer/logic_analyzer_example`.
-  Eigene Änderungen darin (beim `subtree pull` auf Konflikte achten): Vorlauf (Pre-Trigger) für den ESP32 in `logic_analyzer_hal/esp32/logic_analyzer_ll.c` und `logic_analyzer_hal/logic_analyzer_hal.c`, SUMP-Auswertung von `delayCount` und Kennung `0.01-pre` in `logic_analyzer_sump/logic_analyzer_sump.c`.
+  Eigene Änderungen darin (beim `subtree pull` auf Konflikte achten): Vorlauf (Pre-Trigger) für den ESP32 in `logic_analyzer_hal/esp32/logic_analyzer_ll.c` und `logic_analyzer_hal/logic_analyzer_hal.c`, SUMP-Auswertung von `delayCount` und Kennung `0.02-text-pre` in `logic_analyzer_sump/logic_analyzer_sump.c`.
 
 Auf neueren Stand bringen:
 ```
@@ -39,7 +39,7 @@ cd firmware
 pio run -e esp32-4mb -t upload --upload-port COMx
 ```
 SUMP läuft hier über die USB-Buchse (UART0, 921600 Baud). Zum Testen ohne Schaltung sendet die Firmware selbst Signale:
-GPIO23 = Kanal 10 gibt alle 500 ms „Hallo ESP32“ mit 115200 Baud aus, GPIO22 = Kanal 9 einen Takt mit 1 kHz.
+GPIO23 = Kanal 10 gibt alle 500 ms den Satz „Hello World, this is packet 0“ mit 115200 Baud aus, die Zahl zählt von 0 bis 9 (zum Ausprobieren des Triggers GPIO23 mit einem Draht auf GPIO4 = D0 legen), GPIO22 = Kanal 9 einen Takt mit 1 kHz.
 Abschalten mit `CONFIG_LA_TESTSIGNAL=n` in `firmware/sdkconfig.defaults.esp32`; danach die erzeugte `firmware/sdkconfig.esp32-4mb` löschen, sonst bleibt die alte Einstellung.
 
 | Kanal | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 |
@@ -73,13 +73,18 @@ Open-Source-Oberflächen für Logic Analyzer. Kein fremder Code, eigene Gestaltu
 ![Messcursor](docs/images/uart-cursor.png)
 *Zwei Cursor messen ein UART-Zeichen: 86,8 µs = 10 Bit bei 115200 Baud.*
 
-![Aufnahme vom ESP32](docs/images/esp32-board.png)
-*Aufnahme vom normalen ESP32 (Testsignal der Firmware auf D0): 8 Signale mit je einer punktierten Bezugslinie auf Low; das Datenpaket des erkannten UART (115200 Baud) steht direkt unter D0.*
+![Ganzer Satz vom ESP32](docs/images/esp32-satz.png)
+*Laufende Aufnahme vom normalen ESP32 (Testsignal der Firmware auf D0), Trigger auf die fallende Flanke: 8 Signale mit je einer punktierten Bezugslinie auf Low, die UART-Daten (115200 Baud) direkt unter D0.*
+
+![Trigger auf eine Zeichenfolge](docs/images/esp32-board.png)
+*Dasselbe Signal mit Trigger „Text“ auf „packet 7“: Gezeigt wird nur noch dieses Paket, die Triggerlinie steht am Anfang der Zeichenfolge.*
 
 - **Geräte:** Demo-Gerät ohne Hardware, ESP32 über COM (SUMP, 921600 Baud) oder über WLAN (Websocket `ws://<IP>/la/ws`). Beim Start und beim Aufklappen der Geräteliste fragt die App alle COM-Ports mit dem SUMP-Kennungsbefehl ab und wählt einen gefundenen Logic Analyzer selbst aus.
 - **Sprache:** Die Oberfläche ist Englisch (Standard) oder Deutsch, umschaltbar oben rechts, auch im laufenden Betrieb. Die Bilder zeigen Englisch, dieser Text nennt die deutschen Namen: Erkennen = Detect, Dekoder = Decoders, Kanäle = Channels, Zeit/Feld = Time/div, Speicher = Memory, Einzel = Single, Stopp = Stop.
 - **Aufnahme wie am Oszilloskop:** **Zeit/Feld** (5 µs bis 50 ms, das Bild ist 10 Felder breit, mit punktiertem Raster und je Kanal einer Bezugslinie auf Low; die höchste passende Abtastrate stellt sich selbst ein), **Speicher** (höchstens so viele Samples je Bild; mehr Speicher = höhere Rate, aber längere Übertragung), Trigger auf einen Kanal mit steigender oder fallender Flanke und **Trigger-Position** (0–90 % der Aufnahme liegen vor dem Trigger, Vorlauf). Betriebsart **Auto** (laufend; kommt in etwa 1 s keine Flanke, wird trotzdem aufgenommen), **Normal** (laufend, nur bei Trigger) oder **Einzel** (einmal bei Trigger). Im Lauf kommt alle 5 s eine neue Aufnahme. Sieht das Signal gleich aus wie eben, fährt auf jeder Kennlinie ein kleiner Punkt langsam von rechts nach links: Daran sieht man, dass trotzdem neu aufgenommen wird. Neben Start stellt man ein, wie lange er einmal übers Bild braucht (50 / 100 / 200 / 300 s, Standard 100 s, bei jeder Zeitbasis gleich). Ändert sich das Signal, verschwindet er. Änderungen an Trigger, Zeit/Feld usw. wirken sofort. Mausrad und ＋/－ stellen die Zeit je Feld in 1-2-5-Stufen. Zoomen und Verschieben geht während des Laufs; der Trigger bleibt dabei an seiner Stelle, und anhalten kann nur **■ Stopp** (Übertragungsfehler werden gemeldet, der Lauf geht weiter). Unten zählt „● läuft · n“ die Aufnahmen – so sieht man auch bei gleichem Signal, dass es live ist. **Autoscale** (zweite Zeile): jede Aufnahme ganz zeigen; Zoomen schaltet es aus. Die Zeitachse zählt ab dem Trigger (rote Linie mit „T“).
 - **Vorlauf in der Firmware (normaler ESP32):** Die DMA schreibt dauernd im Kreis; nach dem Trigger läuft sie nur noch so lange, bis der Rest der Aufnahme da ist. Die Firmware sucht die Flanke danach in den Daten und schneidet das Fenster so aus, dass sie genau an der gewählten Stelle liegt. Der S3 kann das noch nicht; die App merkt das an der Kennung und legt den Trigger dann an den Anfang.
+- **Trigger auf eine Zeichenfolge:** im Trigger-Menü statt steigend/fallend „Text“ wählen, Zeichenfolge eintippen, Eingabetaste (höchstens 32 Zeichen, auch `\r`, `\n` und `\x41`; Groß und klein zählt). Voraussetzung: Auf dem Trigger-Kanal ist ein UART erkannt (8 Datenbits, keine Parität, Ruhepegel high). Am normalen ESP32 liest ein zweiter UART-Baustein die Leitung ständig mit und löst selbst aus, beim Warten geht deshalb kein Paket verloren. Andere Firmware (auch ESP32-S3) kann das nicht; dort nimmt die App laufend auf und sucht im PC, Pakete zwischen zwei Aufnahmen werden dabei verpasst.
+- **Herauszoomen über die Aufnahme hinaus** verlängert im Lauf die Aufnahme um eine Stufe (bei Bedarf mit mehr Speicher), solange die Abtastrate für die Dekoder reicht.
 - **Erkennen:** sucht UART, I²C und SPI in der Aufnahme und legt die Dekoder an (höchstens 8) – Pins, UART-Baudrate und SPI-Modus werden aus dem Signal bestimmt. Im Dauerlauf ohne Dekoder geschieht das selbst. Wird nur ab und zu gesendet und ist im Bild gerade nichts, lauscht die App eine halbe Sekunde auf allen Kanälen, stellt den Trigger auf die gefundene Leitung (fallende Flanke) und zeigt das Paket. Einen selbst gewählten Trigger ändert nur der Knopf „Erkennen“. Pins lassen sich festlegen (Doppelklick auf die Kopfzeile des Dekoders, je Pin „Auto“ oder ein Kanal); der Rest wird weiter gesucht.
 - **Ansicht:** Zoom mit Mausrad an der Mausposition, Ziehen zum Verschieben, Shift+Mausrad, Knöpfe ＋/－/Alles, zwei Cursor mit Δt und 1/Δt
 - **Dekoder:** UART (Baudrate auto oder fest, Datenbits, Parität, Stoppbits, Ruhepegel), I²C (Start, Stopp, Adresse, ACK/NACK), SPI (Modus auto oder 0–3, MSB/LSB, Wortbreite, CS)

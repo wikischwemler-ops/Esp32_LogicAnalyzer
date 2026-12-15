@@ -19,6 +19,8 @@ public sealed class Capture
     public int ChannelCount { get; }
     /// <summary>Sample-Index des Triggers, -1 = kein Trigger.</summary>
     public long TriggerIndex { get; }
+    /// <summary>Hier beginnt sicher ein UART-Zeichen (Text-Trigger), -1 = unbekannt.</summary>
+    public long FrameStart { get; init; } = -1;
     public int Length => Samples.Length;
     public double Duration => Length / SampleRate;
 

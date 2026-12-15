@@ -13,6 +13,7 @@ set( priv_require
     esp_wifi 
     nvs_flash 
     esp_mm
+    esp_timer
     esp_psram 
     )
 

@@ -8,10 +8,11 @@ public sealed record CaptureSettings(
     int TriggerChannel = -1,
     bool TriggerRising = true,
     int TimeoutSeconds = 20,
-    int PreTriggerSamples = 0); // Vorlauf: so viele Samples vor dem Trigger (Gerät muss es können)
+    int PreTriggerSamples = 0, // Vorlauf: so viele Samples vor dem Trigger (Gerät muss es können)
+    TextTrigger? Text = null); // Trigger auf Zeichenfolge statt Flanke (Gerät muss es können)
 
 /// <summary>Was das Gerät über sich meldet.</summary>
-public sealed record DeviceInfo(string Name, int Channels, double MaxSampleRate, long MaxSamples, bool PreTrigger = false);
+public sealed record DeviceInfo(string Name, int Channels, double MaxSampleRate, long MaxSamples, bool PreTrigger = false, bool TextTrigger = false);
 
 public interface ILogicDevice : IAsyncDisposable
 {

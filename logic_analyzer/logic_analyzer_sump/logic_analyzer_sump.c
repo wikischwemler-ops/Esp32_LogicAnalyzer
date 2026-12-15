@@ -63,6 +63,8 @@ static void sump_capture_and_send_samples()
     la_cfg.trigger_edge = first_trigger_val ? GPIO_INTR_POSEDGE : GPIO_INTR_NEGEDGE;
     // SUMP: delayCount = Samples nach dem Trigger, der Rest ist Vorlauf
     la_cfg.pretrigger_samples = (first_trigger_pin >= 0 && delayCount > 0 && delayCount < readCount) ? readCount - delayCount : 0;
+    // Text-Trigger: beliebig lange warten, der PC bricht mit SUMP_RESET ab
+    la_cfg.meashure_timeout = (la_cfg.trigger_text_len > 0 && la_cfg.pretrigger_samples > 0) ? portMAX_DELAY : LA_DEFAULT_TiMEOUT;
     int err = start_logic_analyzer(&la_cfg);
     if (err)
     {
@@ -164,6 +166,7 @@ static void logic_analyzer_sump_task(void *arg)
     logic_analyzer_get_hw_param(&la_hw);
 
     logic_analyzer_serial_init();
+    logic_analyzer_warmup();
 
     while (1)
     {
@@ -193,6 +196,18 @@ static void sump_cmd_parser(uint8_t cmdByte)
     switch (cmdByte)
     {
     case SUMP_RESET:
+        logic_analyzer_abort_text_wait();
+        break;
+    case SUMP_SET_TEXT_BAUD:
+        sump_getCmd4(cmd.u_cmd8);
+        la_cfg.trigger_text_baud = cmd.u_cmd32;
+        la_cfg.trigger_text_len = 0;
+        break;
+    case SUMP_ADD_TEXT_BYTES:
+        sump_getCmd4(cmd.u_cmd8);
+        for (int i = 1; i <= cmd.u_cmd8[0] && i < 4; i++)
+            if (la_cfg.trigger_text_baud > 0 && la_cfg.trigger_text_len < LA_TRIGGER_TEXT_MAX)
+                la_cfg.trigger_text[la_cfg.trigger_text_len++] = cmd.u_cmd8[i];
         break;
     case SUMP_QUERY:
         sump_write_data((uint8_t *)"1ALS", 4);
@@ -275,7 +290,7 @@ static void sump_get_metadata()
     /* firmware version */
     sump_writeByte((uint8_t)0x02);
 #ifdef CONFIG_IDF_TARGET_ESP32
-    sump_write_data((uint8_t *)"0.01-pre", 9); // "-pre": kann Vorlauf (delayCount < readCount)
+    sump_write_data((uint8_t *)"0.02-text-pre", 14); // "-pre": kann Vorlauf (delayCount < readCount), "-text": Text-Trigger
 #else
     sump_write_data((uint8_t *)"0.00", 5);
 #endif

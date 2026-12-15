@@ -96,7 +96,11 @@ ESP_STATIC_ASSERT(sizeof(dmadesc_t) == 16, "dma_descriptor_align8_t should occup
      *  post_desc + 1 Deskriptoren, dann hält die Aufnahme an und der Task wird geweckt.
      */
     void logic_analyzer_ll_config_ring(int *data_pins, int sample_rate, int channels, la_frame_t *frame, int desc_bytes);
-    esp_err_t logic_analyzer_ll_init_ring_isr(TaskHandle_t task, int pin_trigger, int trigger_edge, uint32_t arm_at, uint32_t post_desc);
+    esp_err_t logic_analyzer_ll_init_ring_isr(TaskHandle_t task, int pin_trigger, int trigger_edge, uint32_t arm_at, uint32_t post_desc,
+                                              const uint8_t *text, int text_len, int text_baud);
+    void logic_analyzer_ll_warmup(void);               // einmal vor der ersten Aufnahme
+    int logic_analyzer_ll_ring_triggered(void);        // 1 = Trigger war schon da
+    uint32_t logic_analyzer_ll_ring_trigger_us(void);  // Text-Trigger: µs nach dem Deskriptor trig_cnt
     void logic_analyzer_ll_deinit_ring_isr(void);
     /** Zählerstände (fertige Deskriptoren) beim Scharfschalten, beim Trigger und beim Anhalten */
     void logic_analyzer_ll_ring_result(uint32_t *arm_cnt, uint32_t *trig_cnt, uint32_t *stop_cnt);

@@ -12,6 +12,7 @@ internal sealed class Settings
     public int Samples { get; set; } = 100_000;
     public string? Folder { get; set; }
     public int TriggerPosition { get; set; } = 10; // Vorlauf in Prozent
+    public string TriggerText { get; set; } = ""; // Zeichenfolge für den Text-Trigger
     public int DotCrossingMs { get; set; } = 100_000; // so lange braucht der Punkt einmal übers Bild, gleich bei jeder Zeitbasis
     public double TimePerDiv { get; set; } = 2e-3; // Zeit je Feld, 10 Felder
 

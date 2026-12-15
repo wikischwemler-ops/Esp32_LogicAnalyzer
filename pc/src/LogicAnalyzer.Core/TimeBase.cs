@@ -34,4 +34,18 @@ public static class TimeBase
         int count = (int)Math.Round(rate * window);
         return count < minSamples ? null : (rate, count);
     }
+
+    /// <summary>
+    /// Herauszoomen über die Aufnahme hinaus: nächstgröbere Stufe und der Speicher dafür. Der Speicher wächst nur,
+    /// wenn die Abtastrate sonst unter <paramref name="needRate"/> fiele. null, wenn es nicht weiter geht.
+    /// </summary>
+    public static (double PerDiv, int Memory)? Longer(double perDiv, int memory, IEnumerable<double> steps, IEnumerable<int> memories,
+        IReadOnlyCollection<double> rates, double needRate)
+    {
+        double next = steps.Where(s => s > perDiv * 1.01).DefaultIfEmpty(0).Min();
+        if (next <= 0) return null;
+        foreach (int m in memories.Where(m => m >= memory).Order())
+            if (Choose(next, m, rates) is { } c && c.Rate >= needRate) return (next, m);
+        return null;
+    }
 }
