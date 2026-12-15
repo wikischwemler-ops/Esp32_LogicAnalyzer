@@ -1,4 +1,5 @@
-﻿using System.Text;
+﻿using static LogicAnalyzer.Core.Loc;
+using System.Text;
 
 namespace LogicAnalyzer.Core.Devices;
 
@@ -115,7 +116,7 @@ public sealed class SignalWriter(ushort[] samples, double sampleRate)
 /// <summary>Gerät ohne Hardware: erzeugt UART, I²C, SPI und Takte.</summary>
 public sealed class DemoDevice : ILogicDevice
 {
-    public string DisplayName => "Demo-Gerät";
+    public string DisplayName => "Demo";
     public DeviceInfo? Info { get; private set; }
 
     public Task<DeviceInfo> ConnectAsync(CancellationToken ct)
@@ -126,7 +127,7 @@ public sealed class DemoDevice : ILogicDevice
 
     public async Task<Capture> CaptureAsync(CaptureSettings s, IProgress<string>? progress, CancellationToken ct)
     {
-        progress?.Report("Erzeuge Demo-Signale …");
+        progress?.Report(Tr("Erzeuge Demo-Signale …"));
         await Task.Delay(150, ct);
         return await Task.Run(() => s.TriggerChannel >= 0 ? Triggered(s) : Generate(s.SampleCount, s.SampleRate), ct);
     }

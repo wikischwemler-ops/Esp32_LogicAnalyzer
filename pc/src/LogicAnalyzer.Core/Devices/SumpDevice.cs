@@ -1,4 +1,5 @@
-﻿using System.IO.Ports;
+﻿using static LogicAnalyzer.Core.Loc;
+using System.IO.Ports;
 using System.Text;
 
 namespace LogicAnalyzer.Core.Devices;
@@ -29,7 +30,7 @@ public sealed class SumpDevice : ILogicDevice
             RtsEnable = false,
         };
         try { port.Open(); }
-        catch (Exception e) { port.Dispose(); throw new DeviceException($"{portName} lässt sich nicht öffnen: {e.Message}", e); }
+        catch (Exception e) { port.Dispose(); throw new DeviceException(TrF($"{portName} lässt sich nicht öffnen: {e.Message}"), e); }
         return new SumpDevice(port.BaseStream, portName, port);
     }
 
@@ -89,14 +90,14 @@ public sealed class SumpDevice : ILogicDevice
         var id = ReadExact(4, TimeSpan.FromSeconds(2), ct);
         string ids = Encoding.ASCII.GetString(id);
         if (ids != "1ALS" && ids != "1SLO")
-            throw new DeviceException($"Unbekannte Antwort auf Kennung: „{ids}“");
+            throw new DeviceException(TrF($"Unbekannte Antwort auf Kennung: „{ids}“"));
 
         Write([SumpProtocol.Metadata]);
         var meta = SumpProtocol.ParseMetadata(ReadMetadata(ct));
         int channels = meta.Probes > 0 ? meta.Probes : 8;
         int bps = channels > 8 ? 2 : 1;
         long maxSamples = meta.SampleMemoryBytes > 0 ? meta.SampleMemoryBytes / bps : 0;
-        Info = new DeviceInfo(string.IsNullOrEmpty(meta.Name) ? "SUMP-Gerät" : meta.Name, channels,
+        Info = new DeviceInfo(string.IsNullOrEmpty(meta.Name) ? Tr("SUMP-Gerät") : meta.Name, channels,
             meta.MaxSampleRate > 0 ? meta.MaxSampleRate : SumpProtocol.BaseClock, maxSamples,
             PreTrigger: meta.Firmware.EndsWith("-pre", StringComparison.Ordinal)); // Firmware meldet Vorlauf
         return Info;
@@ -107,7 +108,7 @@ public sealed class SumpDevice : ILogicDevice
 
     public Task<Capture> CaptureAsync(CaptureSettings s, IProgress<string>? progress, CancellationToken ct) => Task.Run(() =>
     {
-        var info = Info ?? throw new DeviceException("Nicht verbunden");
+        var info = Info ?? throw new DeviceException(Tr("Nicht verbunden"));
         var wait = _quietAfter - DateTime.UtcNow;
         if (wait > TimeSpan.Zero) Thread.Sleep(wait);
         DrainUntilQuiet(TimeSpan.FromMilliseconds(60), TimeSpan.FromSeconds(5));
@@ -126,12 +127,12 @@ public sealed class SumpDevice : ILogicDevice
         if (!info.PreTrigger) s = s with { PreTriggerSamples = 0 }; // ältere Firmware: Trigger immer am Anfang
         foreach (var cmd in SumpProtocol.CaptureCommands(s with { SampleCount = count }, info.Channels))
             Write(cmd);
-        progress?.Report(s.TriggerChannel >= 0 ? "Warte auf Trigger …" : "Nehme auf …");
+        progress?.Report(s.TriggerChannel >= 0 ? Tr("Warte auf Trigger …") : Tr("Nehme auf …"));
 
         int bps = info.Channels > 8 ? 2 : 1;
         // Wartezeit auf den Trigger + Übertragung (10 Bit je Byte)
         var budget = TimeSpan.FromSeconds(s.TimeoutSeconds + 0.5 + count * bps * 10.0 / DefaultBaud * 2);
-        var raw = ReadExact(count * bps, budget, ct, n => progress?.Report($"Empfange {n * 100L / (count * bps)} %"));
+        var raw = ReadExact(count * bps, budget, ct, n => progress?.Report(TrF($"Empfange {n * 100L / (count * bps)} %")));
         var samples = SumpProtocol.UnpackReversed(raw, info.Channels, count);
         double rate = SumpProtocol.RateFromDivider(SumpProtocol.Divider(s.SampleRate));
         int pre = s.TriggerChannel >= 0 && count <= 0x40000 ? SumpProtocol.PreTrigger(count, s.PreTriggerSamples) : 0;
@@ -203,8 +204,8 @@ public sealed class SumpDevice : ILogicDevice
             ct.ThrowIfCancellationRequested();
             if (DateTime.UtcNow > end)
                 throw got == 0
-                    ? new NoDataException("Keine Antwort vom Gerät (Zeitüberschreitung)")
-                    : new DeviceException($"Übertragung unvollständig: {got} von {count} Byte");
+                    ? new NoDataException(Tr("Keine Antwort vom Gerät (Zeitüberschreitung)"))
+                    : new DeviceException(TrF($"Übertragung unvollständig: {got} von {count} Byte"));
             int n;
             try { n = _stream.Read(buf, got, count - got); }
             catch (TimeoutException) { continue; }

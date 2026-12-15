@@ -1,4 +1,5 @@
-﻿using System.IO;
+﻿using static LogicAnalyzer.Core.Loc;
+using System.IO;
 using System.IO.Ports;
 using System.Text;
 using System.Windows;
@@ -25,8 +26,8 @@ public partial class MainWindow : Window
     private static readonly double[] TimeSteps =
         [5e-6, 10e-6, 20e-6, 50e-6, 100e-6, 200e-6, 500e-6, 1e-3, 2e-3, 5e-3, 10e-3, 20e-3, 50e-3];
 
-    private const string DemoItem = "Demo-Gerät";
-    private const string WlanItem = "WLAN (Websocket)";
+    private const string DemoItem = "Demo";
+    private const string WlanItem = "Wi-Fi (WebSocket)";
     private const string FoundSuffix = " – Logic Analyzer";
     // COM-Port -> true, wenn dort ein SUMP-Gerät geantwortet hat (false: geprüft, keine Antwort)
     private readonly Dictionary<string, bool> _probed = [];
@@ -51,6 +52,12 @@ public partial class MainWindow : Window
         WindowStartupLocation = WindowStartupLocation.Manual;
         Width = Math.Min(Width, area.Width); Height = Math.Min(Height, area.Height);
         Left = area.Left + (area.Width - Width) / 2; Top = area.Top + (area.Height - Height) / 2;
+        if (_settings.Device == "WLAN (Websocket)") _settings.Device = WlanItem; // Name bis Dezember 2026
+        English = _settings.Language != "de";
+        LanguageBox.SelectedIndex = English ? 0 : 1;
+        ApplyLanguage();
+        Status(Tr("Bereit"));
+        LanguageBox.SelectionChanged += (_, _) => SwitchLanguage(LanguageBox.SelectedIndex == 0);
         FillDevices();
         FillLists(null);
         Loaded += async (_, _) => await ScanPortsAsync(selectFound: true);
@@ -72,6 +79,42 @@ public partial class MainWindow : Window
         Closing += (_, _) => { SaveSettings(); _runCts?.Cancel(); };
         PreviewKeyDown += Window_PreviewKeyDown;
         UpdateTitle();
+    }
+
+    // ---------- Sprache ----------
+
+    // deutsche Texte aus dem XAML, beim ersten Durchgang gemerkt
+    private readonly List<(Action<string> Set, string German)> _texts = [];
+
+    /// <summary>Alle festen Texte des Fensters in der gewählten Sprache zeigen.</summary>
+    private void ApplyLanguage()
+    {
+        if (_texts.Count == 0) Collect((DependencyObject)Content);
+        foreach (var (set, german) in _texts) set(Tr(german));
+        RunButton.Content = _runCts != null ? Tr("■ Stopp") : Tr("▶ Start");
+    }
+
+    private void Collect(DependencyObject o)
+    {
+        if (o is TextBlock tb && tb != StatusText && tb != CursorText && tb != LampText && tb.Text.Length > 0) _texts.Add((t => tb.Text = t, tb.Text));
+        if (o is ContentControl { Content: string c } cc && cc != RunButton) _texts.Add((t => cc.Content = t, c));
+        if (o is FrameworkElement { ToolTip: string tip } fe) _texts.Add((t => fe.ToolTip = t, tip));
+        foreach (var child in LogicalTreeHelper.GetChildren(o).OfType<DependencyObject>()) Collect(child);
+    }
+
+    /// <summary>Sprache im laufenden Betrieb wechseln; die Aufnahme läuft weiter.</summary>
+    private void SwitchLanguage(bool english)
+    {
+        if (English == english) return;
+        English = english;
+        ApplyLanguage();
+        int trigger = TriggerBox.SelectedIndex;
+        if (TriggerBox.Items.Count > 0) { TriggerBox.Items[0] = Tr("aus"); TriggerBox.SelectedIndex = trigger; }
+        RunDecoders(); // Texte in den Kästchen
+        View.Refresh();
+        UpdateCursorText();
+        Status(Tr("Bereit") + DecoderStatus());
+        SaveSettings();
     }
 
     // ---------- Geräte ----------
@@ -102,7 +145,7 @@ public partial class MainWindow : Window
             var ports = SerialPort.GetPortNames().Distinct()
                 .Where(p => !_probed.ContainsKey(p) && p != _deviceKey).ToList();
             if (ports.Count == 0) return;
-            Status("Suche Logic Analyzer an den COM-Ports …");
+            Status(Tr("Suche Logic Analyzer an den COM-Ports …"));
             var results = await Task.WhenAll(ports.Select(p =>
                 Task.Run(() => (p, ok: SumpDevice.Probe(p, TimeSpan.FromSeconds(1.5))))));
             foreach (var (p, ok) in results) _probed[p] = ok;
@@ -116,8 +159,8 @@ public partial class MainWindow : Window
                 DeviceBox.SelectedItem = DeviceBox.Items.Cast<string>().FirstOrDefault(i => PortOf(i) == pick);
             }
             Status(found.Count > 0
-                ? "Logic Analyzer erkannt: " + string.Join(", ", found)
-                : "Kein Logic Analyzer an den COM-Ports gefunden");
+                ? Tr("Logic Analyzer erkannt: ") + string.Join(", ", found)
+                : Tr("Kein Logic Analyzer an den COM-Ports gefunden"));
         }
         finally { _scanning = false; }
     }
@@ -149,18 +192,18 @@ public partial class MainWindow : Window
         if (key == DemoItem) dev = new DemoDevice();
         else if (key.StartsWith("ws:"))
         {
-            if (key.Length <= 3) throw new DeviceException("Bitte die IP-Adresse des ESP32 eintragen.");
+            if (key.Length <= 3) throw new DeviceException(Tr("Bitte die IP-Adresse des ESP32 eintragen."));
             dev = new WsDevice(key[3..]);
         }
         else dev = SumpDevice.OpenSerial(key);
 
-        Status($"Verbinde mit {dev.DisplayName} …");
+        Status(TrF($"Verbinde mit {dev.DisplayName} …"));
         try
         {
             var info = await dev.ConnectAsync(ct);
             _device = dev; _deviceKey = key;
             FillLists(dev);
-            Status($"Verbunden: {info.Name}, {info.Channels} Kanäle, max. {Units.Frequency(info.MaxSampleRate)}" +
+            Status(TrF($"Verbunden: {info.Name}, {info.Channels} Kanäle, max. {Units.Frequency(info.MaxSampleRate)}") +
                    (info.MaxSamples > 0 ? $", max. {Units.Count(info.MaxSamples)} Samples" : ""));
             return dev;
         }
@@ -185,7 +228,7 @@ public partial class MainWindow : Window
         int channels = info?.Channels ?? 8;
         int keepTrig = TriggerBox.SelectedIndex >= 0 ? TriggerBox.SelectedIndex - 1 : -1;
         TriggerBox.Items.Clear();
-        TriggerBox.Items.Add("aus");
+        TriggerBox.Items.Add(Tr("aus"));
         for (int i = 0; i < Math.Min(channels, 16); i++) TriggerBox.Items.Add($"D{i}");
         TriggerBox.SelectedIndex = keepTrig + 1 < TriggerBox.Items.Count ? keepTrig + 1 : 0;
     }
@@ -234,7 +277,8 @@ public partial class MainWindow : Window
         if (_runCts != null) { _runCts.Cancel(); return; }
         _runCts = new CancellationTokenSource();
         var ct = _runCts.Token;
-        RunButton.Content = "■ Stopp";
+        RunButton.Content = Tr("■ Stopp");
+        RunButton.Tag = "run";
         try
         {
             // Im Dauerlauf kein springender Fortschritt ("Empfange 38 %"), nur die erste Aufnahme zeigt ihn
@@ -266,7 +310,7 @@ public partial class MainWindow : Window
                     if (detect && !_decoders.Any(d => d.Error == null)) DetectProtocols(quiet: true);
                     _filePath = null;
                     UpdateTitle();
-                    Status($"Aufnahme{(Running ? $" {round}" : "")}: {Units.Count(cap.Length)} Samples mit {Units.Frequency(cap.SampleRate)} = {Units.Time(cap.Duration)}{DecoderStatus()}");
+                    Status(TrF($"Aufnahme{(Running ? $" {round}" : "")}: {Units.Count(cap.Length)} Samples mit {Units.Frequency(cap.SampleRate)} = {Units.Time(cap.Duration)}{DecoderStatus()}"));
                     if (await SearchIfNeeded(dev, ct)) { detect = true; continue; } // Trigger sitzt jetzt auf der Leitung: gleich neu aufnehmen
                     if (!Running) break;
                     // ruhiges Bild: alle 5 s eine Aufnahme
@@ -277,23 +321,24 @@ public partial class MainWindow : Window
                 {
                     // Nur der Nutzer stoppt: jeder andere Fehler wird gemeldet, dann geht es weiter
                     failures++;
-                    Status($"Übertragungsfehler ({ex.GetType().Name}: {ex.Message}) – verbinde neu und mache weiter …");
+                    Status(TrF($"Übertragungsfehler ({ex.GetType().Name}: {ex.Message}) – verbinde neu und mache weiter …"));
                     if (_device != null) { await _device.DisposeAsync(); _device = null; _deviceKey = null; }
                     await Task.Delay(Math.Min(3000, 300 * failures), ct);
                 }
             }
         }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested) { Status("Gestoppt"); }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { Status(Tr("Gestoppt")); }
         catch (Exception ex)
         {
-            Status("Fehler: " + ex.Message);
+            Status(Tr("Fehler: ") + ex.Message);
             if (_device != null && ex is DeviceException) { await _device.DisposeAsync(); _device = null; _deviceKey = null; }
         }
         finally
         {
             StopRunIndicator();
             _runCts?.Dispose(); _runCts = null;
-            RunButton.Content = "▶ Start";
+            RunButton.Tag = null;
+            RunButton.Content = Tr("▶ Start");
         }
     }
 
@@ -310,10 +355,10 @@ public partial class MainWindow : Window
             {
                 if (auto)
                 {
-                    Status("Kein Trigger – Auto-Aufnahme …");
+                    Status(Tr("Kein Trigger – Auto-Aufnahme …"));
                     return await dev.CaptureAsync(settings with { TriggerChannel = -1 }, progress, ct);
                 }
-                Status($"Warte auf Trigger an D{settings.TriggerChannel} …");
+                Status(TrF($"Warte auf Trigger an D{settings.TriggerChannel} …"));
             }
         }
     }
@@ -346,7 +391,7 @@ public partial class MainWindow : Window
         catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return false; }
         if (hit == null)
         {
-            Status("Kein Protokoll gefunden: In einer halben Sekunde kam auf keiner Leitung ein UART-, I²C- oder SPI-Paket");
+            Status(Tr("Kein Protokoll gefunden: In einer halben Sekunde kam auf keiner Leitung ein UART-, I²C- oder SPI-Paket"));
             return false;
         }
         TriggerBox.SelectedIndex = hit.Channel + 1;
@@ -377,7 +422,7 @@ public partial class MainWindow : Window
         if (uart && EdgeBox.SelectedIndex != 1)
         {
             EdgeBox.SelectedIndex = 1;
-            Status($"D{ch} ist eine UART-Leitung – Trigger auf fallende Flanke (Startbit) gestellt");
+            Status(TrF($"D{ch} ist eine UART-Leitung – Trigger auf fallende Flanke (Startbit) gestellt"));
         }
     }
 
@@ -402,7 +447,7 @@ public partial class MainWindow : Window
     {
         _rounds = 0; _dotStart = null;
         RunLamp.Visibility = Visibility.Visible;
-        LampText.Text = "läuft";
+        LampText.Text = Tr("läuft");
         _sweepTimer.Tick -= SweepTick; _sweepTimer.Tick += SweepTick;
         _sweepTimer.Start();
     }
@@ -425,14 +470,14 @@ public partial class MainWindow : Window
         // einmal in RepeatMs von rechts nach links, dann von vorn
         View.Dot = _dotStart is { } d ? (DateTime.Now - d).TotalMilliseconds / RepeatMs % 1.0 : null;
         LampDot.Opacity = 0.7 + 0.3 * Math.Cos(DateTime.Now.TimeOfDay.TotalSeconds * Math.PI / 2); // weich, alle 4 s, schont die Augen
-        LampText.Text = $"läuft · {_rounds}";
+        LampText.Text = TrF($"läuft · {_rounds}");
     }
 
     /// <summary>Aufnahme-Einstellungen aus der Leiste, bei jeder Aufnahme neu gelesen.</summary>
     private CaptureSettings CurrentSettings()
     {
         var (rate, count) = TimeBase.Choose(TimePerDiv, Memory, DeviceRates())
-                            ?? throw new DeviceException("Diese Zeitbasis kann das Gerät nicht.");
+                            ?? throw new DeviceException(Tr("Diese Zeitbasis kann das Gerät nicht."));
         int trig = TriggerBox.SelectedIndex - 1;
         // Vorlauf: Anteil der Aufnahme vor dem Trigger (Trigger-Position wie am Oszilloskop)
         int percent = PositionBox.SelectedItem is ComboBoxItem { Tag: string p } ? int.Parse(p) : 0;
@@ -451,22 +496,25 @@ public partial class MainWindow : Window
     }
 
 
+    private const int MaxDecoders = 8; // mehr Zeilen passen nicht übersichtlich unter die Kanäle
+
     /// <summary>
     /// Sucht in der aktuellen Aufnahme nacheinander I²C, SPI und UART auf noch freien Kanälen und fügt
     /// für jeden Fund eine Dekoderzeile hinzu. Die Pins bleiben auf „Auto“ und lassen sich im Dialog festlegen.
     /// </summary>
     private void DetectProtocols(bool quiet)
     {
-        if (_capture == null) { if (!quiet) Status("Erst eine Aufnahme machen, dann erkennen."); return; }
+        if (_capture == null) { if (!quiet) Status(Tr("Erst eine Aufnahme machen, dann erkennen.")); return; }
         var used = new HashSet<int>(_decoders.SelectMany(d => d.Effective.Values).Where(v => v >= 0));
         var found = new List<string>();
-        foreach (var id in new[] { "i2c", "spi", "uart", "uart", "uart" }) // bis zu drei UARTs
+        foreach (var id in new[] { "i2c", "spi" }.Concat(Enumerable.Repeat("uart", MaxDecoders))) // der Rest dürfen UARTs sein
         {
+            if (_decoders.Count >= MaxDecoders) break;
             var d = DecoderRegistry.Find(id)!;
             var inst = DecoderInstance.Auto(d);
             inst.Exclude.UnionWith(used);
             inst.Run(_capture);
-            if (inst.Error != null || inst.Result.Count == 0) continue;
+            if (inst.Error != null || inst.Result.Count == 0) { if (id == "uart") break; continue; }
             _decoders.Add(inst);
             used.UnionWith(inst.Effective.Values.Where(v => v >= 0));
             found.Add($"{d.Name} ({inst.Summary})");
@@ -476,8 +524,8 @@ public partial class MainWindow : Window
         int hidden = found.Count > 0 ? HideQuietChannels(used) : 0;
         View.Refresh();
         if (!quiet || found.Count > 0)
-            Status(found.Count == 0 ? "Kein UART-, I²C- oder SPI-Signal erkannt"
-                : "Erkannt: " + string.Join(", ", found) + (hidden > 0 ? $" · {hidden} ruhige Kanäle ausgeblendet (Kanäle ▾)" : ""));
+            Status(found.Count == 0 ? Tr("Kein UART-, I²C- oder SPI-Signal erkannt")
+                : Tr("Erkannt: ") + string.Join(", ", found) + (hidden > 0 ? TrF($" · {hidden} ruhige Kanäle ausgeblendet (Kanäle ▾)") : ""));
     }
 
     /// <summary>
@@ -506,6 +554,7 @@ public partial class MainWindow : Window
         DetectProtocols(quiet: false);
         if (_filePath != null || _decoders.Any(d => d.Error == null && d.Result.Count > 0)) return;
         _searchNow = true;
+        Status(Tr("Im Bild gerade kein Paket – suche die sendende Leitung …"));
         if (_runCts != null) _changed.TrySetResult();
         else Run_Click(this, new RoutedEventArgs());
     }
@@ -567,7 +616,7 @@ public partial class MainWindow : Window
     {
         var cap = View.Capture;
         if (cap == null) { CursorText.Text = ""; return; }
-        string view = $"{Units.Time(View.TimePerDiv)}/Feld · Bild {Units.Time(View.TimePerDiv * TimeBase.Divisions)}";
+        string view = TrF($"{Units.Time(View.TimePerDiv)}/Feld · Bild {Units.Time(View.TimePerDiv * TimeBase.Divisions)}");
         if (!View.CursorsOn) { CursorText.Text = view; return; }
         double origin = cap.TriggerIndex >= 0 ? cap.TriggerIndex : 0;
         double ta = (View.CursorA - origin) / cap.SampleRate, tb = (View.CursorB - origin) / cap.SampleRate;
@@ -591,18 +640,18 @@ public partial class MainWindow : Window
         if (hit.Kind == HitKind.ChannelName)
         {
             int ch = hit.Index;
-            menu.Items.Add(MenuItem("Umbenennen …", () => RenameChannel(ch)));
-            menu.Items.Add(MenuItem("Ausblenden", () => { _visible[ch] = false; View.Refresh(); }));
-            menu.Items.Add(MenuItem("Nur diesen zeigen", () => ShowOnly([ch])));
+            menu.Items.Add(MenuItem(Tr("Umbenennen …"), () => RenameChannel(ch)));
+            menu.Items.Add(MenuItem(Tr("Ausblenden"), () => { _visible[ch] = false; View.Refresh(); }));
+            menu.Items.Add(MenuItem(Tr("Nur diesen zeigen"), () => ShowOnly([ch])));
             menu.Items.Add(new Separator());
-            menu.Items.Add(MenuItem($"Trigger auf D{ch}, fallende Flanke", () => SetTrigger(ch, rising: false)));
-            menu.Items.Add(MenuItem($"Trigger auf D{ch}, steigende Flanke", () => SetTrigger(ch, rising: true)));
+            menu.Items.Add(MenuItem(TrF($"Trigger auf D{ch}, fallende Flanke"), () => SetTrigger(ch, rising: false)));
+            menu.Items.Add(MenuItem(TrF($"Trigger auf D{ch}, steigende Flanke"), () => SetTrigger(ch, rising: true)));
         }
         else if (hit.Kind == HitKind.DecoderName)
         {
             int d = hit.Index;
-            menu.Items.Add(MenuItem("Bearbeiten …", () => EditDecoder(d)));
-            menu.Items.Add(MenuItem("Entfernen", () => { _decoders.RemoveAt(d); View.Refresh(); }));
+            menu.Items.Add(MenuItem(Tr("Bearbeiten …"), () => EditDecoder(d)));
+            menu.Items.Add(MenuItem(Tr("Entfernen"), () => { _decoders.RemoveAt(d); View.Refresh(); }));
         }
         else return;
         menu.IsOpen = true;
@@ -618,7 +667,7 @@ public partial class MainWindow : Window
 
     private void RenameChannel(int ch)
     {
-        var name = Dialogs.Input(this, "Kanal umbenennen", $"Name für D{ch}:", _names[ch]);
+        var name = Dialogs.Input(this, Tr("Kanal umbenennen"), TrF($"Name für D{ch}:"), _names[ch]);
         if (name == null) return;
         _names[ch] = string.IsNullOrWhiteSpace(name) ? $"D{ch}" : name;
         View.Refresh();
@@ -636,21 +685,21 @@ public partial class MainWindow : Window
             menu.Items.Add(mi);
         }
         menu.Items.Add(new Separator());
-        menu.Items.Add(MenuItem("Nur Kanäle mit Signal", () =>
+        menu.Items.Add(MenuItem(Tr("Nur Kanäle mit Signal"), () =>
         {
             Array.Fill(_visible, true);
             int n = HideQuietChannels(DecoderChannels());
             View.Refresh();
-            Status(n > 0 ? $"{n} Kanäle ohne Flanke ausgeblendet" : "Alle Kanäle haben Flanken");
+            Status(n > 0 ? TrF($"{n} Kanäle ohne Flanke ausgeblendet") : Tr("Alle Kanäle haben Flanken"));
         }));
-        menu.Items.Add(MenuItem("Nur Dekoder- und Trigger-Kanäle", () =>
+        menu.Items.Add(MenuItem(Tr("Nur Dekoder- und Trigger-Kanäle"), () =>
         {
             var keep = DecoderChannels();
             if (TriggerBox.SelectedIndex > 0) keep.Add(TriggerBox.SelectedIndex - 1);
-            if (keep.Count == 0) { Status("Noch keine Dekoder – erst „Erkennen“"); return; }
+            if (keep.Count == 0) { Status(Tr("Noch keine Dekoder – erst „Erkennen“")); return; }
             ShowOnly(keep);
         }));
-        menu.Items.Add(MenuItem("Alle einblenden", () => { Array.Fill(_visible, true); View.Refresh(); }));
+        menu.Items.Add(MenuItem(Tr("Alle einblenden"), () => { Array.Fill(_visible, true); View.Refresh(); }));
         menu.IsOpen = true;
     }
 
@@ -663,7 +712,7 @@ public partial class MainWindow : Window
     {
         for (int c = 0; c < _visible.Length; c++) _visible[c] = keep.Contains(c);
         View.Refresh();
-        Status($"Gezeigt: {string.Join(", ", keep.Order().Select(c => $"D{c}"))} – alle wieder über „Kanäle ▾“");
+        Status(TrF($"Gezeigt: {string.Join(", ", keep.Order().Select(c => $"D{c}"))} – alle wieder über „Kanäle ▾“"));
     }
 
     /// <summary>Trigger auf einen Kanal setzen; der Kanal bleibt sichtbar.</summary>
@@ -673,13 +722,13 @@ public partial class MainWindow : Window
         EdgeBox.SelectedIndex = rising ? 0 : 1;
         _visible[ch] = true;
         View.Refresh();
-        Status($"Trigger auf D{ch}, {(rising ? "steigende" : "fallende")} Flanke. UART im Ruhezustand high: fallende Flanke = Startbit.");
+        Status(TrF($"Trigger auf D{ch}, {(rising ? Tr("steigende") : Tr("fallende"))} Flanke. UART im Ruhezustand high: fallende Flanke = Startbit."));
     }
 
     private void AddDecoder_Click(object sender, RoutedEventArgs e)
     {
         var menu = new ContextMenu { PlacementTarget = (UIElement)sender, Placement = PlacementMode.Bottom };
-        menu.Items.Add(MenuItem("Automatisch erkennen (I²C, SPI, UART)", DetectNow));
+        menu.Items.Add(MenuItem(Tr("Automatisch erkennen (I²C, SPI, UART)"), DetectNow));
         menu.Items.Add(new Separator());
         foreach (var d in DecoderRegistry.All)
         {
@@ -691,6 +740,7 @@ public partial class MainWindow : Window
 
     private void AddDecoder(LogicAnalyzer.Core.Decoders.Decoder d)
     {
+        if (_decoders.Count >= MaxDecoders) { Status(TrF($"Höchstens {MaxDecoders} Dekoder – erst einen entfernen (Rechtsklick auf seine Kopfzeile)")); return; }
         var inst = new DecoderInstance(d);
         int n = _capture?.ChannelCount ?? 8;
         inst.SuggestChannels(_names, n);
@@ -720,7 +770,7 @@ public partial class MainWindow : Window
 
     private void Open_Click(object sender, RoutedEventArgs e)
     {
-        var dlg = new OpenFileDialog { Filter = "Aufnahmen (*.lacap)|*.lacap|Alle Dateien|*.*", InitialDirectory = _settings.Folder };
+        var dlg = new OpenFileDialog { Filter = Tr("Aufnahmen (*.lacap)|*.lacap|Alle Dateien|*.*"), InitialDirectory = _settings.Folder };
         if (dlg.ShowDialog(this) != true) return;
         OpenFile(dlg.FileName);
     }
@@ -728,12 +778,12 @@ public partial class MainWindow : Window
     /// <summary>Beispielsitzung mit benannten Kanälen und drei Dekodern (für Vorführung und Bildschirmfotos).</summary>
     public void LoadDemoSession()
     {
-        string[] demoNames = ["UART TX", "SCL", "SDA", "SCK", "MOSI", "MISO", "CS", "Takt"];
+        string[] demoNames = ["UART TX", "SCL", "SDA", "SCK", "MOSI", "MISO", "CS", Tr("Takt")];
         for (int i = 0; i < demoNames.Length; i++) _names[i] = demoNames[i];
         _decoders.Clear();
         SetCapture(DemoDevice.Generate(100_000, 10e6), keepNames: true);
         DetectProtocols(quiet: true); // Pins, Baudrate und SPI-Modus findet die App selbst
-        Status("Demo-Sitzung geladen" + DecoderStatus());
+        Status(Tr("Demo-Sitzung geladen") + DecoderStatus());
     }
 
     public void ShowSeconds(double from, double to)
@@ -765,18 +815,18 @@ public partial class MainWindow : Window
             _filePath = path;
             _settings.Folder = Path.GetDirectoryName(path);
             UpdateTitle();
-            Status($"Geöffnet: {Path.GetFileName(path)}" + (detect ? DecoderStatus() : ""));
+            Status(TrF($"Geöffnet: {Path.GetFileName(path)}") + (detect ? DecoderStatus() : ""));
         }
-        catch (Exception ex) { Status("Öffnen fehlgeschlagen: " + ex.Message); }
+        catch (Exception ex) { Status(Tr("Öffnen fehlgeschlagen: ") + ex.Message); }
     }
 
     private void Save_Click(object sender, RoutedEventArgs e)
     {
-        if (_capture == null) { Status("Nichts zu speichern"); return; }
+        if (_capture == null) { Status(Tr("Nichts zu speichern")); return; }
         var dlg = new SaveFileDialog
         {
-            Filter = "Aufnahmen (*.lacap)|*.lacap", DefaultExt = CaptureFile.Extension, InitialDirectory = _settings.Folder,
-            FileName = _filePath != null ? Path.GetFileName(_filePath) : $"aufnahme_{DateTime.Now:yyyyMMdd_HHmmss}.lacap",
+            Filter = Tr("Aufnahmen (*.lacap)|*.lacap"), DefaultExt = CaptureFile.Extension, InitialDirectory = _settings.Folder,
+            FileName = _filePath != null ? Path.GetFileName(_filePath) : TrF($"aufnahme_{DateTime.Now:yyyyMMdd_HHmmss}.lacap"),
         };
         if (dlg.ShowDialog(this) != true) return;
         try
@@ -788,27 +838,27 @@ public partial class MainWindow : Window
             _filePath = dlg.FileName;
             _settings.Folder = Path.GetDirectoryName(dlg.FileName);
             UpdateTitle();
-            Status($"Gespeichert: {Path.GetFileName(dlg.FileName)}");
+            Status(TrF($"Gespeichert: {Path.GetFileName(dlg.FileName)}"));
         }
-        catch (Exception ex) { Status("Speichern fehlgeschlagen: " + ex.Message); }
+        catch (Exception ex) { Status(Tr("Speichern fehlgeschlagen: ") + ex.Message); }
     }
 
     private void ExportVcd_Click(object sender, RoutedEventArgs e)
     {
-        if (_capture == null) { Status("Nichts zu exportieren"); return; }
+        if (_capture == null) { Status(Tr("Nichts zu exportieren")); return; }
         var dlg = new SaveFileDialog
         {
             Filter = "Value Change Dump (*.vcd)|*.vcd", DefaultExt = ".vcd", InitialDirectory = _settings.Folder,
-            FileName = Path.GetFileNameWithoutExtension(_filePath ?? $"aufnahme_{DateTime.Now:yyyyMMdd_HHmmss}") + ".vcd",
+            FileName = Path.GetFileNameWithoutExtension(_filePath ?? TrF($"aufnahme_{DateTime.Now:yyyyMMdd_HHmmss}")) + ".vcd",
         };
         if (dlg.ShowDialog(this) != true) return;
         try
         {
             using var w = new StreamWriter(dlg.FileName, false, new UTF8Encoding(false)) { NewLine = "\n" };
             VcdExport.Write(w, _capture, _names);
-            Status($"Exportiert: {Path.GetFileName(dlg.FileName)}");
+            Status(TrF($"Exportiert: {Path.GetFileName(dlg.FileName)}"));
         }
-        catch (Exception ex) { Status("Export fehlgeschlagen: " + ex.Message); }
+        catch (Exception ex) { Status(Tr("Export fehlgeschlagen: ") + ex.Message); }
     }
 
     /// <summary>Schreibt die aktuelle Aufnahme ohne Dialog als VCD (Startoption --export-vcd).</summary>
@@ -850,6 +900,7 @@ public partial class MainWindow : Window
     private void SaveSettings()
     {
         _settings.Device = PortOf(DeviceBox.SelectedItem as string);
+        _settings.Language = English ? "en" : "de";
         _settings.Host = HostBox.Text.Trim();
         if (SamplesBox.SelectedItem is ComboBoxItem { Tag: int c }) _settings.Samples = c;
         if (PositionBox.SelectedItem is ComboBoxItem { Tag: string pos }) _settings.TriggerPosition = int.Parse(pos);

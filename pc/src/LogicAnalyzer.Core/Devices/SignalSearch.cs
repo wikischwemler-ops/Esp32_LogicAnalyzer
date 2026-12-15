@@ -1,3 +1,4 @@
+﻿using static LogicAnalyzer.Core.Loc;
 using LogicAnalyzer.Core.Decoders;
 
 namespace LogicAnalyzer.Core.Devices;
@@ -19,7 +20,7 @@ public static class SignalSearch
     public static async Task<Hit?> FindAsync(ILogicDevice dev, IReadOnlyCollection<string> decoderIds, IReadOnlySet<int> exclude,
         IProgress<string>? progress, CancellationToken ct)
     {
-        var info = dev.Info ?? throw new DeviceException("Nicht verbunden");
+        var info = dev.Info ?? throw new DeviceException(Tr("Nicht verbunden"));
         bool Can(double hz) => hz <= info.MaxSampleRate && dev.SupportsRate(hz);
         int memory = (int)Math.Min(info.MaxSamples > 0 ? info.MaxSamples : 50_000, 50_000);
 
@@ -28,7 +29,7 @@ public static class SignalSearch
 
         for (int pass = 0; pass < 2; pass++) // die Sendepause kann etwas länger sein als das Fenster
         {
-            progress?.Report("Suche die sendende Leitung …");
+            progress?.Report(Tr("Suche die sendende Leitung …"));
             Capture overview;
             try { overview = await dev.CaptureAsync(new CaptureSettings((int)(listen * ListenSeconds), listen, -1, false, 2), null, ct); }
             catch (NoDataException) { continue; }
@@ -36,7 +37,7 @@ public static class SignalSearch
             var candidates = Candidates(overview, exclude);
             foreach (int ch in candidates)
             {
-                progress?.Report($"Auf D{ch} wird gesendet – prüfe das Protokoll …");
+                progress?.Report(TrF($"Auf D{ch} wird gesendet – prüfe das Protokoll …"));
                 // schnell zuerst: zu grob abgetastet sähe ein schnelles Signal wie ein anderes aus
                 foreach (double rate in new[] { 10e6, 1e6, 100e3 }.Where(Can))
                 {

@@ -1,3 +1,4 @@
+﻿using static LogicAnalyzer.Core.Loc;
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
@@ -63,7 +64,7 @@ public sealed class WsDevice : ILogicDevice
         var b = new UriBuilder(host) { Scheme = "ws" };
         if (b.Path is "" or "/") b.Path = "/la/ws";
         _uri = b.Uri;
-        DisplayName = "WLAN " + _uri.Host;
+        DisplayName = "Wi-Fi " + _uri.Host;
     }
 
     public string DisplayName { get; }
@@ -77,7 +78,7 @@ public sealed class WsDevice : ILogicDevice
             t.CancelAfter(TimeSpan.FromSeconds(5));
             try { await _ws.ConnectAsync(_uri, t.Token); }
             catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
-            { throw new DeviceException($"Keine Verbindung zu {_uri}: {e.Message}", e); }
+            { throw new DeviceException(TrF($"Keine Verbindung zu {_uri}: {e.Message}"), e); }
         }
         _loopCts = new CancellationTokenSource();
         _ = Task.Run(() => ReceiveLoop(_loopCts.Token));
@@ -99,26 +100,26 @@ public sealed class WsDevice : ILogicDevice
             else if (row.StartsWith("pin") && int.TryParse(row[3..], out var ch) && int.TryParse(val, out var g))
                 _channelGpio[ch] = g;
         }
-        Info = new DeviceInfo("ESP32 (WLAN)", channels, maxRate > 0 ? maxRate : 80e6, maxSamples);
+        Info = new DeviceInfo(Tr("ESP32 (WLAN)"), channels, maxRate > 0 ? maxRate : 80e6, maxSamples);
         return Info;
     }
 
     public async Task<Capture> CaptureAsync(CaptureSettings s, IProgress<string>? progress, CancellationToken ct)
     {
-        var info = Info ?? throw new DeviceException("Nicht verbunden");
+        var info = Info ?? throw new DeviceException(Tr("Nicht verbunden"));
         while (_inbox.Reader.TryRead(out _)) { }
         int gpio = s.TriggerChannel >= 0 && _channelGpio.TryGetValue(s.TriggerChannel, out var g) ? g : -1;
         foreach (var m in WsProtocol.CaptureMessages(s, info.Channels, gpio))
             await SendText(m, ct);
-        progress?.Report(gpio >= 0 ? "Warte auf Trigger …" : "Nehme auf …");
+        progress?.Report(gpio >= 0 ? Tr("Warte auf Trigger …") : Tr("Nehme auf …"));
 
         int count = s.SampleCount; double rate = s.SampleRate;
         var deadline = DateTime.UtcNow.AddSeconds(s.TimeoutSeconds + 30);
         while (true)
         {
             var left = deadline - DateTime.UtcNow;
-            if (left <= TimeSpan.Zero) throw new DeviceException("Zeitüberschreitung bei der Aufnahme");
-            var msg = await Next(left, ct) ?? throw new DeviceException("Zeitüberschreitung bei der Aufnahme");
+            if (left <= TimeSpan.Zero) throw new DeviceException(Tr("Zeitüberschreitung bei der Aufnahme"));
+            var msg = await Next(left, ct) ?? throw new DeviceException(Tr("Zeitüberschreitung bei der Aufnahme"));
             if (msg.Binary != null)
             {
                 var samples = SamplePacking.Unpack(msg.Binary, info.Channels, count);
@@ -129,14 +130,14 @@ public sealed class WsDevice : ILogicDevice
             if (hdr == null && row == "smp00" && int.TryParse(val, out var n)) count = n;
             else if (hdr == null && row == "clk00" && double.TryParse(val, out var r)) rate = r;
             else if (text.Contains(" err", StringComparison.OrdinalIgnoreCase) || text.StartsWith("Error"))
-                throw new DeviceException("Gerät meldet: " + text);
+                throw new DeviceException(Tr("Gerät meldet: ") + text);
             else if (!text.StartsWith('{')) progress?.Report(text);
         }
     }
 
     private async Task SendText(string text, CancellationToken ct)
     {
-        if (_ws == null) throw new DeviceException("Nicht verbunden");
+        if (_ws == null) throw new DeviceException(Tr("Nicht verbunden"));
         await _ws.SendAsync(Encoding.UTF8.GetBytes(text), WebSocketMessageType.Text, true, ct);
     }
 
@@ -146,7 +147,7 @@ public sealed class WsDevice : ILogicDevice
         t.CancelAfter(timeout);
         try { return await _inbox.Reader.ReadAsync(t.Token); }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return null; }
-        catch (ChannelClosedException) { throw new DeviceException("Verbindung getrennt"); }
+        catch (ChannelClosedException) { throw new DeviceException(Tr("Verbindung getrennt")); }
     }
 
     private async Task ReceiveLoop(CancellationToken ct)

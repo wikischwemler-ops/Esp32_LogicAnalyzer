@@ -1,4 +1,5 @@
-﻿namespace LogicAnalyzer.Core.Decoders;
+﻿using static LogicAnalyzer.Core.Loc;
+namespace LogicAnalyzer.Core.Decoders;
 
 public enum AnnotationKind { Data, Address, Control, Ack, Error }
 
@@ -211,13 +212,13 @@ public sealed class DecoderInstance(Decoder decoder)
                     Result = Decoder.Decode(capture, Effective, Options);
                     return;
                 }
-                if (found == null) throw new InvalidOperationException($"Kein {Decoder.Name}-Signal in dieser Aufnahme");
+                if (found == null) throw new InvalidOperationException(TrF($"Kein {Decoder.Name}-Signal in dieser Aufnahme"));
                 foreach (var key in map.Keys.ToList())
                     if (map[key] == AutoChannel) map[key] = found.TryGetValue(key, out var v) ? v : -1;
             }
             foreach (var c in Decoder.Channels.Where(c => !c.Optional))
                 if (!map.TryGetValue(c.Key, out var v) || v < 0 || v >= capture.ChannelCount)
-                    throw new InvalidOperationException($"Kanal „{c.Label}“ fehlt");
+                    throw new InvalidOperationException(TrF($"Kanal „{c.Label}“ fehlt"));
             Effective = map;
             Result = Decoder.Decode(capture, map, Options);
             Summary = Decoder.Summary(capture, map, Options);

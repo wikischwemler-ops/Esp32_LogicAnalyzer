@@ -1,4 +1,5 @@
-﻿using System.Globalization;
+﻿using static LogicAnalyzer.Core.Loc;
+using System.Globalization;
 
 namespace LogicAnalyzer.Core.Decoders;
 
@@ -169,13 +170,13 @@ public sealed class SpiDecoder : Decoder
         string mode = Opt(options, "mode");
         if (mode == "auto") mode = DetectMode(c, clk, mosi, miso, cs).ToString(CultureInfo.InvariantCulture);
         string D(int v) => v >= 0 ? $"D{v}" : "–";
-        return $"CLK {D(clk)} · MOSI {D(mosi)} · MISO {D(miso)} · CS {D(cs)} · Modus {mode}";
+        return $"CLK {D(clk)} · MOSI {D(mosi)} · MISO {D(miso)} · CS {D(cs)} · {Tr("Modus")} {mode}";
     }
 
     public override List<Annotation> Decode(Capture c, IReadOnlyDictionary<string, int> channels, IReadOnlyDictionary<string, string> options)
     {
         int clk = Ch(channels, "clk"), mosi = Ch(channels, "mosi"), miso = Ch(channels, "miso"), cs = Ch(channels, "cs");
-        if (mosi < 0 && miso < 0) throw new InvalidOperationException("MOSI oder MISO zuordnen");
+        if (mosi < 0 && miso < 0) throw new InvalidOperationException(Tr("MOSI oder MISO zuordnen"));
         string modeText = Opt(options, "mode");
         int mode = modeText == "auto" ? DetectMode(c, clk, mosi, miso, cs) : int.Parse(modeText, CultureInfo.InvariantCulture);
         bool msbFirst = Opt(options, "order") == "MSB zuerst";

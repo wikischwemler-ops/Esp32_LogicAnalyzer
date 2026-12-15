@@ -7,6 +7,7 @@ namespace Esp32LogicAnalyzer;
 internal sealed class Settings
 {
     public string? Device { get; set; }
+    public string Language { get; set; } = "en"; // "en" oder "de"
     public string Host { get; set; } = "";
     public int Samples { get; set; } = 100_000;
     public string? Folder { get; set; }
