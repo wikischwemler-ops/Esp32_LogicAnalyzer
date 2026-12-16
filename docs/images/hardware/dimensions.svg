@@ -47,23 +47,23 @@
 <circle cx="-48.26" cy="25.4" r=".5" fill="#12303a"/>
 <circle cx="-50.80" cy="25.4" r=".5" fill="#12303a"/>
 <circle cx="-53.34" cy="25.4" r=".5" fill="#12303a"/>
-<rect x="19.38" y="-1.29" width="8.9" height="27.979999999999997" fill="#c9d6da" stroke="#12303a" stroke-width=".25"/>
-<circle cx="15.0" cy="3.81" r=".5" fill="#12303a"/>
-<circle cx="17.54" cy="3.81" r=".5" fill="#12303a"/>
-<circle cx="15.0" cy="6.35" r=".5" fill="#12303a"/>
-<circle cx="17.54" cy="6.35" r=".5" fill="#12303a"/>
-<circle cx="15.0" cy="8.89" r=".5" fill="#12303a"/>
-<circle cx="17.54" cy="8.89" r=".5" fill="#12303a"/>
-<circle cx="15.0" cy="11.43" r=".5" fill="#12303a"/>
-<circle cx="17.54" cy="11.43" r=".5" fill="#12303a"/>
-<circle cx="15.0" cy="13.97" r=".5" fill="#12303a"/>
-<circle cx="17.54" cy="13.97" r=".5" fill="#12303a"/>
-<circle cx="15.0" cy="16.51" r=".5" fill="#12303a"/>
-<circle cx="17.54" cy="16.51" r=".5" fill="#12303a"/>
-<circle cx="15.0" cy="19.05" r=".5" fill="#12303a"/>
-<circle cx="17.54" cy="19.05" r=".5" fill="#12303a"/>
-<circle cx="15.0" cy="21.59" r=".5" fill="#12303a"/>
-<circle cx="17.54" cy="21.59" r=".5" fill="#12303a"/>
+<rect x="22.10" y="-1.29" width="8.9" height="27.979999999999997" fill="#c9d6da" stroke="#12303a" stroke-width=".25"/>
+<circle cx="17.72" cy="3.81" r=".5" fill="#12303a"/>
+<circle cx="20.259999999999998" cy="3.81" r=".5" fill="#12303a"/>
+<circle cx="17.72" cy="6.35" r=".5" fill="#12303a"/>
+<circle cx="20.259999999999998" cy="6.35" r=".5" fill="#12303a"/>
+<circle cx="17.72" cy="8.89" r=".5" fill="#12303a"/>
+<circle cx="20.259999999999998" cy="8.89" r=".5" fill="#12303a"/>
+<circle cx="17.72" cy="11.43" r=".5" fill="#12303a"/>
+<circle cx="20.259999999999998" cy="11.43" r=".5" fill="#12303a"/>
+<circle cx="17.72" cy="13.97" r=".5" fill="#12303a"/>
+<circle cx="20.259999999999998" cy="13.97" r=".5" fill="#12303a"/>
+<circle cx="17.72" cy="16.51" r=".5" fill="#12303a"/>
+<circle cx="20.259999999999998" cy="16.51" r=".5" fill="#12303a"/>
+<circle cx="17.72" cy="19.05" r=".5" fill="#12303a"/>
+<circle cx="20.259999999999998" cy="19.05" r=".5" fill="#12303a"/>
+<circle cx="17.72" cy="21.59" r=".5" fill="#12303a"/>
+<circle cx="20.259999999999998" cy="21.59" r=".5" fill="#12303a"/>
 <circle cx="-53.0" cy="-5.3" r="1.6" fill="#fff" stroke="#12303a" stroke-width=".3"/>
 <line x1="-55.600" y1="-5.300" x2="-50.400" y2="-5.300" stroke="#4f6a73" stroke-width="0.12" />
 <line x1="-53.000" y1="-7.900" x2="-53.000" y2="-2.700" stroke="#4f6a73" stroke-width="0.12" />
@@ -79,7 +79,7 @@
 <text x="-5.000" y="13.500" font-size="2.2" fill="#4f6a73" text-anchor="middle" font-weight="600">ESP32-S3</text>
 <text x="-52.800" y="7.300" font-size="1.8" fill="#4f6a73" text-anchor="middle" font-weight="600">USB</text>
 <text x="-52.800" y="19.300" font-size="1.8" fill="#4f6a73" text-anchor="middle" font-weight="600">COM</text>
-<text x="23.830" y="13.500" font-size="2.4" fill="#12303a" text-anchor="middle" font-weight="600">J3</text>
+<text x="26.550" y="13.500" font-size="2.4" fill="#12303a" text-anchor="middle" font-weight="600">J3</text>
 <line x1="-57.000" y1="-9.300" x2="-57.000" y2="-22.300" stroke="#4f6a73" stroke-width="0.12" />
 <line x1="29.000" y1="-9.300" x2="29.000" y2="-22.300" stroke="#4f6a73" stroke-width="0.12" />
 <line x1="-57.000" y1="-21.300" x2="29.000" y2="-21.300" stroke="#12303a" stroke-width="0.2" marker-start="url(#m)" marker-end="url(#m)"/>
@@ -93,6 +93,11 @@
 <line x1="-60.500" y1="-15.300" x2="-57.000" y2="-15.300" stroke="#12303a" stroke-width="0.2" marker-end="url(#m)"/>
 <line x1="-49.500" y1="-15.300" x2="-53.000" y2="-15.300" stroke="#12303a" stroke-width="0.2" marker-end="url(#m)"/>
 <text x="-61.000" y="-14.500" font-size="2.4" fill="#12303a" text-anchor="end" font-weight="600">4</text>
+<line x1="29.000" y1="-9.300" x2="29.000" y2="-16.300" stroke="#4f6a73" stroke-width="0.12" />
+<line x1="31.000" y1="-1.290" x2="31.000" y2="-16.300" stroke="#4f6a73" stroke-width="0.12" />
+<line x1="25.500" y1="-15.300" x2="29.000" y2="-15.300" stroke="#12303a" stroke-width="0.2" marker-end="url(#m)"/>
+<line x1="34.500" y1="-15.300" x2="31.000" y2="-15.300" stroke="#12303a" stroke-width="0.2" marker-end="url(#m)"/>
+<text x="35.000" y="-14.500" font-size="2.4" fill="#12303a" text-anchor="start" font-weight="600">2</text>
 <line x1="-57.000" y1="-9.300" x2="-78.000" y2="-9.300" stroke="#4f6a73" stroke-width="0.12" />
 <line x1="-57.000" y1="34.700" x2="-78.000" y2="34.700" stroke="#4f6a73" stroke-width="0.12" />
 <line x1="-77.000" y1="-9.300" x2="-77.000" y2="34.700" stroke="#12303a" stroke-width="0.2" marker-start="url(#m)" marker-end="url(#m)"/>
@@ -109,12 +114,12 @@
 <line x1="-57.200" y1="18.550" x2="-64.000" y2="18.550" stroke="#4f6a73" stroke-width="0.12" />
 <line x1="-63.000" y1="6.550" x2="-63.000" y2="18.550" stroke="#b34700" stroke-width="0.2" marker-start="url(#e)" marker-end="url(#e)"/>
 <text x="-63.800" y="12.550" font-size="2.4" fill="#b34700" text-anchor="middle" font-weight="600" transform="rotate(-90 -63.800 12.550)">≈ 12</text>
-<line x1="28.280" y1="-1.290" x2="45.000" y2="-1.290" stroke="#4f6a73" stroke-width="0.12" />
-<line x1="28.280" y1="26.690" x2="45.000" y2="26.690" stroke="#4f6a73" stroke-width="0.12" />
+<line x1="31.000" y1="-1.290" x2="45.000" y2="-1.290" stroke="#4f6a73" stroke-width="0.12" />
+<line x1="31.000" y1="26.690" x2="45.000" y2="26.690" stroke="#4f6a73" stroke-width="0.12" />
 <line x1="44.000" y1="-1.290" x2="44.000" y2="26.690" stroke="#12303a" stroke-width="0.2" marker-start="url(#m)" marker-end="url(#m)"/>
 <text x="43.200" y="12.700" font-size="2.4" fill="#12303a" text-anchor="middle" font-weight="600" transform="rotate(-90 43.200 12.700)">28</text>
 <line x1="29.000" y1="-9.300" x2="38.000" y2="-9.300" stroke="#4f6a73" stroke-width="0.12" />
-<line x1="28.280" y1="12.700" x2="38.000" y2="12.700" stroke="#4f6a73" stroke-width="0.12" />
+<line x1="31.000" y1="12.700" x2="38.000" y2="12.700" stroke="#4f6a73" stroke-width="0.12" />
 <line x1="37.000" y1="-9.300" x2="37.000" y2="12.700" stroke="#12303a" stroke-width="0.2" marker-start="url(#m)" marker-end="url(#m)"/>
 <text x="36.200" y="1.700" font-size="2.4" fill="#12303a" text-anchor="middle" font-weight="600" transform="rotate(-90 36.200 1.700)">22</text>
 <line x1="-53.340" y1="25.400" x2="-53.340" y2="42.700" stroke="#4f6a73" stroke-width="0.12" />
@@ -127,19 +132,19 @@
 <line x1="-49.840" y1="41.700" x2="-53.340" y2="41.700" stroke="#12303a" stroke-width="0.2" marker-end="url(#m)"/>
 <text x="-61.000" y="42.500" font-size="2.4" fill="#12303a" text-anchor="end" font-weight="600">3.66</text>
 <line x1="0.000" y1="25.400" x2="0.000" y2="42.700" stroke="#4f6a73" stroke-width="0.12" />
-<line x1="15.000" y1="21.590" x2="15.000" y2="42.700" stroke="#4f6a73" stroke-width="0.12" />
-<line x1="0.000" y1="41.700" x2="15.000" y2="41.700" stroke="#12303a" stroke-width="0.2" marker-start="url(#m)" marker-end="url(#m)"/>
-<text x="7.500" y="40.900" font-size="2.4" fill="#12303a" text-anchor="middle" font-weight="600">15</text>
-<line x1="15.000" y1="21.590" x2="15.000" y2="42.700" stroke="#4f6a73" stroke-width="0.12" />
+<line x1="17.720" y1="21.590" x2="17.720" y2="42.700" stroke="#4f6a73" stroke-width="0.12" />
+<line x1="0.000" y1="41.700" x2="17.720" y2="41.700" stroke="#12303a" stroke-width="0.2" marker-start="url(#m)" marker-end="url(#m)"/>
+<text x="8.860" y="40.900" font-size="2.4" fill="#12303a" text-anchor="middle" font-weight="600">17.72</text>
+<line x1="17.720" y1="21.590" x2="17.720" y2="42.700" stroke="#4f6a73" stroke-width="0.12" />
 <line x1="29.000" y1="34.700" x2="29.000" y2="42.700" stroke="#4f6a73" stroke-width="0.12" />
-<line x1="15.000" y1="41.700" x2="29.000" y2="41.700" stroke="#12303a" stroke-width="0.2" marker-start="url(#m)" marker-end="url(#m)"/>
-<text x="22.000" y="40.900" font-size="2.4" fill="#12303a" text-anchor="middle" font-weight="600">14</text>
+<line x1="17.720" y1="41.700" x2="29.000" y2="41.700" stroke="#12303a" stroke-width="0.2" marker-start="url(#m)" marker-end="url(#m)"/>
+<text x="23.360" y="40.900" font-size="2.4" fill="#12303a" text-anchor="middle" font-weight="600">11.28</text>
 <line x1="-32.000" y1="0.000" x2="-31.000" y2="0.000" stroke="#4f6a73" stroke-width="0.12" />
 <line x1="-32.000" y1="25.400" x2="-31.000" y2="25.400" stroke="#4f6a73" stroke-width="0.12" />
 <line x1="-32.000" y1="0.000" x2="-32.000" y2="25.400" stroke="#b34700" stroke-width="0.2" marker-start="url(#e)" marker-end="url(#e)"/>
 <text x="-32.800" y="12.700" font-size="2.4" fill="#b34700" text-anchor="middle" font-weight="600" transform="rotate(-90 -32.800 12.700)">25.4 *</text>
-<line x1="26.200" y1="31.900" x2="32.000" y2="36.700" stroke="#12303a" stroke-width="0.2" />
-<text x="32.600" y="37.700" font-size="2.4" fill="#12303a" text-anchor="start" font-weight="600">4 × Ø 3.2 (M3)</text>
+<line x1="26.200" y1="31.900" x2="31.000" y2="35.700" stroke="#12303a" stroke-width="0.2" />
+<text x="31.600" y="37.300" font-size="2.4" fill="#12303a" text-anchor="start" font-weight="600">4 × Ø 3.2 (M3)</text>
 <text x="-77.000" y="49.700" font-size="2.4" fill="#4f6a73" text-anchor="start" font-weight="400">All dimensions in mm. Board thickness 1.6, corner radius 3.</text>
 <text x="-77.000" y="53.700" font-size="2.4" fill="#b34700" text-anchor="start" font-weight="400">Orange: taken from product photos. * Measure the distance of the pin rows before ordering.</text>
 </svg>

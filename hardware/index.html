@@ -72,7 +72,7 @@ label.opt{margin-left:auto;display:flex;gap:7px;align-items:center;font-size:15p
 <figure><div class="scroll"><img class="wide" src="../docs/images/hardware/block-diagram.svg" width="1120" height="640" alt="Block diagram of the carrier board and the ESP32-S3 board"></div></figure>
 
 <h2 id="board">Board preview</h2>
-<p>86 × 44 mm, two layers, with the USB sockets at one end and the box header at the other. Select a channel to follow it from the ESP32-S3 pin to the box header.</p>
+<p>86 × 44 mm, two layers, with the USB sockets at one end and the box header at the other. The header sticks out 2 mm, so that it ends flush with the outside of an enclosure. Select a channel to follow it from the ESP32-S3 pin to the box header.</p>
 <div class="board">
 <div>
 <div class="views"><button data-v="top" aria-pressed="true">Top</button><button data-v="bottom" aria-pressed="false">Bottom</button><button data-v="persp" aria-pressed="false">3D</button><span class="chan" id="chan"></span><label class="opt"><input type="checkbox" id="fit"> Show ESP32-S3 board</label></div>
@@ -109,18 +109,18 @@ label.opt{margin-left:auto;display:flex;gap:7px;align-items:center;font-size:15p
 </ul>
 </main>
 <script>
-const gpio=[4,5,6,7,15,16,17,18],K=17.907,P=2.54,$=i=>document.getElementById(i);
+const gpio=[4,5,6,7,15,16,17,18],K=16.965,P=2.54,$=i=>document.getElementById(i);
 let view='top',ch=0;
 const body=document.querySelector('#pins tbody');
 gpio.forEach((g,k)=>{const r=body.insertRow();r.innerHTML=`<td><button aria-pressed="false">D${k}</button></td><td>GPIO${g}, J1 pin ${k+4}</td><td>pin ${2*k+1}</td><td>pin ${2*k+2} (GND${k})</td>`;$('chan').insertAdjacentHTML('beforeend',`<button data-c="${k}" aria-pressed="false">D${k}</button>`);r.onclick=$('chan').lastChild.onclick=()=>{ch=k;draw()}});
 function draw(){
   $('pic').setAttribute('href',`../docs/images/hardware/board-${view}.png`);
   $('mm').style.display=view=='persp'?'none':'';
-  $('mm').setAttribute('transform',view=='bottom'?`translate(533.3 180.5) scale(${-K} ${K})`:`translate(1034.7 180.5) scale(${K})`);
+  $('mm').setAttribute('transform',view=='bottom'?`translate(546.5 192.5) scale(${-K} ${K})`:`translate(1021.5 192.5) scale(${K})`);
   $('mod').style.display=view=='top'&&$('fit').checked?'':'none';
   $('fit').disabled=view!='top';
-  const x=-(3+ch)*P,e=12.7-3.5*P+ch*P,v=-7.5+.7*ch,d=ch?13.6-.5*(ch-1):15,c=(x,y)=>`<circle cx="${x}" cy="${y}" r="1.15" stroke-width=".4"/>`;
-  $('hl').innerHTML=`<path d="M${x} 0V${v}${view=='top'?`H${d}V${e}H15`:''}"/>`+c(x,0)+c(15,e)+`<circle cx="17.54" cy="${e}" r="1.15" stroke="#7fe3f2" stroke-width=".4"/>`;
+  const x=-(3+ch)*P,e=12.7-3.5*P+ch*P,v=-7.5+.7*ch,d=ch?16.32-.5*(ch-1):17.72,c=(x,y)=>`<circle cx="${x}" cy="${y}" r="1.15" stroke-width=".4"/>`;
+  $('hl').innerHTML=`<path d="M${x} 0V${v}${view=='top'?`H${d}V${e}H17.72`:''}"/>`+c(x,0)+c(17.72,e)+`<circle cx="20.26" cy="${e}" r="1.15" stroke="#7fe3f2" stroke-width=".4"/>`;
   document.querySelectorAll('[data-c]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.c==ch));
   document.querySelectorAll('[data-v]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v==view));
   [...body.rows].forEach((r,k)=>{r.classList.toggle('on',k==ch);r.querySelector('button').setAttribute('aria-pressed',k==ch)});

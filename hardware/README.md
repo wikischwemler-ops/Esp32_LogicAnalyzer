@@ -16,7 +16,7 @@ Use one USB-C cable at a time: “COM” to the PC for capturing without radio, 
 ## Carrier board
 ![Carrier board](../docs/images/hardware/board-persp.png)
 
-86 × 44 mm, two layers, four M3 holes (78 × 36 mm apart). The USB sockets are at one end, the box header at the other. The ESP32-S3 board plugs into two female headers. The 2 × 8 box header J3 carries D0–D7 on the odd pins and GND0–GND7 on the even pins.
+86 × 44 mm, two layers, four M3 holes (78 × 36 mm apart). The USB sockets are at one end, the box header at the other. The header sticks out 2 mm to end flush with an enclosure. The ESP32-S3 board plugs into two female headers. The 2 × 8 box header J3 carries D0–D7 on the odd pins and GND0–GND7 on the even pins.
 
 ![Dimensions](../docs/images/hardware/dimensions.svg)
 
@@ -27,6 +27,8 @@ Use one USB-C cable at a time: “COM” to the PC for capturing without radio, 
 | `carrier-board.kicad_sch`, `carrier-board.kicad_pcb` | Schematic and board for KiCad |
 | `make_board.py` | Generates both files; run it with KiCad's Python. It overwrites changes made by hand. |
 | `check_board.py` | Checks every connection against the table |
+
+KiCad reports one expected warning: the printed outline of J3 ends at the board edge and therefore differs from the library.
 
 **Measure before ordering:** the distance of 25.4 mm between the pin rows comes from a product photo. The board has not been manufactured yet, and its inputs accept 3.3 V only.
 

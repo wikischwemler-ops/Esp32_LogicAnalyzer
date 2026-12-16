@@ -27,7 +27,8 @@ NETS = {"J1": [net_of(p) for p in J1], "J2": [net_of(p) for p in J2],
 # Board geometry
 LEFT, RIGHT, TOP, BOTTOM = -57.0, 29.0, -9.3, 34.7
 ROWS = 25.4            # distance between the pin rows of the ESP32-S3 board
-J3X, J3Y = 15.0, 12.7 - 3.5 * P   # pin 1 of the box header, centred between the rows
+OVERHANG = 2.0         # the box header sticks out this far, to end flush with the enclosure
+J3X, J3Y = RIGHT + OVERHANG - 13.28, 12.7 - 3.5 * P   # pin 1 of the box header, centred between the rows
 HOLES = [(-53, -5.3), (25, -5.3), (-53, 30.7), (25, 30.7)]
 
 def route(k):
@@ -143,6 +144,15 @@ def pcb():
                 nets[n] = pcbnew.NETINFO_ITEM(b, n); b.Add(nets[n])
             pad.SetNet(nets[n])
 
+    # the part of the header outside the board cannot be printed: end its outline before the edge
+    j3 = b.FindFootprintByReference("J3"); limit = at(RIGHT - 0.4, 0).x
+    for g in list(j3.GraphicalItems()):
+        if g.GetLayer() != pcbnew.F_SilkS or g.GetClass() != "PCB_SHAPE": continue
+        s, e = g.GetStart(), g.GetEnd()
+        if min(s.x, e.x) >= limit: j3.Remove(g)
+        elif s.x > limit: g.SetStart(pcbnew.VECTOR2I(limit, s.y))
+        elif e.x > limit: g.SetEnd(pcbnew.VECTOR2I(limit, e.y))
+
     # signals: short piece on the bottom, then the top side up to the header
     for k in range(8):
         pts = route(k)
@@ -168,7 +178,7 @@ def pcb():
         b.Add(z)
     m = 0.5
     full = [(LEFT + m, TOP + m), (RIGHT - m, TOP + m), (RIGHT - m, BOTTOM - m), (LEFT + m, BOTTOM - m)]
-    area([pcbnew.F_Cu, pcbnew.B_Cu], [(1.4, -1.5), (10, -1.5), (10, ROWS + 1.5), (1.4, ROWS + 1.5)], True)
+    area([pcbnew.F_Cu, pcbnew.B_Cu], [(1.4, -1.5), (12, -1.5), (12, ROWS + 1.5), (1.4, ROWS + 1.5)], True)
     area([pcbnew.F_Cu, pcbnew.B_Cu], full, False)
 
     # silkscreen
