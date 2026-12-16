@@ -49,6 +49,9 @@ KiCad reports one expected warning: the printed outline of J3 was shortened and 
 
 ![Pin assignment](../docs/images/board/pinout.png)
 
+## External antenna
+The carrier board keeps 10 × 20 mm free next to the antenna end for an SMA socket in the enclosure wall, with a short cable to the IPEX connector of the module. The supplied rod antenna goes outside; it is longer than the board. On boards with a printed antenna and an IPEX connector, a tiny resistor next to the connector often selects which one is used; check it before relying on the external antenna.
+
 ## Channels
 | Channel | D0 | D1 | D2 | D3 | D4 | D5 | D6 | D7 |
 |---|---|---|---|---|---|---|---|---|

@@ -27,8 +27,9 @@ NETS = {"J1": [net_of(p) for p in J1], "J2": [net_of(p) for p in J2],
 LEFT, RIGHT, TOP, BOTTOM = -3.0, 40.0, -8.0, 57.0
 ROWS = 25.4            # distance between the pin rows of the ESP32-S3 board
 OVERHANG = 2.0         # the box header sticks out this far, to end flush with the enclosure
-SHIFT = 3              # the header sits this many pins further from the antenna than the signals
+SHIFT = 4              # the header sits this many pins further from the antenna than the signals
 J3X, J3Y = RIGHT + OVERHANG - 13.28, (3 + SHIFT) * P + P / 2   # pin 1 of the box header
+SMA = (29, -8, 39, 12)  # kept free of parts: SMA socket of the external antenna, fixed in the enclosure wall
 HOLES = [(7.5, 3), (35.5, 3), (7.5, 50), (35.5, 50)]   # the left ones are under the ESP32-S3 board
 
 def route(k):
@@ -132,7 +133,7 @@ def pcb():
         fp.SetPath(pcbnew.KIID_PATH("/" + uid(ref))); fp.SetPosition(at(*place[ref]))
         b.Add(fp)
         if ref[0] == "H": fp.Reference().SetVisible(False); continue
-        fp.Reference().SetPosition(at(*{"J1": (0, -2.6), "J2": (ROWS, -2.6), "J3": (36.7, J3Y - 6.6)}[ref]))
+        fp.Reference().SetPosition(at(*{"J1": (0, -2.6), "J2": (ROWS, -2.6), "J3": (30, J3Y - 4)}[ref]))
         for pad in fp.Pads():
             n = NETS[ref][int(pad.GetNumber()) - 1]
             if not n:  # same name as in the schematic, so that the two can be compared
@@ -156,7 +157,7 @@ def pcb():
             t = pcbnew.PCB_TRACK(b); t.SetLayer(pcbnew.F_Cu); t.SetWidth(mm(0.25)); t.SetNet(nets[f"D{k}"])
             t.SetStart(at(*a)); t.SetEnd(at(*z)); b.Add(t)
     # ground on both sides, joined by vias
-    for x, y in [(15, 3), (18, 10), (6, 33), (12.7, 48), (30, 4), (30, 8), (30, 47), (38, 7), (38, 46)]:
+    for x, y in [(15, 3), (18, 10), (6, 33), (12.7, 48), (30.5, 4), (30.5, 7.5), (30, 48), (38, 7), (38.5, 47.5)]:
         v = pcbnew.PCB_VIA(b); v.SetPosition(at(x, y)); v.SetDrill(mm(0.4)); v.SetWidth(mm(0.8)); v.SetNet(nets["GND"]); b.Add(v)
     def area(layers, pts, keepout):
         z = pcbnew.ZONE(b); ls = pcbnew.LSET()
@@ -182,11 +183,13 @@ def pcb():
     for k, dy in ((0, -1.8), (7, 7 * P + 1.8)):
         text(f"D{k}", J3X - 0.2, J3Y + dy, 0.8); text("GND", J3X + 2.9, J3Y + dy, 0.8)
     text("ANTENNA END", ROWS / 2, -0.6, 0.9)
-    text("ESP32-S3", 12.7, 37.5, 1.8); text("N16R8 board", 12.7, 40, 1.0)
+    text("ESP32-S3 N16R8", 12.7, 40.6, 1.3)
     # the two USB-C sockets of the ESP32-S3 board are about 12 mm apart
-    text("USB", 6.8, 43.5, 1.2); text("POWER", 6.8, 45.3, 0.8)
-    text("COM", 18.2, 43.5, 1.2); text("PC", 18.2, 45.3, 0.8)
-    text("LOGIC IN", 33.6, 42, 1.2); text("3.3 V MAX", 33.6, 44.2, 1.2)
+    text("USB", 6.8, 43.9, 1.2); text("POWER", 6.8, 45.7, 0.8)
+    text("COM", 18.2, 43.9, 1.2); text("PC", 18.2, 45.7, 0.8)
+    text("LOGIC IN", 33.6, 43.7, 1.0); text("3.3 V MAX", 33.6, 45.6, 1.0)
+    for x in (SMA[0], SMA[2]): line(pcbnew.F_SilkS, x, SMA[1] + 1, x, SMA[3] - 3.6, 0.15)
+    text("SMA", 34, -5.8, 1.0); text("EXT. ANTENNA", 34, 9.9, 0.8)
     text("ESP32 Logic Analyzer, carrier rev A", 15, 55.8, 0.8)
     text("github.com/wikischwemler-ops/Esp32_LogicAnalyzer", 17.5, 55.6, 0.8, pcbnew.B_SilkS)
     pcbnew.ZONE_FILLER(b).Fill(b.Zones())

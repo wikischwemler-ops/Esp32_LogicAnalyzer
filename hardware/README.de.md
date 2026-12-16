@@ -49,6 +49,9 @@ KiCad meldet einen erwarteten Hinweis: Der Aufdruck von J3 wurde gekürzt und we
 
 ![Pinbelegung](../docs/images/board/pinout.png)
 
+## Externe Antenne
+Neben der Antennenseite bleiben auf der Trägerplatine 10 × 20 mm frei für eine SMA-Buchse in der Gehäusewand, mit kurzem Kabel zum IPEX-Anschluss des Moduls. Die mitgelieferte Stabantenne kommt nach außen; sie ist länger als die Platine. Bei Boards mit gedruckter Antenne und IPEX-Anschluss legt oft ein winziger Widerstand neben dem Anschluss fest, welche benutzt wird; vor der Verwendung der externen Antenne prüfen.
+
 ## Kanäle
 | Kanal | D0 | D1 | D2 | D3 | D4 | D5 | D6 | D7 |
 |---|---|---|---|---|---|---|---|---|

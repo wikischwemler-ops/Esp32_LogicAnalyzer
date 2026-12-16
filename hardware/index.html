@@ -51,7 +51,7 @@ label.opt{margin-left:auto;display:flex;gap:7px;align-items:center;font-size:15p
 </style>
 </head>
 <body>
-<nav aria-label="Sections"><div><a href="#system">System</a><a href="#blocks">Block diagram</a><a href="#board">Board preview</a><a href="#dimensions">Dimensions</a><a href="#schematic">Schematic</a><a href="#build">Building it</a><a href="https://github.com/wikischwemler-ops/Esp32_LogicAnalyzer">GitHub</a></div></nav>
+<nav aria-label="Sections"><div><a href="#system">System</a><a href="#blocks">Block diagram</a><a href="#board">Board preview</a><a href="#antenna">Antenna</a><a href="#dimensions">Dimensions</a><a href="#schematic">Schematic</a><a href="#build">Building it</a><a href="https://github.com/wikischwemler-ops/Esp32_LogicAnalyzer">GitHub</a></div></nav>
 <main>
 <h1>ESP32 Logic Analyzer: hardware</h1>
 <p class="lead">A carrier board holds the ESP32-S3 board and brings eight logic channels out on a 16-pin box header. Every channel has its own ground pin next to it.</p>
@@ -77,6 +77,7 @@ label.opt{margin-left:auto;display:flex;gap:7px;align-items:center;font-size:15p
 <div class="stage"><svg viewBox="0 0 1064 1488" role="img" aria-label="Preview of the carrier board">
 <image id="pic" href="../docs/images/hardware/board-top.png" width="1064" height="1488"/>
 <g id="mm"><g id="mod" style="display:none" fill="#16262c" fill-opacity=".86" stroke="#9fc3cb" stroke-width=".18"><rect x="-1.5" y="-1.6" width="28.4" height="56.6" rx=".6"/><rect x="3.7" y="-8.2" width="18" height="25.5" rx=".4" fill="#b9c4c7" fill-opacity=".9"/><rect x="2.1" y="49" width="8.9" height="7.4" rx="1.3" fill="#dfe7e9" fill-opacity="1"/><rect x="14.1" y="49" width="8.9" height="7.4" rx="1.3" fill="#dfe7e9" fill-opacity="1"/>
+<path d="M19 -.4V-5.2Q19 -7 21 -7H26Q28 -7 28 -5V7Q28 10.5 31 10.5T34 7.5V5" fill="none" stroke="#0b0f10" stroke-width="1.1"/><circle cx="19" cy="-.4" r="1.2" fill="#d9b45a" fill-opacity="1"/><rect x="30" y="-8" width="8" height="2.4" rx=".4" fill="#d9b45a" fill-opacity="1"/><rect x="31" y="-5.6" width="6" height="10.6" rx=".6" fill="#d9b45a" fill-opacity="1"/><text x="34" y=".5" font-size="1.7" font-weight="700" text-anchor="middle" stroke="none" fill="#12303a" fill-opacity="1">SMA</text>
 <g stroke="none" fill="#12303a" fill-opacity="1" font-size="2" font-weight="700" text-anchor="middle"><text x="12.7" y="6">ESP32-S3</text><text x="12.7" y="-4.2" font-size="1.6">antenna</text><text x="6.55" y="53.4">USB</text><text x="18.55" y="53.4">COM</text></g></g>
 <g id="hl" fill="none" stroke="#ff9d1c" stroke-width=".55" stroke-linecap="round" stroke-linejoin="round"></g></g>
 </svg></div>
@@ -88,6 +89,14 @@ label.opt{margin-left:auto;display:flex;gap:7px;align-items:center;font-size:15p
 <h2 id="connector">Box header from the outside</h2>
 <p>Looking into the header with the parts side of the board up: the signals are in the upper row, the grounds in the lower row.</p>
 <figure><div class="scroll"><img class="wide" src="../docs/images/hardware/j3-front.svg" width="1136" height="400" alt="Front view of J3: upper row D7 to D0, lower row GND7 to GND0"></div></figure>
+
+<h2 id="antenna">Antenna</h2>
+<p>The carrier board keeps 10 × 20 mm free next to the antenna end. An SMA socket in the enclosure wall fits there, with a short cable to the small IPEX connector on the ESP32-S3 module.</p>
+<div class="two">
+<div class="card"><h3>Outside, with the supplied antenna (recommended)</h3><ul><li>The rod antenna screws onto the SMA socket and can be turned and removed.</li><li>It stays clear of the board, the cables and the power bank.</li></ul></div>
+<div class="card"><h3>Inside the enclosure</h3><ul><li>The supplied rod antenna is longer than the board, so it does not fit inside.</li><li>The antenna printed on the module works through a plastic wall, but not through metal.</li><li>A flat adhesive 2.4 GHz antenna with IPEX plug can go inside the lid.</li></ul></div>
+</div>
+<div class="note"><p><strong>Check the module first:</strong> on boards with both a printed antenna and an IPEX connector, a tiny resistor next to the connector often selects which one is used. If the external antenna makes no difference, this resistor has to be moved.</p></div>
 
 <h2 id="dimensions">Dimensions</h2>
 <figure><div class="scroll"><img class="wide" src="../docs/images/hardware/dimensions.svg" width="1136" height="940" alt="Dimension drawing: board 43 by 65 mm, mounting holes 28 by 47 mm apart"></div></figure>
@@ -121,8 +130,8 @@ function draw(){
   $('mm').setAttribute('transform',view=='bottom'?`translate(931.3 215.7) scale(${-K} ${K})`:`translate(132.7 215.7) scale(${K})`);
   $('mod').style.display=view=='top'&&$('fit').checked?'':'none';
   $('fit').disabled=view!='top';
-  const y=(3+ch)*P,e=y+3.5*P,c=(x,y)=>`<circle cx="${x}" cy="${y}" r="1.15" stroke-width=".4"/>`;
-  $('hl').innerHTML=(view=='top'?`<path d="M0 ${y}H4L${4+3.5*P} ${e}H28.72"/>`:'')+c(0,y)+c(28.72,e)+`<circle cx="31.26" cy="${e}" r="1.15" stroke="#7fe3f2" stroke-width=".4"/>`;
+  const y=(3+ch)*P,e=y+4.5*P,c=(x,y)=>`<circle cx="${x}" cy="${y}" r="1.15" stroke-width=".4"/>`;
+  $('hl').innerHTML=(view=='top'?`<path d="M0 ${y}H4L${4+4.5*P} ${e}H28.72"/>`:'')+c(0,y)+c(28.72,e)+`<circle cx="31.26" cy="${e}" r="1.15" stroke="#7fe3f2" stroke-width=".4"/>`;
   document.querySelectorAll('[data-v]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v==view));
   [...body.rows].forEach((r,k)=>{r.classList.toggle('on',k==ch);r.querySelector('button').setAttribute('aria-pressed',k==ch)});
 }
