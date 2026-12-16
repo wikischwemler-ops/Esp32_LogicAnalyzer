@@ -18,6 +18,8 @@ Immer nur ein USB-C-Kabel verwenden: „COM“ am PC zum Aufnehmen ohne Funk, od
 
 86 × 44 mm, zwei Lagen, vier M3-Bohrungen (Abstand 78 × 36 mm). Die USB-Buchsen liegen an einem Ende, der Wannenstecker am anderen. Das ESP32-S3-Board steckt in zwei Buchsenleisten. Der 2 × 8-Wannenstecker J3 führt D0–D7 auf den ungeraden und GND0–GND7 auf den geraden Pins.
 
+![Maße](../docs/images/hardware/dimensions.svg)
+
 ![Schaltplan](../docs/images/hardware/schematic.svg)
 
 | Datei in [`carrier-board/`](carrier-board) | Zweck |

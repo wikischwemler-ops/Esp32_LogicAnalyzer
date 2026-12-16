@@ -18,6 +18,8 @@ Use one USB-C cable at a time: “COM” to the PC for capturing without radio, 
 
 86 × 44 mm, two layers, four M3 holes (78 × 36 mm apart). The USB sockets are at one end, the box header at the other. The ESP32-S3 board plugs into two female headers. The 2 × 8 box header J3 carries D0–D7 on the odd pins and GND0–GND7 on the even pins.
 
+![Dimensions](../docs/images/hardware/dimensions.svg)
+
 ![Schematic](../docs/images/hardware/schematic.svg)
 
 | File in [`carrier-board/`](carrier-board) | Purpose |
