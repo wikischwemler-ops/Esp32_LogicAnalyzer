@@ -1,0 +1,13 @@
+﻿Esp32 LogicAnalyzer
+
+Windows interface for the logic analyzer on the ESP32 or ESP32-S3.
+
+- Capture over USB (COM port, SUMP) or Wi-Fi (websocket)
+- Waveform view with zoom, panning and two measuring cursors
+- Decoders for UART, I²C and SPI
+- Trigger on an edge or on a character sequence (text or hex)
+- Save captures (.lacap) and export them as VCD
+- Demo device for trying it out without hardware
+
+No administrator rights are needed for the installation. Settings are stored in
+%APPDATA%\Esp32LogicAnalyzer and are kept when updating.

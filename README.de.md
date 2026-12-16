@@ -1,0 +1,133 @@
+# Esp32_LogicAnalyzer
+
+[English](README.md) · **Deutsch**
+
+Macht aus einem ESP32 einen Logic Analyzer: Eine Windows-App nimmt 8 digitale Signale auf, zeigt sie als Kurven und dekodiert UART, I²C und SPI. Es genügt ein normaler ESP32 über USB. Die Firmware beruht auf dem offenen Projekt [ok-home/logic_analyzer](https://github.com/ok-home/logic_analyzer).
+
+## Herunterladen und loslegen
+1. Den Installer `Esp32LogicAnalyzer-Setup-<Version>.exe` aus dem [neuesten Release](https://github.com/wikischwemler-ops/Esp32_LogicAnalyzer/releases/latest) laden (Windows x64, ohne Administratorrechte, .NET muss nicht installiert sein). Der Installer ist nicht signiert, deshalb kann Windows SmartScreen warnen.
+2. Ohne Hardware: als Gerät „Demo“ wählen und **▶ Start** drücken.
+3. Für echte Signale die Firmware auf einen ESP32 flashen (siehe [Firmware bauen](#firmware-bauen-windows-powershell)), über USB anschließen und **▶ Start** drücken. Die App findet das Board selbst.
+
+## Ziel mit dem ESP32-S3
+- **Board:** diymore ESP32-S3-DevKitC-1 N16R8 (zwei USB-C-Buchsen, IPEX-Antennenanschluss)
+- **WLAN:** Aufnehmen und Ansehen in der Weboberfläche im Browser
+- **USB:** direkt in Sigrok PulseView (Treiber „Openbench Logic Sniffer & SUMP“) mit allen Protokolldekodern
+- **Leistung ESP32-S3:** 8 Kanäle bis 80 MHz (140.000 Messpunkte), mit PSRAM 8 Mio. Messpunkte bis 10 MHz
+- **5-V-Signale:** Eingangsstufe mit 74LVC245 an 3,3 V. Die GPIOs des ESP32-S3 vertragen nur 3,3 V.
+
+## Inhalt
+- `logic_analyzer/`: Quellcode von [ok-home/logic_analyzer](https://github.com/ok-home/logic_analyzer) (MIT-Lizenz, siehe `logic_analyzer/LICENSE`), als Git-Subtree übernommen, Stand `bfb15c2`. Es ist eine ESP-IDF-Komponente mit Beispielprojekt in `logic_analyzer/logic_analyzer_example`.
+  Eigene Änderungen darin (beim `subtree pull` auf Konflikte achten): Vorlauf (Pre-Trigger) und Text-Trigger für den ESP32 in `logic_analyzer_hal/esp32/logic_analyzer_ll.c` und `logic_analyzer_hal/logic_analyzer_hal.c`, SUMP-Auswertung von `delayCount` und Kennung `0.02-text-pre` in `logic_analyzer_sump/logic_analyzer_sump.c`.
+
+Auf neueren Stand bringen:
+```
+git remote add upstream-okhome https://github.com/ok-home/logic_analyzer.git
+git subtree pull --prefix=logic_analyzer upstream-okhome master --squash
+```
+
+## Firmware bauen (Windows, PowerShell)
+Das Bauprojekt liegt in `firmware/` (PlatformIO, ESP-IDF 5.4.1, Board diymore ESP32-S3-DevKitC-1 N16R8).
+
+```powershell
+cd firmware
+$env:PYTHONIOENCODING = 'utf-8'
+pio run
+```
+
+- WLAN: `sdkconfig.secrets.example` nach `sdkconfig.secrets` kopieren und ausfüllen. Diese Datei und die erzeugte `sdkconfig.*` ignoriert Git.
+- Flashen über die Buchse „COM“: `pio run -t upload --upload-port COMx`
+- Nicht aus Git Bash bauen.
+
+### Normaler ESP32 (4 MB, z. B. ESP32-DevKit mit CH340)
+Zum Ausprobieren ohne S3 gibt es das Profil `esp32-4mb` (16 Kanäle, bis 40 MHz, rund 69.000 Messpunkte):
+```powershell
+cd firmware
+pio run -e esp32-4mb -t upload --upload-port COMx
+```
+SUMP läuft hier über die USB-Buchse (UART0, 921600 Baud). Zum Testen ohne Schaltung sendet die Firmware selbst Signale:
+GPIO23 = Kanal 10 gibt alle 500 ms den Satz „Hello World, this is packet 0“ mit 115200 Baud aus, die Zahl zählt von 0 bis 9 (zum Ausprobieren des Triggers GPIO23 mit einem Draht auf GPIO4 = D0 legen), GPIO22 = Kanal 9 einen Takt mit 1 kHz.
+Abschalten mit `CONFIG_LA_TESTSIGNAL=n` in `firmware/sdkconfig.defaults.esp32`; danach die erzeugte `firmware/sdkconfig.esp32-4mb` löschen, sonst bleibt die alte Einstellung.
+
+| Kanal | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| GPIO | 4 | 5 | 13 | 14 | 16 | 17 | 18 | 19 | 21 | 22 | 23 | 25 | 26 | 27 | 32 | 33 |
+
+## Belegung ESP32-S3
+![Anschlüsse des ESP32-S3-Boards](docs/images/board/pinout.png)
+
+| Kanal | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+|---|---|---|---|---|---|---|---|---|
+| GPIO | 4 | 5 | 6 | 7 | 15 | 16 | 17 | 18 |
+
+- GPIO40 bleibt frei (interner Abtasttakt PCLK).
+- Buchse „COM“ (UART0, GPIO43/44, 921600 Baud): PulseView über SUMP
+- Buchse „USB“ (USB-Serial-JTAG): Meldungen des ESP32
+- Eingänge nur 3,3 V. Für 5-V-Signale einen 74LVC245 an 3,3 V vorschalten.
+
+## Stand
+Am normalen ESP32 (Profil `esp32-4mb`) über USB getestet: Die App findet das Gerät selbst, nimmt auf, erkennt UART samt Baudrate, dekodiert den Testsatz und triggert auf Flanke, Text und Hex; der Dauerlauf läuft.
+Die Firmware für den ESP32-S3 baut, ist am S3 aber noch nicht getestet. WLAN ist noch nicht am Board getestet.
+
+## PC-Oberfläche „Esp32 LogicAnalyzer“ (Windows)
+Eigene Windows-App in `pc/` (C#, WPF, .NET 10), nachgebaut nach dem Vorbild der bekannten
+Open-Source-Oberflächen für Logic Analyzer. Kein fremder Code, eigene Gestaltung.
+
+![Übersicht mit Demo-Aufnahme und drei Dekodern](docs/images/uebersicht.png)
+*Demo-Aufnahme: I²C, SPI und UART hat die App selbst gefunden – die Datenpakete stehen direkt unter ihrem Signal, Pins, Baudrate und SPI-Modus in der Statuszeile.*
+
+![I²C vergrößert](docs/images/i2c.png)
+*Vergrößert: I²C-Schreibzugriff auf Adresse 0x3C mit ACKs.*
+
+![Messcursor](docs/images/uart-cursor.png)
+*Zwei Cursor messen ein UART-Zeichen: 86,8 µs = 10 Bit bei 115200 Baud.*
+
+![Ganzer Satz vom ESP32](docs/images/esp32-satz.png)
+*Laufende Aufnahme vom normalen ESP32 (Testsignal der Firmware auf D0), Trigger auf die fallende Flanke: 8 Signale mit je einer punktierten Bezugslinie auf Low, die UART-Daten (115200 Baud) direkt unter D0.*
+
+![Trigger auf eine Zeichenfolge](docs/images/esp32-board.png)
+*Dasselbe Signal mit Trigger „Text“ auf „packet 7“: Gezeigt wird nur noch dieses Paket, die Triggerlinie steht am Anfang der Zeichenfolge.*
+
+![Zeichen im Paket markiert](docs/images/trigger-hex.png)
+*Im Paket „rld“ markiert, der Trigger steht auf denselben Zeichen als Hex.*
+
+- **Geräte:** Demo-Gerät ohne Hardware, ESP32 über COM (SUMP, 921600 Baud) oder über WLAN (Websocket `ws://<IP>/la/ws`). Beim Start und beim Aufklappen der Geräteliste fragt die App alle COM-Ports mit dem SUMP-Kennungsbefehl ab und wählt einen gefundenen Logic Analyzer selbst aus.
+- **Sprache:** Die Oberfläche ist Englisch (Standard) oder Deutsch, umschaltbar oben rechts, auch im laufenden Betrieb. Die Bilder zeigen Englisch, dieser Text nennt die deutschen Namen: Erkennen = Detect, Dekoder = Decoders, Kanäle = Channels, Zeit/Feld = Time/div, Speicher = Memory, Einzel = Single, Stopp = Stop.
+- **Aufnahme wie am Oszilloskop:** **Zeit/Feld** (5 µs bis 50 ms, das Bild ist 10 Felder breit, mit punktiertem Raster und je Kanal einer Bezugslinie auf Low; die höchste passende Abtastrate stellt sich selbst ein), **Speicher** (höchstens so viele Samples je Bild; mehr Speicher = höhere Rate, aber längere Übertragung), Trigger auf einen Kanal mit steigender oder fallender Flanke und **Trigger-Position** (0–90 % der Aufnahme liegen vor dem Trigger, Vorlauf). Betriebsart **Auto** (laufend; kommt in etwa 1 s keine Flanke, wird trotzdem aufgenommen), **Normal** (laufend, nur bei Trigger) oder **Einzel** (einmal bei Trigger). Im Lauf kommt alle 5 s eine neue Aufnahme. Sieht das Signal gleich aus wie eben, fährt auf jeder Kennlinie ein kleiner Punkt langsam von rechts nach links: Daran sieht man, dass trotzdem neu aufgenommen wird. In der zweiten Leiste stellt man ein, wie lange er einmal übers Bild braucht (50 / 100 / 200 / 300 s, Standard 100 s, bei jeder Zeitbasis gleich). Ändert sich das Signal, verschwindet er. Änderungen an Trigger, Zeit/Feld usw. wirken sofort. Mausrad und ＋/－ stellen die Zeit je Feld in 1-2-5-Stufen. Zoomen und Verschieben geht während des Laufs; der Trigger bleibt dabei an seiner Stelle, und anhalten kann nur **■ Stopp** (Übertragungsfehler werden gemeldet, der Lauf geht weiter). Unten zählt „● läuft · n“ die Aufnahmen – so sieht man auch bei gleichem Signal, dass es live ist. **Autoscale** (zweite Zeile): jede Aufnahme ganz zeigen; Zoomen schaltet es aus. Die Zeitachse zählt ab dem Trigger (rote Linie mit „T“).
+- **Vorlauf in der Firmware (normaler ESP32):** Die DMA schreibt dauernd im Kreis; nach dem Trigger läuft sie nur noch so lange, bis der Rest der Aufnahme da ist. Die Firmware sucht die Flanke danach in den Daten und schneidet das Fenster so aus, dass sie genau an der gewählten Stelle liegt. Der S3 kann das noch nicht; die App merkt das an der Kennung und legt den Trigger dann an den Anfang.
+- **Trigger auf eine Zeichenfolge:** im Trigger-Menü statt steigend/fallend „Text“ oder „Hex“ wählen, Zeichenfolge eintippen, Eingabetaste. Text: `rld`, auch `\r`, `\n` und `\x41`, Groß und klein zählt. Hex: `72 6C 64`. Beim Umschalten wird umgerechnet, höchstens 32 Zeichen. Oder im dekodierten UART-Paket Zeichen mit der Maus markieren und rechts klicken: darauf triggern, als Text oder als Hex kopieren. Voraussetzung: Auf dem Trigger-Kanal ist ein UART erkannt (8 Datenbits, keine Parität, Ruhepegel high). Am normalen ESP32 liest ein zweiter UART-Baustein die Leitung ständig mit und löst selbst aus, beim Warten geht deshalb kein Paket verloren. Andere Firmware (auch ESP32-S3) kann das nicht; dort nimmt die App laufend auf und sucht im PC, Pakete zwischen zwei Aufnahmen werden dabei verpasst.
+- **Lauf-Anzeige:** Unter der gewählten Betriebsart (Auto, Normal, Einzel) dreht sich ein Ring, solange die Aufnahme läuft oder auf den Trigger wartet.
+- **Herauszoomen über die Aufnahme hinaus** verlängert im Lauf die Aufnahme um eine Stufe (bei Bedarf mit mehr Speicher), solange die Abtastrate für die Dekoder reicht.
+- **Erkennen:** sucht UART, I²C und SPI in der Aufnahme und legt die Dekoder an (höchstens 8) – Pins, UART-Baudrate und SPI-Modus werden aus dem Signal bestimmt. Im Dauerlauf ohne Dekoder geschieht das selbst. Wird nur ab und zu gesendet und ist im Bild gerade nichts, lauscht die App eine halbe Sekunde auf allen Kanälen, stellt den Trigger auf die gefundene Leitung (fallende Flanke) und zeigt das Paket. Einen selbst gewählten Trigger ändert nur der Knopf „Erkennen“. Pins lassen sich festlegen (Doppelklick auf die Kopfzeile des Dekoders, je Pin „Auto“ oder ein Kanal); der Rest wird weiter gesucht.
+- **Ansicht:** Zoom mit Mausrad an der Mausposition, Ziehen zum Verschieben, Shift+Mausrad, Knöpfe ＋/－/Alles, zwei Cursor mit Δt und 1/Δt
+- **Dekoder:** UART (Baudrate auto oder fest, Datenbits, Parität, Stoppbits, Ruhepegel), I²C (Start, Stopp, Adresse, ACK/NACK), SPI (Modus auto oder 0–3, MSB/LSB, Wortbreite, CS)
+- **Kanäle:** gezeigt werden die 8 Signale D0 bis D7; jede Zeile hat unter der Bezugslinie einen festen Platz, dort steht das dekodierte Datenpaket direkt unter seinem Signal (UART unter RX, I²C unter SDA, SPI unter MOSI und MISO). Ist die Leitung noch nicht gefunden, ausgeblendet oder schon belegt, steht der Dekoder als Block unter den Signalen (sendet die Firmware 16 Kanäle, bleiben D8 bis D15 weg); Doppelklick auf den Namen zum Umbenennen, Rechtsklick für Ausblenden und Trigger
+- **Dateien:** eigenes Format `.lacap` mit Kanalnamen und Dekodern, Export als VCD
+- **Tasten:** Leertaste Start/Stopp, Strg+O/S/E, +/−, Pos1 = alles, C = Cursor
+
+Bauen und testen (PowerShell, .NET-10-SDK):
+```powershell
+cd pc
+dotnet test tests\LogicAnalyzer.Tests
+dotnet run --project src\Esp32LogicAnalyzer -- --demo
+```
+
+Installer bauen (Inno Setup 6, .NET-10-SDK):
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\build_installer.ps1
+```
+Ergebnis: `artifacts\installer\Esp32LogicAnalyzer-Setup-<Version>.exe`, eigenständig (ohne .NET-Laufzeit), Installation ohne Administratorrechte nach `%LOCALAPPDATA%\Programs\Esp32LogicAnalyzer`. Optionen: Desktop-Symbol, `.lacap`-Dateien zuordnen. Im Startmenü gibt es zusätzlich einen Eintrag „(Demo)“. Symbol und Assistenten-Bilder erzeugt `packaging/make_graphics.py` (`uv run --no-project --with pillow python packaging/make_graphics.py`).
+
+Board, Pinbelegung und Eingangsschutz: [hardware/](hardware/README.de.md). Gehäuse und Halterungen: [mechanic/](mechanic/README.de.md).
+
+[Anforderungen](docs/anforderungen.md), [Nachweise](docs/nachweise.md), [offene Fragen](docs/offene-fragen.md), [Stand](docs/stand.md).
+
+## Branch-Namen
+Neue Branches nur zweistufig als `xxx/yyy`: `xxx` = Präfix (`feat`, `fix`, `docs`, `chore`, `refactor`, `test`, `ci` oder der Windows-Benutzer wie `hp840g6`), `yyy` = funktionaler Name, z. B. `feat/logic-analyzer`. Flache Namen wie `fix-xyz` und tiefere wie `feat/a/b` werden beim Push abgelehnt.
+- **Regeln:** `.githooks/branch-rules.json`
+- **Einrichten:** einmal je Klon `tools\git_hooks_einrichten.bat` ausführen (oder `git config core.hooksPath .githooks`).
+- Einzelnen Namen prüfen: `py .githooks/branch_check.py --name feat/beispiel`
+- Die Prüfung läuft nur lokal über den pre-push-Hook; `.github/rulesets/branch-names.json` liegt nur zur Referenz im Repo.
+
+## Lizenz
+MIT, siehe [LICENSE](LICENSE). Die Komponente in `logic_analyzer/` steht ebenfalls unter MIT, siehe [logic_analyzer/LICENSE](logic_analyzer/LICENSE).
