@@ -106,6 +106,8 @@ The firmware captures 16 channels; the app shows the first 8.
 **Test signals without a circuit:** GPIO23 sends “Hello World, this is packet 0” every 500 ms at 115200 baud, with the number counting from 0 to 9. Connect GPIO23 to GPIO4 (D0) with a wire to see it. GPIO22 outputs a 1 kHz clock. To switch them off, set `CONFIG_LA_TESTSIGNAL=n` in `firmware/sdkconfig.defaults.esp32` and delete the generated `firmware/sdkconfig.esp32-4mb`.
 
 ### Pins of the ESP32-S3
+![Pins of the ESP32-S3 board](docs/images/board/pinout.png)
+
 | Channel | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
 |---|---|---|---|---|---|---|---|---|
 | GPIO | 4 | 5 | 6 | 7 | 15 | 16 | 17 | 18 |
@@ -134,6 +136,8 @@ The result is `artifacts\installer\Esp32LogicAnalyzer-Setup-<version>.exe`. It i
 | `pc/` | Windows app, core library and tests |
 | `firmware/` | PlatformIO project for the ESP32 and ESP32-S3 |
 | `logic_analyzer/` | Source of [ok-home/logic_analyzer](https://github.com/ok-home/logic_analyzer) as a Git subtree (as of `bfb15c2`) with our own changes |
+| [`hardware/`](hardware/README.md) | ESP32-S3 board, pin assignment, 5 V input stage |
+| [`mechanic/`](mechanic/README.md) | Enclosure and mounting parts |
 | `packaging/`, `tools/` | Installer and build scripts |
 | `docs/en/` | [Requirements](docs/en/requirements.md), [test evidence](docs/en/evidence.md), [open questions](docs/en/open-questions.md), [status](docs/en/status.md) |
 

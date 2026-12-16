@@ -17,7 +17,7 @@ Macht aus einem ESP32 einen Logic Analyzer: Eine Windows-App nimmt 8 digitale Si
 - **5-V-Signale:** Eingangsstufe mit 74LVC245 an 3,3 V. Die GPIOs des ESP32-S3 vertragen nur 3,3 V.
 
 ## Inhalt
-- `logic_analyzer/`: Quellcode von [ok-home/logic_analyzer](https://github.com/ok-home/logic_analyzer) (MIT-Lizenz, siehe `logic_analyzer/LICENSE`), als Git-Subtree übernommen, Stand `bfb15c2` vom 20.11.2026. Es ist eine ESP-IDF-Komponente mit Beispielprojekt in `logic_analyzer/logic_analyzer_example`.
+- `logic_analyzer/`: Quellcode von [ok-home/logic_analyzer](https://github.com/ok-home/logic_analyzer) (MIT-Lizenz, siehe `logic_analyzer/LICENSE`), als Git-Subtree übernommen, Stand `bfb15c2`. Es ist eine ESP-IDF-Komponente mit Beispielprojekt in `logic_analyzer/logic_analyzer_example`.
   Eigene Änderungen darin (beim `subtree pull` auf Konflikte achten): Vorlauf (Pre-Trigger) und Text-Trigger für den ESP32 in `logic_analyzer_hal/esp32/logic_analyzer_ll.c` und `logic_analyzer_hal/logic_analyzer_hal.c`, SUMP-Auswertung von `delayCount` und Kennung `0.02-text-pre` in `logic_analyzer_sump/logic_analyzer_sump.c`.
 
 Auf neueren Stand bringen:
@@ -54,6 +54,8 @@ Abschalten mit `CONFIG_LA_TESTSIGNAL=n` in `firmware/sdkconfig.defaults.esp32`; 
 | GPIO | 4 | 5 | 13 | 14 | 16 | 17 | 18 | 19 | 21 | 22 | 23 | 25 | 26 | 27 | 32 | 33 |
 
 ## Belegung ESP32-S3
+![Anschlüsse des ESP32-S3-Boards](docs/images/board/pinout.png)
+
 | Kanal | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
 |---|---|---|---|---|---|---|---|---|
 | GPIO | 4 | 5 | 6 | 7 | 15 | 16 | 17 | 18 |
@@ -64,7 +66,7 @@ Abschalten mit `CONFIG_LA_TESTSIGNAL=n` in `firmware/sdkconfig.defaults.esp32`; 
 - Eingänge nur 3,3 V. Für 5-V-Signale einen 74LVC245 an 3,3 V vorschalten.
 
 ## Stand
-Am normalen ESP32 (Profil `esp32-4mb`) über USB getestet (15.12.2026): Die App findet das Gerät selbst, nimmt auf, erkennt UART samt Baudrate, dekodiert den Testsatz und triggert auf Flanke, Text und Hex; der Dauerlauf läuft.
+Am normalen ESP32 (Profil `esp32-4mb`) über USB getestet: Die App findet das Gerät selbst, nimmt auf, erkennt UART samt Baudrate, dekodiert den Testsatz und triggert auf Flanke, Text und Hex; der Dauerlauf läuft.
 Die Firmware für den ESP32-S3 baut, ist am S3 aber noch nicht getestet. WLAN ist noch nicht am Board getestet.
 
 ## PC-Oberfläche „Esp32 LogicAnalyzer“ (Windows)
@@ -115,6 +117,8 @@ Installer bauen (Inno Setup 6, .NET-10-SDK):
 powershell -ExecutionPolicy Bypass -File tools\build_installer.ps1
 ```
 Ergebnis: `artifacts\installer\Esp32LogicAnalyzer-Setup-<Version>.exe`, eigenständig (ohne .NET-Laufzeit), Installation ohne Administratorrechte nach `%LOCALAPPDATA%\Programs\Esp32LogicAnalyzer`. Optionen: Desktop-Symbol, `.lacap`-Dateien zuordnen. Im Startmenü gibt es zusätzlich einen Eintrag „(Demo)“. Symbol und Assistenten-Bilder erzeugt `packaging/make_graphics.py` (`uv run --no-project --with pillow python packaging/make_graphics.py`).
+
+Board, Pinbelegung und Eingangsschutz: [hardware/](hardware/README.de.md). Gehäuse und Halterungen: [mechanic/](mechanic/README.de.md).
 
 [Anforderungen](docs/anforderungen.md), [Nachweise](docs/nachweise.md), [offene Fragen](docs/offene-fragen.md), [Stand](docs/stand.md).
 

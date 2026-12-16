@@ -6,7 +6,7 @@ The test names are German because they are named that way in the source code.
 
 | Requirement | Result | Evidence |
 |---|---|---|
-| F-GER-001 | met | Device selection shows demo, COM ports, Wi-Fi (app, 14 Dec 2026) |
+| F-GER-001 | met | Device selection shows demo, COM ports, Wi-Fi (app) |
 | F-GER-002 | met (simulated device) | Test `Verbinden_liest_Kennung_und_Metadaten` with `FakeSumpStream`, which simulates the SUMP side of the firmware |
 | F-GER-003 | partly | Tests `Websocket_Nachrichten_fuer_Aufnahme`, `Entpacken_4_8_16_Kanaele`; a real connection only on the board |
 | F-GER-004 | met | Test `Demo_Signale_lassen_sich_dekodieren`, image `images/uebersicht.png` |
@@ -24,7 +24,7 @@ The test names are German because they are named that way in the source code.
 | F-DAT-002 | met | Test `Vcd_Export_enthaelt_Kanaele_und_Wechsel`; the original opens the exported demo file without errors (all 8 channels, same times) |
 | F-DEK-006 | met | Tests `Kanaele_werden_nach_Namen_zugeordnet`, `Ohne_passende_Namen_der_Reihe_nach` |
 
-## Comparison with the original (14 Dec 2026)
+## Comparison with the original
 
 Procedure: a demo capture was written with `Esp32LogicAnalyzer.exe --demo --export-vcd demo.vcd`, and the same file was opened in the original (PulseView 0.5.0-git, Windows) with `-i demo.vcd -I vcd`. The UART, I²C and SPI decoders were added there and the same sections viewed: the whole capture, 0.69–1.55 ms (UART and I²C, with cursors at 1.02–1.195 ms) and 1.975–2.09 ms (SPI). This app was captured in the same sections with `--view`, `--cursor` and `--snapshot`. Images of the original are not in the repository.
 

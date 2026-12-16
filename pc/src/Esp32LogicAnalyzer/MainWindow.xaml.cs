@@ -52,7 +52,7 @@ public partial class MainWindow : Window
         WindowStartupLocation = WindowStartupLocation.Manual;
         Width = Math.Min(Width, area.Width); Height = Math.Min(Height, area.Height);
         Left = area.Left + (area.Width - Width) / 2; Top = area.Top + (area.Height - Height) / 2;
-        if (_settings.Device == "WLAN (Websocket)") _settings.Device = WlanItem; // Name bis Dezember 2026
+        if (_settings.Device == "WLAN (Websocket)") _settings.Device = WlanItem; // früherer Name
         English = _settings.Language != "de";
         LanguageBox.SelectedIndex = English ? 0 : 1;
         ApplyLanguage();

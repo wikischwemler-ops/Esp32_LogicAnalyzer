@@ -4,7 +4,7 @@
 
 | Anforderung | Ergebnis | Beleg |
 |---|---|---|
-| F-GER-001 | erfüllt | Geräteauswahl zeigt Demo, COM-Ports, WLAN (App, 14.12.2026) |
+| F-GER-001 | erfüllt | Geräteauswahl zeigt Demo, COM-Ports, WLAN (App) |
 | F-GER-002 | erfüllt (nachgebildetes Gerät) | Test `Verbinden_liest_Kennung_und_Metadaten` mit `FakeSumpStream`, der die SUMP-Seite der Firmware nachspielt |
 | F-GER-003 | teilweise | Test `Websocket_Nachrichten_fuer_Aufnahme`, `Entpacken_4_8_16_Kanaele`; echter Verbindungsaufbau erst am Board |
 | F-GER-004 | erfüllt | Test `Demo_Signale_lassen_sich_dekodieren`, Bild `images/uebersicht.png` |
@@ -22,7 +22,7 @@
 | F-DAT-002 | erfüllt | Test `Vcd_Export_enthaelt_Kanaele_und_Wechsel`; die exportierte Demo-Datei öffnet das Vorbild ohne Fehler (alle 8 Kanäle, gleiche Zeiten) |
 | F-DEK-006 | erfüllt | Tests `Kanaele_werden_nach_Namen_zugeordnet`, `Ohne_passende_Namen_der_Reihe_nach` |
 
-## Vergleich mit dem Vorbild (14.12.2026)
+## Vergleich mit dem Vorbild
 
 Vorgehen: Demo-Aufnahme mit `Esp32LogicAnalyzer.exe --demo --export-vcd demo.vcd` geschrieben, dieselbe Datei
 im Vorbild (PulseView 0.5.0-git, Windows) mit `-i demo.vcd -I vcd` geöffnet. Dekoder UART, I²C und SPI dort

@@ -2,7 +2,7 @@
 
 [English](en/status.md) · **Deutsch**
 
-Stand 16.12.2026, Version 0.1.1.
+Stand: Version 0.1.1.
 
 ## Fertig
 - Projektmappe `pc/Esp32LogicAnalyzer.slnx`: Kern (`LogicAnalyzer.Core`), App (`Esp32LogicAnalyzer`, WPF), Tests (xUnit, 72 grün)
@@ -23,10 +23,10 @@ Stand 16.12.2026, Version 0.1.1.
 - Release 0.1.1 mit Installer für Windows
 
 ## Offen
-1. ~~Vergleich mit dem Vorbild~~: erledigt am 14.12.2026 (`docs/nachweise.md`). Gleiche Dekoderergebnisse; offene Unterschiede als F-ANS-007 und F-DEK-007 (später) eingetragen.
-2. **Test am Board:** normaler ESP32 über USB erledigt (14.12.2026, COM-Suche, Aufnahme, UART-Erkennung, Dauerlauf, Standbild). Offen: diymore ESP32-S3 (Firmware neu bauen, `CONFIG_ANALYZER_TIMEOUT` ist jetzt 1 s) und WLAN.
+1. ~~Vergleich mit dem Vorbild~~: erledigt (`docs/nachweise.md`). Gleiche Dekoderergebnisse; offene Unterschiede als F-ANS-007 und F-DEK-007 (später) eingetragen.
+2. **Test am Board:** normaler ESP32 über USB erledigt (COM-Suche, Aufnahme, UART-Erkennung, Dauerlauf, Standbild). Offen: diymore ESP32-S3 (Firmware neu bauen, `CONFIG_ANALYZER_TIMEOUT` ist jetzt 1 s) und WLAN.
    Bekannt: Bei einer getriggerten Aufnahme waren die ersten Zeichen einmal verstümmelt; noch nicht untersucht.
-3. ~~Installer~~: erledigt (`tools/build_installer.ps1`, `packaging/`). Still installiert, gestartet und deinstalliert getestet (14.12.2026); Dateizuordnung und Startmenü werden sauber entfernt. Die Assistentenseiten noch einmal von Hand durchklicken.
+3. ~~Installer~~: erledigt (`tools/build_installer.ps1`, `packaging/`). Still installiert, gestartet und deinstalliert getestet; Dateizuordnung und Startmenü werden sauber entfernt. Die Assistentenseiten noch einmal von Hand durchklicken.
 4. Bedienung im Fenster per Maus (Zoom am Mausrad, Dekoder-Dialog, Zeichen markieren, Rechtsklick-Menü) einmal von Hand durchgehen; bisher geprüft: Start im Demo-Gerät, Zoom/Cursor über Startoptionen.
 5. Später: weitere Dekoder, Bit- und Übertragungszeilen (F-DEK-007), Quad-SPI, Cursorzeiten im Lineal (F-ANS-007), CSV-Export, `.sr`-Import.
 

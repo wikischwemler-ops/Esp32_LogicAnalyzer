@@ -2,7 +2,7 @@
 
 **English** · [Deutsch](../stand.md)
 
-As of 16 Dec 2026, version 0.1.1.
+As of version 0.1.1.
 
 ## Done
 - Solution `pc/Esp32LogicAnalyzer.slnx`: core (`LogicAnalyzer.Core`), app (`Esp32LogicAnalyzer`, WPF), tests (xUnit, 72 passing)
@@ -23,10 +23,10 @@ As of 16 Dec 2026, version 0.1.1.
 - Release 0.1.1 with an installer for Windows
 
 ## Open
-1. ~~Comparison with the original~~: done on 14 Dec 2026 ([evidence.md](evidence.md)). Same decoder results; remaining differences are listed as F-ANS-007 and F-DEK-007 (later).
-2. **Test on the board:** ordinary ESP32 over USB done (14 Dec 2026: COM search, capture, UART detection, continuous run, still image). Open: diymore ESP32-S3 (rebuild the firmware, `CONFIG_ANALYZER_TIMEOUT` is now 1 s) and Wi-Fi.
+1. ~~Comparison with the original~~: done ([evidence.md](evidence.md)). Same decoder results; remaining differences are listed as F-ANS-007 and F-DEK-007 (later).
+2. **Test on the board:** ordinary ESP32 over USB done (COM search, capture, UART detection, continuous run, still image). Open: diymore ESP32-S3 (rebuild the firmware, `CONFIG_ANALYZER_TIMEOUT` is now 1 s) and Wi-Fi.
    Known: in one triggered capture the first characters were garbled; not investigated yet.
-3. ~~Installer~~: done (`tools/build_installer.ps1`, `packaging/`). Silent installation, start and uninstallation tested (14 Dec 2026); file association and start menu are removed cleanly. The wizard pages still need to be clicked through by hand.
+3. ~~Installer~~: done (`tools/build_installer.ps1`, `packaging/`). Silent installation, start and uninstallation tested; file association and start menu are removed cleanly. The wizard pages still need to be clicked through by hand.
 4. Go through the operation with the mouse once by hand (mouse wheel zoom, decoder dialog, marking characters, right-click menu); checked so far: start with the demo device, zoom/cursors through start options.
 5. Later: more decoders, bit and transfer rows (F-DEK-007), Quad SPI, cursor times in the ruler (F-ANS-007), CSV export, `.sr` import.
 
