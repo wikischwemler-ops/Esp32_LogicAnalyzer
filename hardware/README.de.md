@@ -16,7 +16,11 @@ Immer nur ein USB-C-Kabel verwenden: „COM“ am PC zum Aufnehmen ohne Funk, od
 ## Trägerplatine
 ![Trägerplatine](../docs/images/hardware/board-persp.png)
 
-86 × 44 mm, zwei Lagen, vier M3-Bohrungen (Abstand 78 × 36 mm). Die USB-Buchsen liegen an einem Ende, der Wannenstecker am anderen. Er ragt 2 mm heraus und schließt so mit einem Gehäuse ab. Das ESP32-S3-Board steckt in zwei Buchsenleisten. Der 2 × 8-Wannenstecker J3 führt D0–D7 auf den ungeraden und GND0–GND7 auf den geraden Pins.
+43 × 65 mm, zwei Lagen, vier M3-Bohrungen (Abstand 28 × 47 mm, zwei davon unter dem ESP32-S3-Board). Der Wannenstecker sitzt seitlich, weg von der Antenne, und ragt 2 mm heraus, damit er mit einem Gehäuse bündig abschließt. Das ESP32-S3-Board steckt in zwei Buchsenleisten. Der 2 × 8-Wannenstecker J3 führt D0–D7 auf den ungeraden und GND0–GND7 auf den geraden Pins.
+
+Im Stecker liegen die Signale in der oberen und die Massen in der unteren Reihe:
+
+![Frontansicht von J3](../docs/images/hardware/j3-front.svg)
 
 ![Maße](../docs/images/hardware/dimensions.svg)
 
@@ -28,7 +32,7 @@ Immer nur ein USB-C-Kabel verwenden: „COM“ am PC zum Aufnehmen ohne Funk, od
 | `make_board.py` | Erzeugt beide Dateien, mit dem Python von KiCad starten. Überschreibt Änderungen von Hand. |
 | `check_board.py` | Prüft jede Verbindung gegen die Tabelle |
 
-KiCad meldet einen erwarteten Hinweis: Der Aufdruck von J3 endet an der Platinenkante und weicht deshalb von der Bibliothek ab.
+KiCad meldet einen erwarteten Hinweis: Der Aufdruck von J3 wurde gekürzt und weicht deshalb von der Bibliothek ab.
 
 **Vor dem Bestellen messen:** Der Abstand von 25,4 mm zwischen den Stiftreihen stammt aus einem Produktbild. Die Platine ist noch nicht gefertigt, und ihre Eingänge vertragen nur 3,3 V.
 

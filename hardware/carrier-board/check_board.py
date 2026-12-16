@@ -18,13 +18,12 @@ used = {f"J1-{p}" for p in GPIO.values()} | set(gnd)
 for (r, n), p in pad.items():
     if r in ("J1", "J2") and f"{r}-{n}" not in used: assert p.GetNetname().startswith("unconnected-"), (r, n)
 a, c = pad["J1", "1"].GetPosition(), pad["J2", "1"].GetPosition()
-assert (c.x - a.x, c.y - a.y) == (0, 25400000)
+assert (c.x - a.x, c.y - a.y) == (25400000, 0)
 edge = max(p.x for d in b.GetDrawings() if d.GetLayer() == pcbnew.Edge_Cuts for p in (d.GetStart(), d.GetEnd()))
 assert abs(pad["J3", "1"].GetPosition().x + 13.28e6 - edge - 2e6) < 1e3  # front of J3 is 2 mm outside the board
+for k in range(8):  # right-angle header: the pins further from its body form the upper row. Signals up, ground down.
+    assert pad["J3", str(2 * k + 1)].GetPosition().x < pad["J3", str(2 * k + 2)].GetPosition().x
 last = pad["J1", "22"].GetPosition()
-assert (last.x - a.x, last.y - a.y) == (-53340000, 0)  # seen from the top: USB left, antenna right, J1 above J2
-assert pad["J3", "1"].GetPosition().x > a.x and pad["J3", "15"].GetPosition().y > pad["J3", "1"].GetPosition().y
-for t in b.GetTracks():  # no signal under the antenna
-    if t.GetNetname().startswith("D"):
-        for q in (t.GetStart(), t.GetEnd()): assert not (1.4e6 < q.x - a.x < 12e6 and -1.5e6 < q.y - a.y < 26.9e6)
+assert (last.x - a.x, last.y - a.y) == (0, 53340000)  # seen from the top: antenna up, USB down, J3 on the right
+assert all(min(t.GetStart().y, t.GetEnd().y) > a.y for t in b.GetTracks() if t.GetNetname().startswith("D"))  # no signal at the antenna
 print(f"ok: {wires} signals, {len(gnd)} ground pins, row spacing 25.4 mm")
