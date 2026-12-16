@@ -16,7 +16,7 @@ Immer nur ein USB-C-Kabel verwenden: „COM“ am PC zum Aufnehmen ohne Funk, od
 ## Trägerplatine
 ![Trägerplatine](../docs/images/hardware/board-persp.png)
 
-43 × 65 mm, zwei Lagen, vier M3-Bohrungen (Abstand 28 × 47 mm, zwei davon unter dem ESP32-S3-Board). Der Wannenstecker sitzt seitlich, weg von der Antenne, und ragt 2 mm heraus, damit er mit einem Gehäuse bündig abschließt. Das ESP32-S3-Board steckt in zwei Buchsenleisten. Der 2 × 8-Wannenstecker J3 führt D0–D7 auf den ungeraden und GND0–GND7 auf den geraden Pins.
+42,9 × 63,4 mm, zwei Lagen, vier M3-Bohrungen (zwei in gegenüberliegenden Ecken für die Schrauben, zwei für Stützzapfen). Der Wannenstecker sitzt seitlich, weg von der Antenne, und ragt 2 mm heraus, damit er mit einem Gehäuse bündig abschließt. Das ESP32-S3-Board wird ohne Buchsenleisten direkt eingelötet, damit das Gerät flach bleibt. Der 2 × 8-Wannenstecker J3 führt D0–D7 auf den ungeraden und GND0–GND7 auf den geraden Pins.
 
 Im Stecker liegen die Signale in der oberen und die Massen in der unteren Reihe:
 
@@ -32,7 +32,7 @@ Im Stecker liegen die Signale in der oberen und die Massen in der unteren Reihe:
 | `make_board.py` | Erzeugt beide Dateien, mit dem Python von KiCad starten. Überschreibt Änderungen von Hand. |
 | `check_board.py` | Prüft jede Verbindung gegen die Tabelle |
 
-KiCad meldet einen erwarteten Hinweis: Der Aufdruck von J3 wurde gekürzt und weicht deshalb von der Bibliothek ab.
+KiCad meldet zwei erwartete Hinweise: J2 und J3 wurden an den engen Platz angepasst und weichen deshalb von der Bibliothek ab.
 
 **Vor dem Bestellen messen:** Der Abstand von 25,4 mm zwischen den Stiftreihen stammt aus einem Produktbild. Die Platine ist noch nicht gefertigt, und ihre Eingänge vertragen nur 3,3 V.
 
@@ -49,8 +49,8 @@ KiCad meldet einen erwarteten Hinweis: Der Aufdruck von J3 wurde gekürzt und we
 
 ![Pinbelegung](../docs/images/board/pinout.png)
 
-## Externe Antenne
-Neben der Antennenseite bleiben auf der Trägerplatine 10 × 20 mm frei für eine SMA-Buchse in der Gehäusewand, mit kurzem Kabel zum IPEX-Anschluss des Moduls. Die mitgelieferte Stabantenne kommt nach außen; sie ist länger als die Platine. Bei Boards mit gedruckter Antenne und IPEX-Anschluss legt oft ein winziger Widerstand neben dem Anschluss fest, welche benutzt wird; vor der Verwendung der externen Antenne prüfen.
+## Antenne
+Genutzt wird die auf dem ESP32-S3-Modul gedruckte Antenne, es ragt nichts aus dem Gehäuse. Eine Schraube sitzt in der Ecke daneben. Reicht das WLAN nicht weit genug, dort eine Kunststoffschraube nehmen.
 
 ## Kanäle
 | Kanal | D0 | D1 | D2 | D3 | D4 | D5 | D6 | D7 |

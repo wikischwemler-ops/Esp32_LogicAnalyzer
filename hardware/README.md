@@ -16,7 +16,7 @@ Use one USB-C cable at a time: “COM” to the PC for capturing without radio, 
 ## Carrier board
 ![Carrier board](../docs/images/hardware/board-persp.png)
 
-43 × 65 mm, two layers, four M3 holes (28 × 47 mm apart; two of them are under the ESP32-S3 board). The box header sits at the side, away from the antenna, and sticks out 2 mm to end flush with an enclosure. The ESP32-S3 board plugs into two female headers. The 2 × 8 box header J3 carries D0–D7 on the odd pins and GND0–GND7 on the even pins.
+42.9 × 63.4 mm, two layers, four M3 holes (two in opposite corners for the screws, two for support pins). The box header sits at the side, away from the antenna, and sticks out 2 mm to end flush with an enclosure. The ESP32-S3 board is soldered in directly, without sockets, to keep the device flat. The 2 × 8 box header J3 carries D0–D7 on the odd pins and GND0–GND7 on the even pins.
 
 In the header, the signals are in the upper row and the grounds in the lower row:
 
@@ -32,7 +32,7 @@ In the header, the signals are in the upper row and the grounds in the lower row
 | `make_board.py` | Generates both files; run it with KiCad's Python. It overwrites changes made by hand. |
 | `check_board.py` | Checks every connection against the table |
 
-KiCad reports one expected warning: the printed outline of J3 was shortened and therefore differs from the library.
+KiCad reports two expected warnings: J2 and J3 were adapted to the tight space and therefore differ from the library.
 
 **Measure before ordering:** the distance of 25.4 mm between the pin rows comes from a product photo. The board has not been manufactured yet, and its inputs accept 3.3 V only.
 
@@ -49,8 +49,8 @@ KiCad reports one expected warning: the printed outline of J3 was shortened and 
 
 ![Pin assignment](../docs/images/board/pinout.png)
 
-## External antenna
-The carrier board keeps 10 × 20 mm free next to the antenna end for an SMA socket in the enclosure wall, with a short cable to the IPEX connector of the module. The supplied rod antenna goes outside; it is longer than the board. On boards with a printed antenna and an IPEX connector, a tiny resistor next to the connector often selects which one is used; check it before relying on the external antenna.
+## Antenna
+The antenna printed on the ESP32-S3 module is used; nothing sticks out of the enclosure. One screw sits in the corner next to it. If the Wi-Fi range is too short, use a nylon screw there.
 
 ## Channels
 | Channel | D0 | D1 | D2 | D3 | D4 | D5 | D6 | D7 |

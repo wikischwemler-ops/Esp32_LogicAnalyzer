@@ -26,6 +26,4 @@ for k in range(8):  # right-angle header: the pins further from its body form th
 last = pad["J1", "22"].GetPosition()
 assert (last.x - a.x, last.y - a.y) == (0, 53340000)  # seen from the top: antenna up, USB down, J3 on the right
 assert all(min(t.GetStart().y, t.GetEnd().y) > a.y for t in b.GetTracks() if t.GetNetname().startswith("D"))  # no signal at the antenna
-for f in b.GetFootprints():  # space for the SMA socket of the external antenna
-    if f.GetReference() == "J3": assert f.GetBoundingBox(False).GetTop() - a.y > 12e6
 print(f"ok: {wires} signals, {len(gnd)} ground pins, row spacing 25.4 mm")
