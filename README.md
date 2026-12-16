@@ -136,7 +136,7 @@ The result is `artifacts\installer\Esp32LogicAnalyzer-Setup-<version>.exe`. It i
 | `pc/` | Windows app, core library and tests |
 | `firmware/` | PlatformIO project for the ESP32 and ESP32-S3 |
 | `logic_analyzer/` | Source of [ok-home/logic_analyzer](https://github.com/ok-home/logic_analyzer) as a Git subtree (as of `bfb15c2`) with our own changes |
-| [`hardware/`](hardware/README.md) | ESP32-S3 board, pin assignment, 5 V input stage |
+| [`hardware/`](hardware/README.md) | System picture, block diagram, carrier board (KiCad), pin assignment, 5 V input stage |
 | [`mechanic/`](mechanic/README.md) | Enclosure and mounting parts |
 | `packaging/`, `tools/` | Installer and build scripts |
 | `docs/en/` | [Requirements](docs/en/requirements.md), [test evidence](docs/en/evidence.md), [open questions](docs/en/open-questions.md), [status](docs/en/status.md) |

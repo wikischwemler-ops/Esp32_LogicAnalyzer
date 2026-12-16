@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 640" role="img" aria-labelledby="title desc" font-family="Segoe UI, Helvetica, Arial, sans-serif"><title id="title">Block diagram</title><desc id="desc">Signals run from box header J3 to the ESP32-S3; UART0 goes through the CH343P to the socket COM; both USB-C sockets feed the 3.3 V regulator.</desc><defs><marker id="s" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="15" markerHeight="15" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#b86a00"/></marker><marker id="p" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="15" markerHeight="15" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#c0392b"/></marker><marker id="d" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="15" markerHeight="15" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#0b6e7f"/></marker><marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="15" markerHeight="15" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#6a3fa0"/></marker></defs><rect width="1120" height="640" rx="10" fill="#f7fafa"/>
+<rect x="24" y="60" width="250" height="480" rx="7" fill="#eef5ef" stroke="#4d8a5a" stroke-width="1.6"/>
+<text x="38" y="84" font-size="16" fill="#12303a" text-anchor="start" font-weight="700">Carrier board</text>
+<rect x="300" y="24" width="796" height="560" rx="7" fill="#e6f1f2" stroke="#0b6e7f" stroke-width="1.6"/>
+<text x="314" y="48" font-size="16" fill="#12303a" text-anchor="start" font-weight="700">ESP32-S3 board (N16R8)</text>
+<rect x="44" y="120" width="170" height="250" rx="7" fill="#fff" stroke="#8fa7ae" stroke-width="1.6"/>
+<text x="129.0" y="213.0" font-size="16" fill="#12303a" text-anchor="middle" font-weight="700">J3 box header</text>
+<text x="129.0" y="233.0" font-size="13.5" fill="#4f6a73" text-anchor="middle" font-weight="400">2 × 8, 2.54 mm</text>
+<text x="129.0" y="253.0" font-size="13.5" fill="#4f6a73" text-anchor="middle" font-weight="400"></text>
+<text x="129.0" y="273.0" font-size="13.5" fill="#4f6a73" text-anchor="middle" font-weight="400">odd pins: D0–D7</text>
+<text x="129.0" y="293.0" font-size="13.5" fill="#4f6a73" text-anchor="middle" font-weight="400">even pins: GND0–GND7</text>
+<rect x="44" y="420" width="210" height="90" rx="7" fill="#fff" stroke="#8fa7ae" stroke-width="1.6"/>
+<text x="149.0" y="461.5" font-size="16" fill="#12303a" text-anchor="middle" font-weight="700">Ground plane</text>
+<text x="149.0" y="481.5" font-size="13.5" fill="#4f6a73" text-anchor="middle" font-weight="400">both sides, all GND pins</text>
+<line x1="129" y1="370" x2="129" y2="420" stroke="#12303a" stroke-width="2.6"/>
+<rect x="440" y="70" width="400" height="310" rx="7" fill="#fff" stroke="#12303a" stroke-width="1.6"/>
+<text x="454" y="94" font-size="16" fill="#12303a" text-anchor="start" font-weight="700">ESP32-S3 module</text>
+<polyline points="214,245 456,245" fill="none" stroke="#b86a00" stroke-width="6" marker-end="url(#s)"/>
+<text x="364" y="206" font-size="13.5" fill="#b86a00" text-anchor="middle" font-weight="600">GPIO 4, 5, 6, 7,</text>
+<text x="364" y="226" font-size="13.5" fill="#b86a00" text-anchor="middle" font-weight="600">15, 16, 17, 18</text>
+<rect x="460" y="200" width="160" height="90" rx="7" fill="#fff" stroke="#8fa7ae" stroke-width="1.6"/>
+<text x="540.0" y="232.0" font-size="16" fill="#12303a" text-anchor="middle" font-weight="700">Capture</text>
+<text x="540.0" y="252.0" font-size="13.5" fill="#4f6a73" text-anchor="middle" font-weight="400">camera interface</text>
+<text x="540.0" y="272.0" font-size="13.5" fill="#4f6a73" text-anchor="middle" font-weight="400">+ DMA, 8 bits</text>
+<rect x="460" y="110" width="160" height="60" rx="7" fill="#fff" stroke="#8fa7ae" stroke-width="1.6"/>
+<text x="540.0" y="136.5" font-size="16" fill="#12303a" text-anchor="middle" font-weight="700">Trigger</text>
+<text x="540.0" y="156.5" font-size="13.5" fill="#4f6a73" text-anchor="middle" font-weight="400">GPIO interrupt</text>
+<polyline points="437,245 437,140 456,140" fill="none" stroke="#b86a00" stroke-width="2.6" marker-end="url(#s)"/>
+<polyline points="540,170 540,196" fill="none" stroke="#b86a00" stroke-width="2.6" marker-end="url(#s)"/>
+<text x="550" y="190" font-size="12.5" fill="#4f6a73" text-anchor="start" font-weight="400">starts</text>
+<rect x="460" y="320" width="160" height="44" rx="7" fill="#fff" stroke="#8fa7ae" stroke-width="1.6"/>
+<text x="540.0" y="348.0" font-size="16" fill="#12303a" text-anchor="middle" font-weight="700">Internal RAM</text>
+<polyline points="540,290 540,316" fill="none" stroke="#b86a00" stroke-width="2.6" marker-end="url(#s)"/>
+<rect x="664" y="110" width="156" height="74" rx="7" fill="#fff" stroke="#8fa7ae" stroke-width="1.6"/>
+<text x="742.0" y="143.5" font-size="16" fill="#12303a" text-anchor="middle" font-weight="700">Web server</text>
+<text x="742.0" y="163.5" font-size="13.5" fill="#4f6a73" text-anchor="middle" font-weight="400">websocket</text>
+<rect x="664" y="270" width="156" height="94" rx="7" fill="#fff" stroke="#8fa7ae" stroke-width="1.6"/>
+<text x="742.0" y="304.0" font-size="16" fill="#12303a" text-anchor="middle" font-weight="700">SUMP</text>
+<text x="742.0" y="324.0" font-size="13.5" fill="#4f6a73" text-anchor="middle" font-weight="400">UART0, GPIO 43/44</text>
+<text x="742.0" y="344.0" font-size="13.5" fill="#4f6a73" text-anchor="middle" font-weight="400">921600 baud</text>
+<polyline points="620,342 660,342" fill="none" stroke="#0b6e7f" stroke-width="2.6" marker-end="url(#d)"/>
+<polyline points="642,342 642,147 660,147" fill="none" stroke="#0b6e7f" stroke-width="2.6" marker-end="url(#d)"/>
+<polyline points="820,147 946,147" fill="none" stroke="#6a3fa0" stroke-width="2.6" marker-end="url(#r)" marker-start="url(#r)" stroke-dasharray="7 6"/>
+<rect x="950" y="112" width="126" height="70" rx="7" fill="#fff" stroke="#8fa7ae" stroke-width="1.6"/>
+<text x="1013.0" y="143.5" font-size="16" fill="#12303a" text-anchor="middle" font-weight="700">Antenna</text>
+<text x="1013.0" y="163.5" font-size="13.5" fill="#4f6a73" text-anchor="middle" font-weight="400">Wi-Fi</text>
+<rect x="880" y="276" width="80" height="82" rx="7" fill="#fff" stroke="#8fa7ae" stroke-width="1.6"/>
+<text x="920.0" y="313.5" font-size="16" fill="#12303a" text-anchor="middle" font-weight="700">CH343P</text>
+<text x="920.0" y="333.5" font-size="13.5" fill="#4f6a73" text-anchor="middle" font-weight="400">USB–UART</text>
+<polyline points="820,317 876,317" fill="none" stroke="#0b6e7f" stroke-width="2.6" marker-end="url(#d)" marker-start="url(#d)"/>
+<rect x="1000" y="276" width="80" height="82" rx="7" fill="#fff" stroke="#0b6e7f" stroke-width="1.6"/>
+<text x="1040.0" y="313.5" font-size="16" fill="#12303a" text-anchor="middle" font-weight="700">“COM”</text>
+<text x="1040.0" y="333.5" font-size="13.5" fill="#4f6a73" text-anchor="middle" font-weight="400">USB-C</text>
+<polyline points="960,317 996,317" fill="none" stroke="#0b6e7f" stroke-width="2.6" marker-end="url(#d)" marker-start="url(#d)"/>
+<rect x="1000" y="440" width="80" height="82" rx="7" fill="#fff" stroke="#c0392b" stroke-width="1.6"/>
+<text x="1040.0" y="477.5" font-size="16" fill="#12303a" text-anchor="middle" font-weight="700">“USB”</text>
+<text x="1040.0" y="497.5" font-size="13.5" fill="#4f6a73" text-anchor="middle" font-weight="400">USB-C</text>
+<rect x="700" y="440" width="160" height="82" rx="7" fill="#fff" stroke="#8fa7ae" stroke-width="1.6"/>
+<text x="780.0" y="477.5" font-size="16" fill="#12303a" text-anchor="middle" font-weight="700">Regulator</text>
+<text x="780.0" y="497.5" font-size="13.5" fill="#4f6a73" text-anchor="middle" font-weight="400">5 V → 3.3 V</text>
+<polyline points="1040,358 1040,400 848,400 848,436" fill="none" stroke="#c0392b" stroke-width="2.6" marker-end="url(#p)"/>
+<polyline points="1000,500 864,500" fill="none" stroke="#c0392b" stroke-width="2.6" marker-end="url(#p)"/>
+<text x="932" y="520" font-size="13.5" fill="#c0392b" text-anchor="middle" font-weight="600">5 V</text>
+<text x="930" y="392" font-size="13.5" fill="#c0392b" text-anchor="middle" font-weight="600">5 V</text>
+<polyline points="700,481 540,481 540,384" fill="none" stroke="#c0392b" stroke-width="2.6" marker-end="url(#p)"/>
+<text x="620" y="470" font-size="13.5" fill="#c0392b" text-anchor="middle" font-weight="600">3.3 V</text>
+<polyline points="1000,458 900,458 900,418 690,418 690,384" fill="none" stroke="#0b6e7f" stroke-width="1.8" marker-end="url(#d)" marker-start="url(#d)"/>
+<text x="696" y="434" font-size="12" fill="#0b6e7f" text-anchor="start" font-weight="400">log messages, GPIO 19/20</text>
+<line x1="40" y1="612" x2="70" y2="612" stroke="#b86a00" stroke-width="4"/>
+<text x="78" y="617" font-size="13.5" fill="#4f6a73" text-anchor="start" font-weight="400">measured signals</text>
+<line x1="230" y1="612" x2="260" y2="612" stroke="#0b6e7f" stroke-width="4"/>
+<text x="268" y="617" font-size="13.5" fill="#4f6a73" text-anchor="start" font-weight="400">data to the PC</text>
+<line x1="400" y1="612" x2="430" y2="612" stroke="#6a3fa0" stroke-width="4"/>
+<text x="438" y="617" font-size="13.5" fill="#4f6a73" text-anchor="start" font-weight="400">radio</text>
+<line x1="510" y1="612" x2="540" y2="612" stroke="#c0392b" stroke-width="4"/>
+<text x="548" y="617" font-size="13.5" fill="#4f6a73" text-anchor="start" font-weight="400">supply</text>
+</svg>

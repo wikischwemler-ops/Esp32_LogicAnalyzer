@@ -118,7 +118,7 @@ powershell -ExecutionPolicy Bypass -File tools\build_installer.ps1
 ```
 Ergebnis: `artifacts\installer\Esp32LogicAnalyzer-Setup-<Version>.exe`, eigenständig (ohne .NET-Laufzeit), Installation ohne Administratorrechte nach `%LOCALAPPDATA%\Programs\Esp32LogicAnalyzer`. Optionen: Desktop-Symbol, `.lacap`-Dateien zuordnen. Im Startmenü gibt es zusätzlich einen Eintrag „(Demo)“. Symbol und Assistenten-Bilder erzeugt `packaging/make_graphics.py` (`uv run --no-project --with pillow python packaging/make_graphics.py`).
 
-Board, Pinbelegung und Eingangsschutz: [hardware/](hardware/README.de.md). Gehäuse und Halterungen: [mechanic/](mechanic/README.de.md).
+Systembild, Trägerplatine (KiCad), Pinbelegung und Eingangsschutz: [hardware/](hardware/README.de.md). Gehäuse und Halterungen: [mechanic/](mechanic/README.de.md).
 
 [Anforderungen](docs/anforderungen.md), [Nachweise](docs/nachweise.md), [offene Fragen](docs/offene-fragen.md), [Stand](docs/stand.md).
 

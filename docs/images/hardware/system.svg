@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 680" role="img" aria-labelledby="title desc" font-family="Segoe UI, Helvetica, Arial, sans-serif"><title id="title">System overview</title><desc id="desc">Two ways to use the analyzer: one USB cable to the PC, or Wi-Fi with a power bank.</desc><defs><marker id="s" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="15" markerHeight="15" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#b86a00"/></marker><marker id="p" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="15" markerHeight="15" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#c0392b"/></marker><marker id="d" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="15" markerHeight="15" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#0b6e7f"/></marker><marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="15" markerHeight="15" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#6a3fa0"/></marker></defs><rect width="1120" height="680" rx="10" fill="#f7fafa"/>
+<text x="28" y="38" font-size="20" fill="#12303a" text-anchor="start" font-weight="700">1  USB, no radio needed</text>
+<text x="28" y="62" font-size="14.5" fill="#4f6a73" text-anchor="start" font-weight="400">One cable to the socket “COM” carries power and data.</text>
+<rect x="28" y="120" width="210" height="130" rx="7" fill="#fff" stroke="#8fa7ae" stroke-width="1.6"/>
+<text x="133.0" y="172.0" font-size="16" fill="#12303a" text-anchor="middle" font-weight="700">Circuit under test</text>
+<text x="133.0" y="192.0" font-size="13.5" fill="#4f6a73" text-anchor="middle" font-weight="400">8 signals, max. 3.3 V</text>
+<text x="133.0" y="212.0" font-size="13.5" fill="#4f6a73" text-anchor="middle" font-weight="400">its ground to GND0–GND7</text>
+<polyline points="238,185 424,185" fill="none" stroke="#b86a00" stroke-width="6" marker-end="url(#s)"/>
+<text x="325" y="166" font-size="13.5" fill="#b86a00" text-anchor="middle" font-weight="600">16-way ribbon cable</text>
+<text x="325" y="213" font-size="13.5" fill="#4f6a73" text-anchor="middle" font-weight="400">D0–D7, GND0–GND7</text>
+<rect x="428" y="96" width="270" height="178" rx="7" fill="#e6f1f2" stroke="#0b6e7f" stroke-width="1.6"/>
+<text x="442" y="120" font-size="16" fill="#12303a" text-anchor="start" font-weight="700">Logic analyzer</text>
+<rect x="446" y="136" width="234" height="46" rx="7" fill="#fff" stroke="#8fa7ae" stroke-width="1.6"/>
+<text x="563.0" y="165.0" font-size="16" fill="#12303a" text-anchor="middle" font-weight="700">ESP32-S3 board</text>
+<rect x="446" y="200" width="234" height="56" rx="7" fill="#fff" stroke="#8fa7ae" stroke-width="1.6"/>
+<text x="563.0" y="224.5" font-size="16" fill="#12303a" text-anchor="middle" font-weight="700">Carrier board</text>
+<text x="563.0" y="244.5" font-size="13.5" fill="#4f6a73" text-anchor="middle" font-weight="400">box header J3</text>
+<text x="28" y="378" font-size="20" fill="#12303a" text-anchor="start" font-weight="700">2  Wi-Fi with a power bank</text>
+<text x="28" y="402" font-size="14.5" fill="#4f6a73" text-anchor="start" font-weight="400">The power bank on the socket “USB” supplies power only. Data goes over Wi-Fi.</text>
+<rect x="28" y="460" width="210" height="130" rx="7" fill="#fff" stroke="#8fa7ae" stroke-width="1.6"/>
+<text x="133.0" y="512.0" font-size="16" fill="#12303a" text-anchor="middle" font-weight="700">Circuit under test</text>
+<text x="133.0" y="532.0" font-size="13.5" fill="#4f6a73" text-anchor="middle" font-weight="400">8 signals, max. 3.3 V</text>
+<text x="133.0" y="552.0" font-size="13.5" fill="#4f6a73" text-anchor="middle" font-weight="400">its ground to GND0–GND7</text>
+<polyline points="238,525 424,525" fill="none" stroke="#b86a00" stroke-width="6" marker-end="url(#s)"/>
+<text x="325" y="506" font-size="13.5" fill="#b86a00" text-anchor="middle" font-weight="600">16-way ribbon cable</text>
+<text x="325" y="553" font-size="13.5" fill="#4f6a73" text-anchor="middle" font-weight="400">D0–D7, GND0–GND7</text>
+<rect x="428" y="436" width="270" height="178" rx="7" fill="#e6f1f2" stroke="#0b6e7f" stroke-width="1.6"/>
+<text x="442" y="460" font-size="16" fill="#12303a" text-anchor="start" font-weight="700">Logic analyzer</text>
+<rect x="446" y="476" width="234" height="46" rx="7" fill="#fff" stroke="#8fa7ae" stroke-width="1.6"/>
+<text x="563.0" y="505.0" font-size="16" fill="#12303a" text-anchor="middle" font-weight="700">ESP32-S3 board</text>
+<rect x="446" y="540" width="234" height="56" rx="7" fill="#fff" stroke="#8fa7ae" stroke-width="1.6"/>
+<text x="563.0" y="564.5" font-size="16" fill="#12303a" text-anchor="middle" font-weight="700">Carrier board</text>
+<text x="563.0" y="584.5" font-size="13.5" fill="#4f6a73" text-anchor="middle" font-weight="400">box header J3</text>
+<polyline points="698,159 878,159" fill="none" stroke="#0b6e7f" stroke-width="4" marker-end="url(#d)" marker-start="url(#d)"/>
+<text x="788" y="141" font-size="13.5" fill="#0b6e7f" text-anchor="middle" font-weight="600">USB-C “COM”</text>
+<text x="788" y="184" font-size="13.5" fill="#4f6a73" text-anchor="middle" font-weight="400">data and 5 V</text>
+<rect x="882" y="96" width="210" height="126" rx="7" fill="#fff" stroke="#8fa7ae" stroke-width="1.6"/>
+<text x="987.0" y="146.0" font-size="16" fill="#12303a" text-anchor="middle" font-weight="700">Windows PC</text>
+<text x="987.0" y="166.0" font-size="13.5" fill="#4f6a73" text-anchor="middle" font-weight="400">app or PulseView</text>
+<text x="987.0" y="186.0" font-size="13.5" fill="#4f6a73" text-anchor="middle" font-weight="400">SUMP, 921600 baud</text>
+<line x1="28" y1="322" x2="1092" y2="322" stroke="#d3dfe1" stroke-width="1.5"/>
+<polyline points="698,476 766,476" fill="none" stroke="#6a3fa0" stroke-width="2.6" marker-end="url(#r)" marker-start="url(#r)" stroke-dasharray="7 6"/>
+<rect x="770" y="436" width="108" height="80" rx="7" fill="#fff" stroke="#8fa7ae" stroke-width="1.6"/>
+<text x="824.0" y="472.5" font-size="16" fill="#12303a" text-anchor="middle" font-weight="700">Router</text>
+<text x="824.0" y="492.5" font-size="13.5" fill="#4f6a73" text-anchor="middle" font-weight="400">your Wi-Fi</text>
+<text x="732" y="458" font-size="13.5" fill="#6a3fa0" text-anchor="middle" font-weight="600">Wi-Fi</text>
+<polyline points="878,476 922,476" fill="none" stroke="#6a3fa0" stroke-width="2.6" marker-end="url(#r)" marker-start="url(#r)" stroke-dasharray="7 6"/>
+<rect x="926" y="426" width="166" height="100" rx="7" fill="#fff" stroke="#8fa7ae" stroke-width="1.6"/>
+<text x="1009.0" y="472.5" font-size="16" fill="#12303a" text-anchor="middle" font-weight="700">PC</text>
+<text x="1009.0" y="492.5" font-size="13.5" fill="#4f6a73" text-anchor="middle" font-weight="400">app or browser</text>
+<rect x="770" y="566" width="322" height="74" rx="7" fill="#fff" stroke="#8fa7ae" stroke-width="1.6"/>
+<text x="931.0" y="599.5" font-size="16" fill="#12303a" text-anchor="middle" font-weight="700">USB power bank, 5 V</text>
+<text x="931.0" y="619.5" font-size="13.5" fill="#4f6a73" text-anchor="middle" font-weight="400">no data connection</text>
+<polyline points="770,603 737,603 737,500 700,500" fill="none" stroke="#c0392b" stroke-width="4" marker-end="url(#p)"/>
+<text x="645" y="632" font-size="13.5" fill="#c0392b" text-anchor="middle" font-weight="600">USB-C “USB”: 5 V only</text>
+</svg>

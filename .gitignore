@@ -16,3 +16,8 @@ pc/**/TestResults/
 *.user
 .vs/
 artifacts/
+
+# KiCad: lokale Einstellungen und Sicherungen
+*.kicad_prl
+*-backups/
+fp-info-cache
