@@ -16,7 +16,13 @@ Immer nur ein USB-C-Kabel verwenden: „COM“ am PC zum Aufnehmen ohne Funk, od
 ## Trägerplatine
 ![Trägerplatine](../docs/images/hardware/board-persp.png)
 
-60 × 65 mm, zwei Lagen, vier M3-Bohrungen. Das ESP32-S3-Board steckt in zwei Buchsenleisten. Der 2 × 8-Wannenstecker J3 führt D0–D7 auf den ungeraden und GND0–GND7 auf den geraden Pins.
+42,9 × 63,4 mm, zwei Lagen, vier M3-Bohrungen (zwei in gegenüberliegenden Ecken für die Schrauben, zwei für Stützzapfen). Der Wannenstecker sitzt seitlich, weg von der Antenne, und ragt 2 mm heraus, damit er mit einem Gehäuse bündig abschließt. Das ESP32-S3-Board wird ohne Buchsenleisten direkt eingelötet, damit das Gerät flach bleibt. Der 2 × 8-Wannenstecker J3 führt D0–D7 auf den ungeraden und GND0–GND7 auf den geraden Pins.
+
+Im Stecker liegen die Signale in der oberen und die Massen in der unteren Reihe:
+
+![Frontansicht von J3](../docs/images/hardware/j3-front.svg)
+
+![Maße](../docs/images/hardware/dimensions.svg)
 
 ![Schaltplan](../docs/images/hardware/schematic.svg)
 
@@ -25,6 +31,8 @@ Immer nur ein USB-C-Kabel verwenden: „COM“ am PC zum Aufnehmen ohne Funk, od
 | `carrier-board.kicad_sch`, `carrier-board.kicad_pcb` | Schaltplan und Platine für KiCad |
 | `make_board.py` | Erzeugt beide Dateien, mit dem Python von KiCad starten. Überschreibt Änderungen von Hand. |
 | `check_board.py` | Prüft jede Verbindung gegen die Tabelle |
+
+KiCad meldet zwei erwartete Hinweise: J2 und J3 wurden an den engen Platz angepasst und weichen deshalb von der Bibliothek ab.
 
 **Vor dem Bestellen messen:** Der Abstand von 25,4 mm zwischen den Stiftreihen stammt aus einem Produktbild. Die Platine ist noch nicht gefertigt, und ihre Eingänge vertragen nur 3,3 V.
 
@@ -40,6 +48,9 @@ Immer nur ein USB-C-Kabel verwenden: „COM“ am PC zum Aufnehmen ohne Funk, od
 | LEDs | PWR, TX, RX und eine RGB-LED |
 
 ![Pinbelegung](../docs/images/board/pinout.png)
+
+## Antenne
+Genutzt wird die auf dem ESP32-S3-Modul gedruckte Antenne, es ragt nichts aus dem Gehäuse. Eine Schraube sitzt in der Ecke daneben. Reicht das WLAN nicht weit genug, dort eine Kunststoffschraube nehmen.
 
 ## Kanäle
 | Kanal | D0 | D1 | D2 | D3 | D4 | D5 | D6 | D7 |

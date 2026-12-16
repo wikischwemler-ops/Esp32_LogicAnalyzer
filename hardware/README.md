@@ -16,7 +16,13 @@ Use one USB-C cable at a time: “COM” to the PC for capturing without radio, 
 ## Carrier board
 ![Carrier board](../docs/images/hardware/board-persp.png)
 
-60 × 65 mm, two layers, four M3 holes. The ESP32-S3 board plugs into two female headers. The 2 × 8 box header J3 carries D0–D7 on the odd pins and GND0–GND7 on the even pins.
+42.9 × 63.4 mm, two layers, four M3 holes (two in opposite corners for the screws, two for support pins). The box header sits at the side, away from the antenna, and sticks out 2 mm to end flush with an enclosure. The ESP32-S3 board is soldered in directly, without sockets, to keep the device flat. The 2 × 8 box header J3 carries D0–D7 on the odd pins and GND0–GND7 on the even pins.
+
+In the header, the signals are in the upper row and the grounds in the lower row:
+
+![Front view of J3](../docs/images/hardware/j3-front.svg)
+
+![Dimensions](../docs/images/hardware/dimensions.svg)
 
 ![Schematic](../docs/images/hardware/schematic.svg)
 
@@ -25,6 +31,8 @@ Use one USB-C cable at a time: “COM” to the PC for capturing without radio, 
 | `carrier-board.kicad_sch`, `carrier-board.kicad_pcb` | Schematic and board for KiCad |
 | `make_board.py` | Generates both files; run it with KiCad's Python. It overwrites changes made by hand. |
 | `check_board.py` | Checks every connection against the table |
+
+KiCad reports two expected warnings: J2 and J3 were adapted to the tight space and therefore differ from the library.
 
 **Measure before ordering:** the distance of 25.4 mm between the pin rows comes from a product photo. The board has not been manufactured yet, and its inputs accept 3.3 V only.
 
@@ -40,6 +48,9 @@ Use one USB-C cable at a time: “COM” to the PC for capturing without radio, 
 | LEDs | PWR, TX, RX and one RGB LED |
 
 ![Pin assignment](../docs/images/board/pinout.png)
+
+## Antenna
+The antenna printed on the ESP32-S3 module is used; nothing sticks out of the enclosure. One screw sits in the corner next to it. If the Wi-Fi range is too short, use a nylon screw there.
 
 ## Channels
 | Channel | D0 | D1 | D2 | D3 | D4 | D5 | D6 | D7 |

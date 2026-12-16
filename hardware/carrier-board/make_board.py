@@ -24,14 +24,24 @@ NETS = {"J1": [net_of(p) for p in J1], "J2": [net_of(p) for p in J2],
         "J3": [n for k in range(8) for n in (f"D{k}", "GND")]}  # odd pins: signal, even pins: its own ground
 
 # Board geometry
-LEFT, RIGHT, TOP, BOTTOM = -10.0, 50.0, -8.0, 57.0
+LEFT, RIGHT, TOP, BOTTOM = -3.5, 39.4, -8.4, 55.0
 ROWS = 25.4            # distance between the pin rows of the ESP32-S3 board
-J3X, J3Y = 36.3, 3 * P + P / 2   # pin 1 of the box header
-HOLES = [(-6, -4), (46, -4), (-6, 53), (46, 53)]
+OVERHANG = 2.0         # the box header sticks out this far, to end flush with the enclosure
+SHIFT = 4              # the header sits this many pins further from the antenna than the signals
+J3X, J3Y = RIGHT + OVERHANG - 13.28, (3 + SHIFT) * P + P / 2   # pin 1 of the box header
+HOLES = [(-0.3, -5.5), (34.9, 3), (7.5, 50), (34.9, 50)]   # first and last: screws in opposite corners; others: support pins
+
+WIDE, NARROW = 0.6, 0.4  # signal tracks; narrow only between two pins of J2
+
+def route(k):
+    """Corners of signal Dk and the track width from there on: away from the antenna, then between two pins of J2 to the header."""
+    y0, y1 = (3 + k) * P, J3Y + k * P
+    return [(0, y0, WIDE), (4, y0, WIDE), (4 + y1 - y0, y1, WIDE), (ROWS - 1.6, y1, NARROW), (ROWS + 1.4, y1, WIDE), (J3X, y1, 0)]
+
 OX, OY = 110.0, 70.0   # position on the sheet
 
-PARTS = {"J1": ("Connector_PinSocket_2.54mm", "PinSocket_1x22_P2.54mm_Vertical", "ESP32-S3 left row"),
-         "J2": ("Connector_PinSocket_2.54mm", "PinSocket_1x22_P2.54mm_Vertical", "ESP32-S3 right row"),
+PARTS = {"J1": ("Connector_PinHeader_2.54mm", "PinHeader_1x22_P2.54mm_Vertical", "ESP32-S3 left row"),
+         "J2": ("Connector_PinHeader_2.54mm", "PinHeader_1x22_P2.54mm_Vertical", "ESP32-S3 right row"),
          "J3": ("Connector_IDC", "IDC-Header_2x08_P2.54mm_Horizontal", "D0-D7 + GND0-GND7")}
 for i in range(4): PARTS[f"H{i+1}"] = ("MountingHole", "MountingHole_3.2mm_M3", "M3")
 
@@ -109,7 +119,7 @@ def pcb():
         t.SetTextAngleDegrees(angle); t.SetMirrored(layer == pcbnew.B_SilkS); b.Add(t)
 
     # outline with rounded corners
-    r = 3.0; E = pcbnew.Edge_Cuts
+    r = 2.0; E = pcbnew.Edge_Cuts
     line(E, LEFT + r, TOP, RIGHT - r, TOP, 0.1); line(E, LEFT + r, BOTTOM, RIGHT - r, BOTTOM, 0.1)
     line(E, LEFT, TOP + r, LEFT, BOTTOM - r, 0.1); line(E, RIGHT, TOP + r, RIGHT, BOTTOM - r, 0.1)
     q = r * (1 - 2 ** -0.5)
@@ -120,11 +130,12 @@ def pcb():
     place = {"J1": (0, 0), "J2": (ROWS, 0), "J3": (J3X, J3Y), **{f"H{i+1}": h for i, h in enumerate(HOLES)}}
     for ref, (lib, fpn, val) in PARTS.items():
         fp = pcbnew.FootprintLoad(os.path.join(SHARE, "footprints", lib + ".pretty"), fpn)
+        if ref in ("J1", "J2"): fp.Models().clear()  # only holes: the ESP32-S3 board is soldered in directly
         fp.SetFPID(pcbnew.LIB_ID(lib, fpn)); fp.SetReference(ref); fp.SetValue(val)
         fp.SetPath(pcbnew.KIID_PATH("/" + uid(ref))); fp.SetPosition(at(*place[ref]))
         b.Add(fp)
         if ref[0] == "H": fp.Reference().SetVisible(False); continue
-        fp.Reference().SetPosition(at({"J1": 0, "J2": ROWS, "J3": J3X + 1.27}[ref], {"J1": -2.6, "J2": -2.6, "J3": J3Y - 2.6}[ref]))
+        fp.Reference().SetPosition(at(*{"J1": (0, -2.6), "J2": (ROWS, -2.6), "J3": (29.4, J3Y - 4)}[ref]))
         for pad in fp.Pads():
             n = NETS[ref][int(pad.GetNumber()) - 1]
             if not n:  # same name as in the schematic, so that the two can be compared
@@ -132,14 +143,29 @@ def pcb():
                 nets[n] = pcbnew.NETINFO_ITEM(b, n); b.Add(nets[n])
             pad.SetNet(nets[n])
 
-    # signals: one straight line each on the top side, between the pins of J2
+    # J2: smaller courtyard towards J3. The ESP32-S3 board ends at about x = 26.9, the pins of J3 start at 27.8
+    for g in b.FindFootprintByReference("J2").GraphicalItems():
+        if g.GetLayer() == pcbnew.F_CrtYd:
+            a, z = g.GetStart(), g.GetEnd(); lim = at(ROWS + 1.3, 0).x
+            g.SetStart(pcbnew.VECTOR2I(min(a.x, lim), a.y)); g.SetEnd(pcbnew.VECTOR2I(min(z.x, lim), z.y))
+
+    # J3: no arrow (no room next to J2, pin 1 has a square pad), and no outline outside the board
+    j3 = b.FindFootprintByReference("J3"); limit = at(RIGHT - 0.4, 0).x
+    for g in list(j3.GraphicalItems()):
+        if g.GetLayer() != pcbnew.F_SilkS or g.GetClass() != "PCB_SHAPE": continue
+        s, e = g.GetStart(), g.GetEnd()
+        if min(s.x, e.x) >= limit or max(s.x, e.x) < at(J3X - 1, 0).x: j3.Remove(g)
+        elif s.x > limit: g.SetStart(pcbnew.VECTOR2I(limit, s.y))
+        elif e.x > limit: g.SetEnd(pcbnew.VECTOR2I(limit, e.y))
+
+    # signals on the top side
     for k in range(8):
-        y0 = (3 + k) * P; y1 = y0 + P / 2
-        for x1, ya, x2, yb in [(0, y0, P / 2, y1), (P / 2, y1, J3X, y1)]:
-            t = pcbnew.PCB_TRACK(b); t.SetLayer(pcbnew.F_Cu); t.SetWidth(mm(0.25)); t.SetNet(nets[f"D{k}"])
-            t.SetStart(at(x1, ya)); t.SetEnd(at(x2, yb)); b.Add(t)
+        pts = route(k)
+        for a, z in zip(pts, pts[1:]):
+            t = pcbnew.PCB_TRACK(b); t.SetLayer(pcbnew.F_Cu); t.SetWidth(mm(a[2])); t.SetNet(nets[f"D{k}"])
+            t.SetStart(at(*a[:2])); t.SetEnd(at(*z[:2])); b.Add(t)
     # ground on both sides, joined by vias
-    for x, y in [(-7, 12), (-7, 30), (-4, 42), (12.7, 3), (12.7, 37), (12.7, 44), (31, 3), (31, 34), (40, 40), (31, 50), (47.5, 36)]:
+    for x, y in [(15, 3), (18, 10), (6, 33), (12.7, 48), (30.5, 4), (30.5, 7.5), (30, 48), (38, 7), (38.5, 47.5)]:
         v = pcbnew.PCB_VIA(b); v.SetPosition(at(x, y)); v.SetDrill(mm(0.4)); v.SetWidth(mm(0.8)); v.SetNet(nets["GND"]); b.Add(v)
     def area(layers, pts, keepout):
         z = pcbnew.ZONE(b); ls = pcbnew.LSET()
@@ -160,16 +186,18 @@ def pcb():
 
     # silkscreen
     for i in range(22):
-        text(J1[i], 1.8, i * P, 0.8, just=1); text(J2[i], ROWS - 1.8, i * P, 0.8, just=2)
-    for k in range(8): text(f"D{k} GND{k}", J3X - 2.8, J3Y + k * P, 0.8, just=2)
-    text("ANTENNA END", ROWS / 2, -0.6, 1.0); 
+        name = f"{J1[i]} D{CHANNELS.index(J1[i])}" if J1[i] in CHANNELS else J1[i]
+        text(name, 1.8, i * P, 0.8, just=1); text(J2[i], ROWS - 1.8, i * P, 0.8, just=2)
+    for k, dy in ((0, -1.8), (7, 7 * P + 1.8)):
+        text(f"D{k}", J3X - 0.2, J3Y + dy, 0.8); text("GND", J3X + 2.9, J3Y + dy, 0.8)
+    text("ANTENNA END", ROWS / 2, -0.6, 0.9)
+    text("ESP32-S3 N16R8", 12.7, 40.6, 1.3)
     # the two USB-C sockets of the ESP32-S3 board are about 12 mm apart
-    text("USB", 6.6, 46.5, 1.2); text("POWER", 6.6, 48.4, 0.8)
-    text("COM", 18.8, 46.5, 1.2); text("PC", 18.8, 48.4, 0.8)
-    text("ESP32-S3", ROWS / 2, 31, 2.0); text("N16R8 board", ROWS / 2, 34, 1.2)
-    text("LOGIC IN", 39.5, 35, 1.5); text("3.3 V MAX", 39.5, 38, 1.8)
-    text("ESP32 Logic Analyzer", 39.2, 44.5, 1.0); text("Carrier board rev A", 39.2, 46.5, 1.0)
-    text("github.com/wikischwemler-ops/Esp32_LogicAnalyzer", 20, 55, 1.0, pcbnew.B_SilkS)
+    text("USB", 6.8, 43.9, 1.2); text("POWER", 6.8, 45.7, 0.8)
+    text("COM", 18.2, 43.9, 1.2); text("PC", 18.2, 45.7, 0.8)
+    text("LOGIC IN", 33, 43.7, 1.0); text("3.3 V MAX", 33, 45.6, 1.0)
+    text("Logic Analyzer carrier rev A", 14.2, 52.1, 0.8)
+    text("github.com/wikischwemler-ops", 12.7, 44.6, 0.8, pcbnew.B_SilkS); text("Esp32_LogicAnalyzer", 12.7, 46, 0.8, pcbnew.B_SilkS)
     pcbnew.ZONE_FILLER(b).Fill(b.Zones())
     pcbnew.SaveBoard(path, b)
 
