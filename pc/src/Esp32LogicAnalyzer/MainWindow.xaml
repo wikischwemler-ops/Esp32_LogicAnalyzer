@@ -188,8 +188,10 @@
                               ToolTip="Höchstens so viele Samples je Bild. Mehr Speicher = höhere Abtastrate, aber längere Übertragung (20 k etwa 0,5 s)."/>
                     <Rectangle Style="{StaticResource Divider}"/>
                     <TextBlock Style="{StaticResource Label}" Text="Trigger"/>
-                    <ComboBox x:Name="TriggerBox" Width="68"/>
-                    <ComboBox x:Name="EdgeBox" Width="76">
+                    <ComboBox x:Name="TriggerBox" Width="68"
+                              ToolTip="Kanal, auf den der Trigger achtet; „aus“: ohne Trigger aufnehmen"/>
+                    <ComboBox x:Name="EdgeBox" Width="76"
+                              ToolTip="Worauf der Trigger wartet: steigende oder fallende Flanke, oder eine Zeichenfolge auf der UART-Leitung (als Text oder Hex)">
                         <ComboBoxItem Content="↑ steigt" IsSelected="True"/>
                         <ComboBoxItem Content="↓ fällt"/>
                         <ComboBoxItem Content="Text"/>
