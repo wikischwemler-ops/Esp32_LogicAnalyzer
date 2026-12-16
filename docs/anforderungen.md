@@ -1,5 +1,7 @@
 # Anforderungen – PC-Oberfläche „Esp32 LogicAnalyzer“
 
+[English](en/requirements.md) · **Deutsch**
+
 Nachbau einer Logic-Analyzer-Oberfläche nach den Clean-Room-Regeln: Vorbild ist PulseView aus dem
 sigrok-Projekt, untersucht wird nur, was ein Nutzer sieht (Doku, Bedienung). Kein Code und keine
 Grafiken des Vorbilds im Repo.

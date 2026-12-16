@@ -1,9 +1,11 @@
 # Stand der PC-Oberfläche
 
-Stand 14.12.2026, Branch `feat/pc-app`.
+[English](en/status.md) · **Deutsch**
+
+Stand 16.12.2026, Version 0.1.1.
 
 ## Fertig
-- Projektmappe `pc/Esp32LogicAnalyzer.slnx`: Kern (`LogicAnalyzer.Core`), App (`Esp32LogicAnalyzer`, WPF), Tests (xUnit, 45 grün)
+- Projektmappe `pc/Esp32LogicAnalyzer.slnx`: Kern (`LogicAnalyzer.Core`), App (`Esp32LogicAnalyzer`, WPF), Tests (xUnit, 72 grün)
 - Geräte: Demo, SUMP über COM, Websocket über WLAN
 - Ansicht mit Lineal, Zoom, Verschieben, Cursor, Trigger-Markierung, Dekoderzeilen
 - Dekoder UART, I²C, SPI; Kanäle werden beim Hinzufügen nach Namen vorgeschlagen
@@ -12,18 +14,21 @@ Stand 14.12.2026, Branch `feat/pc-app`.
 - README-Bilder aus `--demo` und einer echten Aufnahme erzeugt (`docs/images/`)
 - Gerät am COM-Port selbst finden (SUMP-Kennung „1ALS“)
 - Bedienung wie am Oszilloskop: Betriebsart Auto/Normal/Einzel, Trigger-Position (Vorlauf 0–90 %), Trigger-Linie, Autoscale, Zoomen/Verschieben im Lauf ohne Anhalten, Zeitbasis mit Zeit/Feld (10 Felder, 1-2-5), Aufnahme alle 5 s, Punkt auf der Kennlinie bei gleichem Signal, Lauf-Anzeige
+- Trigger auf eine Zeichenfolge (Text oder Hex); am normalen ESP32 löst die Firmware selbst aus. Zeichen lassen sich aus dem UART-Paket übernehmen
+- Herauszoomen über die Aufnahme hinaus verlängert sie; verlorene Bytes werden nach 1 s bemerkt und die Aufnahme wiederholt
 - Vorlauf in der Firmware (normaler ESP32): DMA im Kreis, Flanke in den Daten suchen, Fenster ausschneiden; am Board bei 0/10/50/90 % geprüft
 - Automatische Erkennung UART (Kanal, Baudrate), I²C (SCL/SDA), SPI (CLK/MOSI/MISO/CS, Modus); einzelne Pins festlegbar; Suchlauf für Leitungen mit langen Sendepausen setzt den Trigger selbst
 - Helle Oberfläche: Kanal-Fähnchen, getönte Spuren mit Fläche unter High, Kopfzeile je Dekoder, zweizeilige Werkzeugleiste
-- Firmware-Profil `esp32-4mb` für den normalen ESP32 mit eingebauten Testsignalen (GPIO23 UART, GPIO22 Takt)
+- Firmware-Profil `esp32-4mb` für den normalen ESP32 mit eingebauten Testsignalen (GPIO23 UART, GPIO22 Takt), abschaltbar mit `CONFIG_LA_TESTSIGNAL=n`
+- Release 0.1.1 mit Installer für Windows
 
 ## Offen
 1. ~~Vergleich mit dem Vorbild~~: erledigt am 14.12.2026 (`docs/nachweise.md`). Gleiche Dekoderergebnisse; offene Unterschiede als F-ANS-007 und F-DEK-007 (später) eingetragen.
 2. **Test am Board:** normaler ESP32 über USB erledigt (14.12.2026, COM-Suche, Aufnahme, UART-Erkennung, Dauerlauf, Standbild). Offen: diymore ESP32-S3 (Firmware neu bauen, `CONFIG_ANALYZER_TIMEOUT` ist jetzt 1 s) und WLAN.
    Bekannt: Bei einer getriggerten Aufnahme waren die ersten Zeichen einmal verstümmelt; noch nicht untersucht.
 3. ~~Installer~~: erledigt (`tools/build_installer.ps1`, `packaging/`). Still installiert, gestartet und deinstalliert getestet (14.12.2026); Dateizuordnung und Startmenü werden sauber entfernt. Die Assistentenseiten noch einmal von Hand durchklicken.
-4. Bedienung im Fenster per Maus (Zoom am Mausrad, Dekoder-Dialog) einmal von Hand durchgehen; bisher geprüft: Start im Demo-Gerät, Zoom/Cursor über Startoptionen.
-5. Später: weitere Dekoder, Bit- und Übertragungszeilen (F-DEK-007), Cursorzeiten im Lineal (F-ANS-007), CSV-Export, `.sr`-Import.
+4. Bedienung im Fenster per Maus (Zoom am Mausrad, Dekoder-Dialog, Zeichen markieren, Rechtsklick-Menü) einmal von Hand durchgehen; bisher geprüft: Start im Demo-Gerät, Zoom/Cursor über Startoptionen.
+5. Später: weitere Dekoder, Bit- und Übertragungszeilen (F-DEK-007), Quad-SPI, Cursorzeiten im Lineal (F-ANS-007), CSV-Export, `.sr`-Import.
 
 ## Nächster Schritt
-ESP32-S3 flashen und testen; Testsignale am normalen ESP32 per Einstellung abschaltbar machen. Hinweis: PulseView unter Windows braucht die Visual-C++-2010-Laufzeit x64 (`MSVCR100.dll`).
+ESP32-S3 flashen und testen. Hinweis: PulseView unter Windows braucht die Visual-C++-2010-Laufzeit x64 (`MSVCR100.dll`).

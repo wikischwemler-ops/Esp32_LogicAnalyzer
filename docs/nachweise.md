@@ -1,5 +1,7 @@
 # Nachweise
 
+[English](en/evidence.md) · **Deutsch**
+
 | Anforderung | Ergebnis | Beleg |
 |---|---|---|
 | F-GER-001 | erfüllt | Geräteauswahl zeigt Demo, COM-Ports, WLAN (App, 14.12.2026) |

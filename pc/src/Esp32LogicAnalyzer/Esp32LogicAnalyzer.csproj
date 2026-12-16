@@ -13,7 +13,7 @@
     <Version>0.1.1</Version>
     <Product>Esp32 LogicAnalyzer</Product>
     <Company>wikischwemler-ops</Company>
-    <Description>Logic-Analyzer-Oberfläche für den ESP32-S3</Description>
+    <Description>Logic analyzer for the ESP32 and ESP32-S3</Description>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
   </PropertyGroup>
 

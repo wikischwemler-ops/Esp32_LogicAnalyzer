@@ -46,15 +46,14 @@ WizardImageStretch=no
 CloseApplications=yes
 ChangesAssociations=yes
 LicenseFile=..\LICENSE
-InfoBeforeFile=info.txt
 
 [Languages]
-Name: "de"; MessagesFile: "compiler:Languages\German.isl"
-Name: "en"; MessagesFile: "compiler:Default.isl"
+Name: "de"; MessagesFile: "compiler:Languages\German.isl"; InfoBeforeFile: "info.txt"
+Name: "en"; MessagesFile: "compiler:Default.isl"; InfoBeforeFile: "info-en.txt"
 
 [Messages]
-de.WelcomeLabel2=Dieser Assistent installiert [name/ver] auf Ihrem Computer.%n%nEsp32 LogicAnalyzer nimmt digitale Signale mit einem ESP32-S3 auf (USB oder WLAN), zeigt sie als Kurven und dekodiert UART, I²C und SPI.%n%nEs werden keine Administratorrechte benötigt.
-en.WelcomeLabel2=This will install [name/ver] on your computer.%n%nEsp32 LogicAnalyzer captures digital signals with an ESP32-S3 (USB or Wi-Fi), shows them as waveforms and decodes UART, I²C and SPI.%n%nNo administrator rights are required.
+de.WelcomeLabel2=Dieser Assistent installiert [name/ver] auf Ihrem Computer.%n%nEsp32 LogicAnalyzer nimmt digitale Signale mit einem ESP32 oder ESP32-S3 auf (USB oder WLAN), zeigt sie als Kurven und dekodiert UART, I²C und SPI.%n%nEs werden keine Administratorrechte benötigt.
+en.WelcomeLabel2=This will install [name/ver] on your computer.%n%nEsp32 LogicAnalyzer captures digital signals with an ESP32 or ESP32-S3 (USB or Wi-Fi), shows them as waveforms and decodes UART, I²C and SPI.%n%nNo administrator rights are required.
 
 [CustomMessages]
 de.AssocTask=.lacap-Dateien mit {#AppName} öffnen

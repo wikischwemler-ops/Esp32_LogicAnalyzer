@@ -1,0 +1,59 @@
+# Requirements – PC interface “Esp32 LogicAnalyzer”
+
+**English** · [Deutsch](../anforderungen.md)
+
+A logic analyzer interface rebuilt under clean-room rules: the model is PulseView from the sigrok project, and only what a user can see was examined (documentation, operation). The repository contains no code and no graphics of the original.
+
+Status: **D** = from the documentation, **O** = checked against the original, **E** = estimated, **I** = improvement.
+Priority: **now** = version 1, **later** = afterwards.
+
+## Device and connection (GER)
+
+| No. | Requirement | Acceptance criterion | Status | Prio |
+|---|---|---|---|---|
+| F-GER-001 | Device selection in the toolbar: demo device, every COM port, Wi-Fi address | List shows “Demo” and all COM ports; an IP address can be entered | D | now |
+| F-GER-002 | SUMP over COM (921600 baud, 8N1): reset, ID `1ALS`, read metadata (name, memory, max. rate, channels) | Test with a simulated device returns the name “ESP32” and the number of channels | D | now |
+| F-GER-003 | Wi-Fi over websocket `ws://<address>/la/ws`: send settings, `endcfg`, receive raw data | Test of the messages and of unpacking (4/8/16 channels) | I | now |
+| F-GER-004 | Demo device with generated signals (UART, I²C, SPI, clocks), no hardware | A capture with the demo device shows all channels | I | now |
+
+## Capture (AUF)
+
+| No. | Requirement | Acceptance criterion | Status | Prio |
+|---|---|---|---|---|
+| F-AUF-001 | Select the number of samples (list, e.g. 1k … 8M) | Selection is sent to the device | D | now |
+| F-AUF-002 | Select the sample rate (list, limited by the device) | List ends at the max. rate from the metadata | D | now |
+| F-AUF-003 | Start/stop button, progress in the status bar | The button reads “Stop” during a capture | D | now |
+| F-AUF-004 | Trigger on one channel: rising or falling edge, trigger time shown as a marker | SUMP mask and value are correct; marker visible | D | now |
+| F-AUF-005 | Rename channels, show and hide them | Name appears to the left of the trace | O | now |
+
+## View (ANS)
+
+| No. | Requirement | Acceptance criterion | Status | Prio |
+|---|---|---|---|---|
+| F-ANS-001 | Channel traces stacked, channel name on the left, a colour mark per channel | 8 or 16 traces visible | O | now |
+| F-ANS-002 | Time ruler at the top with units (s, ms, µs, ns) | Labels match the zoom level | O | now |
+| F-ANS-003 | Zoom with the mouse wheel at the mouse position, buttons zoom in/zoom out/all | The point under the mouse stays in place | O | now |
+| F-ANS-004 | Pan by dragging and with the scroll bar | View follows the mouse | O | now |
+| F-ANS-005 | Two cursors with time difference and frequency | Δt and 1/Δt in the status bar | O | now |
+| F-ANS-006 | Smooth with 1 million samples and more | Redraw < 50 ms with 1M samples, 16 channels | I | now |
+| F-ANS-007 | Cursor times additionally as marks in the time ruler | Times of A and B can be read from the ruler | O | later |
+
+## Decoders (DEK)
+
+| No. | Requirement | Acceptance criterion | Status | Prio |
+|---|---|---|---|---|
+| F-DEK-001 | Add and remove decoders, channels and options in a dialog | Decoder row appears below the traces | O | now |
+| F-DEK-002 | UART: baud rate, data bits, parity, stop bits, idle level | Test decodes “Hallo” without errors | O | now |
+| F-DEK-003 | I²C: start, stop, address with R/W, ACK/NACK, data bytes | Test decodes a write access to 0x3C | O | now |
+| F-DEK-004 | SPI: CLK, MOSI, MISO, CS (optional), mode 0–3, MSB/LSB first | Test decodes MOSI and MISO bytes | O | now |
+| F-DEK-005 | More decoders (1-Wire, CAN, WS2812 …) | – | D | later |
+| F-DEK-006 | Suggest channels by name when adding a decoder (e.g. “SCK” → CLK, “UART TX” → RX, “CS” → CS) | Demo: all three decoders assigned correctly without rework | O | now |
+| F-DEK-007 | Additional decoder rows for single bits and whole transfers (e.g. SPI “FF EF 40” per CS frame), start/stop/ACK as separate marks | Bit row shows 8 bits per byte | O | later |
+
+## Files (DAT)
+
+| No. | Requirement | Acceptance criterion | Status | Prio |
+|---|---|---|---|---|
+| F-DAT-001 | Save and load captures (own format `.lacap`, with decoders) | Loading gives the same samples and decoders | I | now |
+| F-DAT-002 | Export as VCD | File is valid VCD with all channels | O | now |
+| F-DAT-003 | Import `.sr`, export CSV | – | D | later |

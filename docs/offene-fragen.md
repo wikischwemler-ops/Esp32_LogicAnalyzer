@@ -1,5 +1,7 @@
 # Offene Fragen
 
+[English](en/open-questions.md) · **Deutsch**
+
 | Frage | Bedeutung | Was klärt sie | Annahme bis dahin |
 |---|---|---|---|
 | Welche Tastenkürzel hat das Vorbild? | gering | Bedienung am Original (beim Vergleich am 14.12.2026 nicht geprüft) | Leertaste = Start/Stopp, Strg+O/S, +/- = Zoom |
