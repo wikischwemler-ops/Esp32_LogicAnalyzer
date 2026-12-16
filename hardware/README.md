@@ -2,7 +2,31 @@
 
 **English** · [Deutsch](README.de.md)
 
-Board, pin assignment and input protection of the logic analyzer. Schematics and board files belong in this folder; there are none yet.
+Board, carrier board, pin assignment and input protection of the logic analyzer.
+
+Full documentation: [`index.html`](index.html) with system picture, block diagram and board preview. GitHub shows only its source text; download the repository and open the file in a browser.
+
+## System
+![System overview](../docs/images/hardware/system.svg)
+
+Use one USB-C cable at a time: “COM” to the PC for capturing without radio, or “USB” to a power bank while the data goes over Wi-Fi. Wi-Fi capture has not been tested on hardware yet.
+
+![Block diagram](../docs/images/hardware/block-diagram.svg)
+
+## Carrier board
+![Carrier board](../docs/images/hardware/board-persp.png)
+
+60 × 65 mm, two layers, four M3 holes. The ESP32-S3 board plugs into two female headers. The 2 × 8 box header J3 carries D0–D7 on the odd pins and GND0–GND7 on the even pins.
+
+![Schematic](../docs/images/hardware/schematic.svg)
+
+| File in [`carrier-board/`](carrier-board) | Purpose |
+|---|---|
+| `carrier-board.kicad_sch`, `carrier-board.kicad_pcb` | Schematic and board for KiCad |
+| `make_board.py` | Generates both files; run it with KiCad's Python. It overwrites changes made by hand. |
+| `check_board.py` | Checks every connection against the table |
+
+**Measure before ordering:** the distance of 25.4 mm between the pin rows comes from a product photo. The board has not been manufactured yet, and its inputs accept 3.3 V only.
 
 ## Board: diymore ESP32-S3-DevKitC-1 N16R8
 ![Components of the board](../docs/images/board/components.png)
@@ -11,7 +35,7 @@ Board, pin assignment and input protection of the logic analyzer. Schematics and
 |---|---|
 | Module | ESP32-S3 with 16 MB flash and 8 MB PSRAM (N16R8), IPEX connector for an external antenna |
 | “COM” socket | USB-C through the CH343P USB-to-serial chip: flashing and capturing over SUMP |
-| “USB” socket | USB-C directly to the ESP32-S3 (GPIO19/20): log messages |
+| “USB” socket | USB-C directly to the ESP32-S3 (GPIO19/20): supply from a power bank, log messages |
 | Buttons | RST and BOOT |
 | LEDs | PWR, TX, RX and one RGB LED |
 

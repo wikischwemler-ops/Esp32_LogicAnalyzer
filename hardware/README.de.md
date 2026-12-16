@@ -2,7 +2,31 @@
 
 [English](README.md) · **Deutsch**
 
-Board, Pinbelegung und Eingangsschutz des Logic Analyzers. Schaltpläne und Platinendaten kommen in diesen Ordner; bisher gibt es noch keine.
+Board, Trägerplatine, Pinbelegung und Eingangsschutz des Logic Analyzers.
+
+Vollständige Dokumentation (englisch): [`index.html`](index.html) mit Systembild, Blockschaltbild und Platinenvorschau. GitHub zeigt davon nur den Quelltext; das Repository herunterladen und die Datei im Browser öffnen.
+
+## System
+![Systembild](../docs/images/hardware/system.svg)
+
+Immer nur ein USB-C-Kabel verwenden: „COM“ am PC zum Aufnehmen ohne Funk, oder „USB“ an der Powerbank, während die Daten über WLAN laufen. Die Aufnahme über WLAN ist noch nicht an Hardware getestet.
+
+![Blockschaltbild](../docs/images/hardware/block-diagram.svg)
+
+## Trägerplatine
+![Trägerplatine](../docs/images/hardware/board-persp.png)
+
+60 × 65 mm, zwei Lagen, vier M3-Bohrungen. Das ESP32-S3-Board steckt in zwei Buchsenleisten. Der 2 × 8-Wannenstecker J3 führt D0–D7 auf den ungeraden und GND0–GND7 auf den geraden Pins.
+
+![Schaltplan](../docs/images/hardware/schematic.svg)
+
+| Datei in [`carrier-board/`](carrier-board) | Zweck |
+|---|---|
+| `carrier-board.kicad_sch`, `carrier-board.kicad_pcb` | Schaltplan und Platine für KiCad |
+| `make_board.py` | Erzeugt beide Dateien, mit dem Python von KiCad starten. Überschreibt Änderungen von Hand. |
+| `check_board.py` | Prüft jede Verbindung gegen die Tabelle |
+
+**Vor dem Bestellen messen:** Der Abstand von 25,4 mm zwischen den Stiftreihen stammt aus einem Produktbild. Die Platine ist noch nicht gefertigt, und ihre Eingänge vertragen nur 3,3 V.
 
 ## Board: diymore ESP32-S3-DevKitC-1 N16R8
 ![Bauteile des Boards](../docs/images/board/components.png)
@@ -11,7 +35,7 @@ Board, Pinbelegung und Eingangsschutz des Logic Analyzers. Schaltpläne und Plat
 |---|---|
 | Modul | ESP32-S3 mit 16 MB Flash und 8 MB PSRAM (N16R8), IPEX-Anschluss für eine externe Antenne |
 | Buchse „COM“ | USB-C über den USB-Seriell-Chip CH343P: Flashen und Aufnehmen über SUMP |
-| Buchse „USB“ | USB-C direkt am ESP32-S3 (GPIO19/20): Meldungen |
+| Buchse „USB“ | USB-C direkt am ESP32-S3 (GPIO19/20): Versorgung aus der Powerbank, Meldungen |
 | Tasten | RST und BOOT |
 | LEDs | PWR, TX, RX und eine RGB-LED |
 
