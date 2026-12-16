@@ -12,6 +12,7 @@ Two parts, 47.1 × 67.4 × 15.7 mm: black lower part, gray upper part. Both USB-
 
 | File in [`enclosure/`](enclosure) | Purpose |
 |---|---|
+| `logic-analyzer-enclosure.3mf` | Bambu Studio project for the X1 Carbon, 0.4 mm nozzle, PETG: plate 1 black lower part, plate 2 gray upper part with black lettering. Includes small supports in the two screw recesses |
 | `print-lower.stl`, `print-upper.stl` | 3D printing, already in printing position |
 | `print-lettering.stl` | Lid lettering as an inlay for multi-colour printers; load it together with the upper part |
 | `logic-analyzer.sc`, `logic-analyzer.step` | Editable design (SolidCraft) and exchange format |

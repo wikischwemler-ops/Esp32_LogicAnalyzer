@@ -12,6 +12,7 @@ Zwei Teile, 47,1 × 67,4 × 15,7 mm: Unterteil schwarz, Oberteil grau. Beide USB
 
 | Datei in [`enclosure/`](enclosure) | Zweck |
 |---|---|
+| `logic-analyzer-enclosure.3mf` | Bambu-Studio-Projekt für den X1 Carbon, Düse 0,4 mm, PETG: Platte 1 Unterteil schwarz, Platte 2 Oberteil grau mit schwarzer Schrift. Mit kleinen Stützen in den beiden Schraubensenkungen |
 | `print-lower.stl`, `print-upper.stl` | 3D-Druck, schon in Drucklage |
 | `print-lettering.stl` | Deckelschrift als Einlage für Mehrfarbdrucker, zusammen mit dem Oberteil laden |
 | `logic-analyzer.sc`, `logic-analyzer.step` | Bearbeitbare Konstruktion (SolidCraft) und Austauschformat |
