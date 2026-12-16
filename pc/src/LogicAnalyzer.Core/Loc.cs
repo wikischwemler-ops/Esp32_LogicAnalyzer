@@ -172,6 +172,8 @@ public static class Loc
         ["Einzel"] = "Single",
         ["Einzel: wartet auf die Trigger-Flanke, nimmt genau einmal auf und hält an."] = "Single: waits for the trigger edge, captures exactly once and stops.",
         ["Bleibt das Signal gleich, fährt ein Punkt langsam die Kennlinien ab: Die Aufnahme läuft. Hier stellst du ein, wie lange er einmal übers Bild braucht."] = "While the signal stays the same, a dot slowly follows the traces: the capture is live. Set here how long it takes to cross the screen.",
+        ["Kanal, auf den der Trigger achtet; „aus“: ohne Trigger aufnehmen"] = "Channel the trigger watches; “off”: capture without a trigger",
+        ["Worauf der Trigger wartet: steigende oder fallende Flanke, oder eine Zeichenfolge auf der UART-Leitung (als Text oder Hex)"] = "What the trigger waits for: a rising or falling edge, or characters on the UART line (as text or hex)",
         ["Aufnahme starten/stoppen (Leertaste)"] = "Start/stop capturing (space bar)",
         ["Öffnen"] = "Open",
         ["Aufnahme öffnen (Strg+O)"] = "Open a capture (Ctrl+O)",
