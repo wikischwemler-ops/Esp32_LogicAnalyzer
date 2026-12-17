@@ -88,7 +88,8 @@ public partial class MainWindow : Window
         TriggerText.LostKeyboardFocus += (_, _) => ApplyTriggerText();
         TriggerText.PreviewKeyDown += (_, e) => { if (e.Key == Key.Enter) { ApplyTriggerText(); e.Handled = true; } };
         // Autoscale holt die ganze Aufnahme samt Triggerlinie sofort zurück, nicht erst mit der nächsten
-        AutoscaleToggle.Checked += (_, _) => View.ZoomFit();
+        AutoscaleToggle.Checked += (_, _) => View.ZoomActivity();
+        View.AutoScaled += (_, perDiv) => AlignTimeBase(perDiv);
         foreach (var box in new[] { TriggerBox, EdgeBox, PositionBox, TimeBox, SamplesBox })
             box.SelectionChanged += (_, _) => _changed.TrySetResult();
         foreach (var mode in new[] { ModeAuto, ModeNormal, ModeSingle })
@@ -359,6 +360,19 @@ public partial class MainWindow : Window
     private void TimeBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (AutoscaleToggle != null && e.AddedItems.Count > 0 && e.RemovedItems.Count > 0) AutoscaleToggle.IsChecked = true;
+    }
+
+    /// <summary>
+    /// Autoscale richtet die Zeitbasis nach: so kurz aufnehmen, wie das Geschehen braucht (schnellere Übertragung),
+    /// oder eine Stufe länger, wenn es am Ende abgeschnitten ist. perDiv &lt; 0 = länger.
+    /// </summary>
+    private void AlignTimeBase(double perDiv)
+    {
+        if (AutoscaleToggle.IsChecked != true || TimeBox.SelectedItem is not ComboBoxItem { Tag: double now }) return;
+        var steps = TimeBox.Items.Cast<ComboBoxItem>().Select(i => (double)i.Tag).ToList();
+        double? want = perDiv < 0 ? steps.Where(t => t > now * 1.01).Cast<double?>().FirstOrDefault()
+                                  : steps.Where(t => t >= perDiv * 0.995).Cast<double?>().FirstOrDefault();
+        if (want is double w && Math.Abs(w / now - 1) > 0.01) Select(TimeBox, w);
     }
 
     /// <summary>Weiter herauszoomen als die Aufnahme lang ist: im Lauf eine Stufe länger aufnehmen.</summary>
@@ -860,7 +874,7 @@ public partial class MainWindow : Window
     {
         var cap = View.Capture;
         if (cap == null) { CursorText.Text = ""; return; }
-        string view = TrF($"{Units.Time(View.TimePerDiv)}/Feld · Bild {Units.Time(View.TimePerDiv * TimeBase.Divisions)}");
+        string view = TrF($"{Units.Time(View.TimePerDiv)}/Feld · Bild {Units.Time(View.Capture is { } vc ? View.VisibleSamples / vc.SampleRate : View.TimePerDiv * TimeBase.Divisions)}");
         if (!View.CursorsOn) { CursorText.Text = view; return; }
         double origin = cap.TriggerIndex >= 0 ? cap.TriggerIndex : 0;
         double ta = (View.CursorA - origin) / cap.SampleRate, tb = (View.CursorB - origin) / cap.SampleRate;

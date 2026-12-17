@@ -46,6 +46,11 @@ public sealed class WaveformView : FrameworkElement
     public event EventHandler? UserNavigated;
     /// <summary>Herauszoomen, obwohl schon die ganze Aufnahme zu sehen ist: Der Nutzer will mehr Zeit sehen.</summary>
     public event EventHandler? WantsLonger;
+    /// <summary>
+    /// Nach Autoscale: Zeit je Feld, die für die Aufnahme reicht (Sekunden), oder -1, wenn das Signal am Ende der
+    /// Aufnahme abgeschnitten ist und die Aufnahme länger werden muss.
+    /// </summary>
+    public event EventHandler<double>? AutoScaled;
 
     private DrawingGroup? _picture;     // fertig gezeichnetes Bild, damit der Punkt allein wandern kann
     private bool _dirty = true;
@@ -108,7 +113,7 @@ public sealed class WaveformView : FrameworkElement
             _selectAnchor += d;
             _sel = now.Length > 0 && (_selecting || now.SequenceEqual(s.Bytes)) ? (s.Dec, s.From + d, s.To + d, now) : null;
         }
-        if (fit) ZoomFit(); else { Clamp(); Changed(); }
+        if (fit) ZoomActivity(); else { Clamp(); Changed(); }
         InvalidateMeasure();
     }
 
@@ -155,6 +160,39 @@ public sealed class WaveformView : FrameworkElement
     }
 
     // ---------- Ansicht steuern ----------
+
+    /// <summary>
+    /// Autoscale wie am Oszilloskop: das Geschehen auf den sichtbaren Kanälen (erste bis letzte Flanke, samt Trigger)
+    /// füllt das Bild, stufenlos. Ohne Flanken: ganze Aufnahme.
+    /// </summary>
+    public void ZoomActivity()
+    {
+        if (_capture == null) return;
+        var (a, b) = ActivitySpan();
+        if (a < 0) { ZoomFit(); return; }
+        long trig = _capture.TriggerIndex;
+        bool startsInside = a > _capture.Length * 0.02; // Burst beginnt in der Aufnahme (kein Dauersignal)
+        if (trig >= 0) { a = Math.Min(a, trig); b = Math.Max(b, trig); }
+        double full = TimeBase.Fit(_capture.Duration) * TimeBase.Divisions * _capture.SampleRate;
+        double samples = Math.Min(full, Math.Max(b - a, 16) * 1.15);
+        SetTimePerDiv(samples / TimeBase.Divisions / _capture.SampleRate);
+        _viewStart = (a + b) / 2.0 - VisibleSamples / 2;
+        Clamp(); Changed();
+        bool cut = startsInside && b >= _capture.Length - Math.Max(2, _capture.Length * 0.02);
+        AutoScaled?.Invoke(this, cut ? -1 : samples / TimeBase.Divisions / _capture.SampleRate);
+    }
+
+    /// <summary>Erste und letzte Stelle, an der sich ein sichtbarer Kanal ändert; (-1, -1) ohne Flanke.</summary>
+    private (long, long) ActivitySpan()
+    {
+        var c = _capture!; int mask = 0;
+        foreach (int ch in VisibleChannels()) mask |= 1 << ch;
+        var smp = c.Samples; long first = -1, last = -1;
+        if (mask == 0 || smp.Length < 2) return (-1, -1);
+        for (int i = 1; i < smp.Length; i++)
+            if (((smp[i] ^ smp[i - 1]) & mask) != 0) { if (first < 0) first = i - 1; last = i; }
+        return (first, last);
+    }
 
     public void ZoomFit()
     {
@@ -665,7 +703,7 @@ public sealed class WaveformView : FrameworkElement
         dc.DrawLine(Theme.Separator, new Point(0, RulerHeight - 0.5), new Point(w, RulerHeight - 0.5));
         if (_capture == null) return;
         double rate = _capture.SampleRate;
-        double perDiv = TimePerDiv, divPx = TraceWidth / TimeBase.Divisions;
+        double perDiv = TimePerDiv, divPx = perDiv * rate / _spp; // Abstand der Feldlinien in Pixeln (Autoscale zoomt stufenlos)
         foreach (var (x, n) in DivisionLines())
         {
             dc.DrawLine(Theme.Tick, new Point(x, RulerHeight - 10), new Point(x, RulerHeight));
