@@ -144,6 +144,7 @@ public static class Loc
         [" – „Erkennen“ sucht die Leitung, Doppelklick auf die Kopfzeile legt sie fest"] = " – “Detect” looks for the line, double-click the header to set it",
         ["keine Daten in diesem Bild – ein Trigger auf diese Leitung wartet darauf"] = "no data on this screen – a trigger on this line waits for it",
         ["vor dem Trigger keine Daten"] = "no data before the trigger",
+        ["Kein Trigger in der Wartezeit"] = "No trigger within the wait time",
         ["Dieses Gerät kann keine Vorgeschichte vor dem Trigger aufnehmen."] = "This device cannot record history before the trigger.",
         ["/Feld"] = "/div",
         ["Kein {0}-Signal in dieser Aufnahme"] = "No {0} signal in this capture",

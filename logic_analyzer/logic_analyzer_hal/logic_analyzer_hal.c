@@ -30,8 +30,11 @@ static la_frame_t la_frame = {
     .dma = NULL};
 
 static TaskHandle_t logic_analyzer_task_handle = 0; // main task handle
-static int logic_analyzer_started = 0;              // flag start dma
+static volatile int logic_analyzer_started = 0;              // flag start dma
 
+#include <stdio.h>
+static char la_ring_dbg[200];
+const char *logic_analyzer_ring_debug(void) { return la_ring_dbg; }
 #if defined(CONFIG_IDF_TARGET_ESP32) || defined(CONFIG_IDF_TARGET_ESP32S3)
 #define LA_RING 1
 #endif
@@ -79,7 +82,7 @@ static inline int ring_bit(const uint8_t *buf, uint32_t i, int bit)
 }
 // Nach dem Anhalten: Trigger-Flanke in den Daten suchen und den Ring so drehen,
 // dass ab Index 0 genau count Samples mit pre Samples vor dem Trigger stehen.
-static void ring_extract(uint8_t *buf)
+static int ring_extract(uint8_t *buf)
 {
     uint32_t arm, trig, stop;
     logic_analyzer_ll_ring_result(&arm, &trig, &stop);
@@ -107,21 +110,19 @@ static void ring_extract(uint8_t *buf)
         to = from; // keine Flanke suchen
     }
     int found = 0;
-    for (uint32_t a = from; a < to; a++)
+    if (!la_ring.text)
     {
-        int prev = ring_bit(buf, (a - 1) % n, la_ring.trig_bit), cur = ring_bit(buf, a % n, la_ring.trig_bit);
-        if (prev != cur && cur == la_ring.rising)
-        {
-            t = a;
-            found = 1;
-            break;
-        }
-    }
-    if (!found && !la_ring.text)
-    {
-        // Zähler daneben (Interrupt verspätet): im ganzen gültigen Bereich nach der ersten Flanke ab dem Scharfschalten suchen
-        uint32_t lo = arm * ds > valid_lo + 1 ? arm * ds : valid_lo + 1;
-        for (uint32_t a = lo; a < valid_hi; a++)
+        // Der Interrupt kann im WLAN-Betrieb spät kommen. Darum nicht nur um die gemeldete Stelle suchen, sondern
+        // die erste steigende/fallende Flanke nach dem Scharfschalten nehmen, vor der der volle Vorlauf und nach der der
+        // volle Nachlauf noch gültig im Speicher stehen. Das ist immer eine echte Flanke, auf das Sample genau.
+        uint32_t lo = arm * ds;
+        if (lo < valid_lo + (uint32_t)la_ring.pre)
+            lo = valid_lo + la_ring.pre;
+        if (lo < 1)
+            lo = 1;
+        uint32_t post = la_ring.count - la_ring.pre;
+        uint32_t hi = valid_hi >= post ? valid_hi - post : 0;
+        for (uint32_t a = lo; a <= hi; a++)
         {
             int prev = ring_bit(buf, (a - 1) % n, la_ring.trig_bit), cur = ring_bit(buf, a % n, la_ring.trig_bit);
             if (prev != cur && cur == la_ring.rising)
@@ -139,7 +140,12 @@ static void ring_extract(uint8_t *buf)
         w = valid_lo;
     if (w + la_ring.count > valid_hi)
         w = valid_hi - la_ring.count;
+    snprintf(la_ring_dbg, sizeof(la_ring_dbg), "ring m=%lu ds=%lu arm=%lu trig=%lu stop=%lu t=%lu found=%d w=%lu lo=%lu hi=%lu %s",
+             (unsigned long)m, (unsigned long)ds, (unsigned long)arm, (unsigned long)trig, (unsigned long)stop, (unsigned long)t, found,
+             (unsigned long)w, (unsigned long)valid_lo, (unsigned long)valid_hi, logic_analyzer_ll_ring_debug());
+    ESP_LOGD("LA", "%s", la_ring_dbg);
     rotate_left8(buf, n * la_ring.bps, (w % n) * la_ring.bps);
+    return found || la_ring.text;
 }
 #endif
 
@@ -349,8 +355,10 @@ static void logic_analyzer_task(void *arg)
 #ifdef LA_RING
             if (la_ring.active)
             {
-                ring_extract((uint8_t *)la_frame.fb.buf);
-                cfg->logic_analyzer_cb((uint8_t *)la_frame.fb.buf, la_ring.count, logic_analyzer_ll_get_sample_rate(cfg->sample_rate), cfg->number_channels);
+                if (ring_extract((uint8_t *)la_frame.fb.buf))
+                    cfg->logic_analyzer_cb((uint8_t *)la_frame.fb.buf, la_ring.count, logic_analyzer_ll_get_sample_rate(cfg->sample_rate), cfg->number_channels);
+                else
+                    cfg->logic_analyzer_cb(NULL, 0, 0, 0); // keine echte Flanke: wie Zeitüberschreitung, die App nimmt neu auf
                 logic_analyzer_stop();
                 vTaskDelete(logic_analyzer_task_handle);
             }
@@ -450,7 +458,9 @@ esp_err_t start_logic_analyzer(logic_analyzer_config_t *config)
         ret = ESP_OK;
         goto _retcode;
     }
-    // check la status
+    // check la status: die vorige Aufnahme räumt nach dem Senden noch kurz auf (Vorlauf-Ring), darauf warten
+    for (int i = 0; i < 30 && logic_analyzer_started; i++)
+        vTaskDelay(pdMS_TO_TICKS(10));
     if (logic_analyzer_started)
     {
         return ESP_ERR_INVALID_STATE;

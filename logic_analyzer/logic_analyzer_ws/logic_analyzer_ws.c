@@ -1,3 +1,4 @@
+#include "lwip/sockets.h"
 #include <esp_log.h>
 #include <esp_http_server.h>
 #include <freertos/queue.h>
@@ -397,6 +398,11 @@ static esp_err_t logic_analyzer_ws_handler(httpd_req_t *req)
     {
         la_status_activity(LA_SOURCE_WEB);
         ESP_LOGI(TAG, "Handshake done, the new connection was opened %d", httpd_req_to_sockfd(req));
+        {
+            // kleine Nachrichten sofort senden (kein Nagle): sonst wartet jede Aufnahme auf das verzögerte ACK des PCs
+            int one = 1;
+            setsockopt(httpd_req_to_sockfd(req), IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
+        }
         // delete task & queue ? reopen ws
         if (read_json_queue)
         {

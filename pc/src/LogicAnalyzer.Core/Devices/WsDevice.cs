@@ -68,6 +68,7 @@ public sealed class WsDevice : ILogicDevice
     private CancellationTokenSource? _loopCts;
     private readonly Dictionary<int, int> _channelGpio = new();
     private bool _preTrigger; // Firmware meldet die Zeile „pre00“ (ab 0.3)
+    private readonly Dictionary<string, string> _sent = []; // zuletzt geschickte Einstellungen: nur Änderungen schicken
 
     public WsDevice(string host)
     {
@@ -95,6 +96,7 @@ public sealed class WsDevice : ILogicDevice
         _loopCts = new CancellationTokenSource();
         _ = Task.Run(() => ReceiveLoop(_loopCts.Token));
 
+        _sent.Clear();
         await SendText(WsProtocol.ClearDiv, ct);
         int channels = 8; long maxSamples = 0; double maxRate = 0;
         // Die Firmware schickt ihre Einstellungen als Folge von JSON-Zeilen
@@ -122,8 +124,17 @@ public sealed class WsDevice : ILogicDevice
         var info = Info ?? throw new DeviceException(Tr("Nicht verbunden"));
         while (_inbox.Reader.TryRead(out _)) { }
         int gpio = s.TriggerChannel >= 0 && _channelGpio.TryGetValue(s.TriggerChannel, out var g) ? g : -1;
-        foreach (var m in WsProtocol.CaptureMessages(s, info.Channels, gpio, _preTrigger))
+        // Nur geänderte Einstellungen schicken: jede Nachricht kostet im WLAN Zeit. Die Firmware behält die übrigen.
+        // „tmo“ und „tmm“ schreiben dieselbe Wartezeit, darum gehen beide zusammen.
+        var msgs = WsProtocol.CaptureMessages(s, info.Channels, gpio, _preTrigger);
+        bool timeoutChanged = msgs.Any(m => Changed(m, "tmo") || Changed(m, "tmm"));
+        foreach (var m in msgs)
+        {
+            var (_, row, _, _, _) = WsProtocol.Parse(m);
+            if (row != null && !Changed(m, row[..3]) && !(timeoutChanged && row[..3] is "tmo" or "tmm")) continue;
+            if (row != null) _sent[row] = m;
             await SendText(m, ct);
+        }
         progress?.Report(gpio >= 0 ? Tr("Warte auf Trigger …") : Tr("Nehme auf …"));
 
         int count = s.SampleCount; double rate = s.SampleRate;
@@ -142,10 +153,18 @@ public sealed class WsDevice : ILogicDevice
             var (hdr, row, val, _, _) = WsProtocol.Parse(text);
             if (hdr == null && row == "smp00" && int.TryParse(val, out var n)) count = n;
             else if (hdr == null && row == "clk00" && double.TryParse(val, out var r)) rate = r;
+            else if (text.Contains("callback imeout", StringComparison.OrdinalIgnoreCase) || text.Contains("callback timeout", StringComparison.OrdinalIgnoreCase))
+                throw new NoDataException(Tr("Kein Trigger in der Wartezeit")); // Firmware: Wartezeit um, neu aufnehmen
             else if (text.Contains(" err", StringComparison.OrdinalIgnoreCase) || text.StartsWith("Error"))
                 throw new DeviceException(Tr("Gerät meldet: ") + text);
             else if (!text.StartsWith('{')) progress?.Report(text);
         }
+    }
+
+    private bool Changed(string msg, string prefix)
+    {
+        var (_, row, _, _, _) = WsProtocol.Parse(msg);
+        return row != null && row.StartsWith(prefix, StringComparison.Ordinal) && (!_sent.TryGetValue(row, out var old) || old != msg);
     }
 
     private async Task SendText(string text, CancellationToken ct)

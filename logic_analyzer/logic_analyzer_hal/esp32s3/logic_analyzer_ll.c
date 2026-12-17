@@ -421,6 +421,7 @@ void logic_analyzer_ll_deinit_dma_eof_isr()
 #include "hal/uart_ll.h"
 #include "soc/uart_periph.h"
 #include "esp_timer.h"
+#include "hal/gpio_ll.h"
 
 #define LA_TEXT_UART UART_NUM_2 // UART0 spricht mit dem PC
 #define LA_RING_TEXT_MAX 32
@@ -448,6 +449,7 @@ typedef struct
     int last_cnt;
     volatile int64_t eof_us;
     volatile uint32_t trig_us;
+    uint32_t dbg[8]; // Registerstände beim Trigger und beim Anhalten (Fehlersuche)
 } la_ring_state_t;
 
 static la_ring_state_t ring;
@@ -506,6 +508,9 @@ static void IRAM_ATTR la_ll_ring_trigger_isr(void *arg)
     ring.trig_cnt = ring.eof_cnt;
     ring.stop_at = ring.trig_cnt + 1 + ring.post_desc;
     ring.triggered = 1;
+    ring.dbg[0] = GDMA.channel[dma_num].in.dscr & 0xfffff;
+    ring.dbg[1] = GDMA.channel[dma_num].in.dscr_bf0 & 0xfffff;
+    ring.dbg[2] = GDMA.channel[dma_num].in.dscr_bf1 & 0xfffff;
     portEXIT_CRITICAL_ISR(&ring_mux);
     gpio_intr_disable(ring.pin);
 }
@@ -527,6 +532,9 @@ static void IRAM_ATTR la_ll_ring_isr(void *arg)
         {
             gpio_matrix_in(0x3C, CAM_V_SYNC_IDX, false); // vsync low -> keine weiteren Samples
             LCD_CAM.cam_ctrl1.cam_start = 0;
+            ring.dbg[3] = GDMA.channel[dma_num].in.dscr & 0xfffff;
+            ring.dbg[4] = GDMA.channel[dma_num].in.dscr_bf0 & 0xfffff;
+            ring.dbg[5] = GDMA.channel[dma_num].in.dscr_bf1 & 0xfffff;
             ring.stopped = 1;
             vTaskNotifyGiveFromISR(ring.task, &HPTaskAwoken);
         }
@@ -535,7 +543,14 @@ static void IRAM_ATTR la_ll_ring_isr(void *arg)
             ring.arm_cnt = cnt;
             ring.armed = 1;
             if (ring.text_len == 0)
+            {
+                // Flanken vor dem Scharfschalten sind im GPIO noch gemerkt: löschen, sonst löst er sofort aus
+                if (ring.pin < 32)
+                    gpio_ll_clear_intr_status(&GPIO, 1UL << ring.pin);
+                else
+                    gpio_ll_clear_intr_status_high(&GPIO, 1UL << (ring.pin - 32));
                 gpio_intr_enable(ring.pin);
+            }
         }
     }
     if (HPTaskAwoken == pdTRUE)
@@ -668,6 +683,18 @@ void logic_analyzer_ll_deinit_ring_isr(void)
     gpio_set_intr_type(ring.pin, GPIO_INTR_DISABLE);
     gpio_uninstall_isr_service(); // damit der schnelle Trigger (Hi-Level-Interrupt) wieder frei ist
     esp_intr_free(isr_handle);
+}
+
+const char *logic_analyzer_ll_ring_debug(void)
+{
+    static char s[96];
+    // Deskriptor-Nummern: beim Trigger dscr/bf0/bf1, beim Anhalten dscr/bf0/bf1, jetzt dscr
+    int b = ring.base;
+#define DI(x) ((int)((x) - b) / (int)sizeof(dmadesc_t))
+    snprintf(s, sizeof(s), "T:%d/%d/%d S:%d/%d/%d N:%d", DI(ring.dbg[0]), DI(ring.dbg[1]), DI(ring.dbg[2]), DI(ring.dbg[3]), DI(ring.dbg[4]),
+             DI(ring.dbg[5]), DI(GDMA.channel[dma_num].in.dscr & 0xfffff));
+#undef DI
+    return s;
 }
 
 void logic_analyzer_ll_ring_result(uint32_t *arm_cnt, uint32_t *trig_cnt, uint32_t *stop_cnt)

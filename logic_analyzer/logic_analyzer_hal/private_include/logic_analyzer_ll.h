@@ -104,6 +104,7 @@ ESP_STATIC_ASSERT(sizeof(dmadesc_t) == 16, "dma_descriptor_align8_t should occup
     void logic_analyzer_ll_deinit_ring_isr(void);
     /** Zählerstände (fertige Deskriptoren) beim Scharfschalten, beim Trigger und beim Anhalten */
     void logic_analyzer_ll_ring_result(uint32_t *arm_cnt, uint32_t *trig_cnt, uint32_t *stop_cnt);
+    const char *logic_analyzer_ll_ring_debug(void); // Fehlersuche: Registerstände als Text
 
     // from hi-level nterrupt
     void ll_hi_level_triggered_isr_start(int pin_trigger, int trigger_edge);

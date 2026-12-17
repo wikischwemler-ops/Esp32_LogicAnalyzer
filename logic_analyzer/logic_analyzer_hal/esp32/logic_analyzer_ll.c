@@ -496,6 +496,11 @@ void logic_analyzer_ll_deinit_ring_isr(void)
     esp_intr_free(isr_handle);
 }
 
+const char *logic_analyzer_ll_ring_debug(void)
+{
+    return "";
+}
+
 void logic_analyzer_ll_ring_result(uint32_t *arm_cnt, uint32_t *trig_cnt, uint32_t *stop_cnt)
 {
     *arm_cnt = ring.arm_cnt;
