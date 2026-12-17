@@ -20,6 +20,15 @@ Two parts, 47.1 × 67.4 × 15.7 mm: black lower part, gray upper part. Both USB-
 
 **Parts:** 2 screws M3 × 10 ISO 7380-1 and 2 heat-set inserts M3, 5.7 mm long, for a 4.0 mm hole.
 
+**Socket strips for a pluggable ESP32-S3 board** (version with sockets, the board and enclosure update follows). Per row one 1 × 10 and one 1 × 12, so 22 contacts; 5.7 mm high, 2.54 mm pitch, gold-plated:
+
+| Part | Per device | Source |
+|---|---|---|
+| BKL 10120950, socket strip 1 × 10, straight | 2 | [reichelt](https://www.reichelt.de/de/de/shop/produkt/buchsenleiste_2_54mm_1x10_gerade-266675) |
+| BKL 10120951, socket strip 1 × 12, straight | 2 | [reichelt](https://www.reichelt.de/de/de/shop/produkt/buchsenleiste_2_54mm_1x12_gerade-266676) |
+
+Each strip is 0.5 mm longer than its pitch (2.54 mm × contacts + 0.5 mm). Placed end to end, sand the two touching ends by about 0.25 mm each so all 22 contacts sit on the 2.54 mm grid.
+
 **Assembly**
 1. Melt the inserts into the two columns of the upper part.
 2. Solder the ESP32-S3 board directly onto the carrier board and trim the pins below to about 1.5 mm.
