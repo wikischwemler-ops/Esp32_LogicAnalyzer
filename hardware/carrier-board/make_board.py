@@ -24,12 +24,12 @@ NETS = {"J1": [net_of(p) for p in J1], "J2": [net_of(p) for p in J2],
         "J3": [n for k in range(8) for n in (f"D{k}", "GND")]}  # odd pins: signal, even pins: its own ground
 
 # Board geometry
-LEFT, RIGHT, TOP, BOTTOM = -3.5, 39.4, -8.4, 55.0
+LEFT, RIGHT, TOP, BOTTOM = -3.5, 39.4, -8.4, 54.55   # BOTTOM = bB of the enclosure (the edge sits in a groove of the wall)
 ROWS = 25.4            # distance between the pin rows of the ESP32-S3 board
 OVERHANG = 2.0         # the box header sticks out this far, to end flush with the enclosure
 SHIFT = 4              # the header sits this many pins further from the antenna than the signals
 J3X, J3Y = RIGHT + OVERHANG - 13.28, (3 + SHIFT) * P + P / 2   # pin 1 of the box header
-HOLES = [(-0.3, -5.5), (34.9, 3), (7.5, 50), (34.9, 50)]   # first and last: screws in opposite corners; others: support pins
+HOLES = [(-0.3, -5.5), (34.9, 3), (7.5, BOTTOM - 5), (34.9, BOTTOM - 5)]   # first and last: screws in opposite corners; others: support pins
 
 WIDE, NARROW = 0.6, 0.4  # signal tracks; narrow only between two pins of J2
 
@@ -40,8 +40,9 @@ def route(k):
 
 OX, OY = 110.0, 70.0   # position on the sheet
 
-PARTS = {"J1": ("Connector_PinHeader_2.54mm", "PinHeader_1x22_P2.54mm_Vertical", "ESP32-S3 left row"),
-         "J2": ("Connector_PinHeader_2.54mm", "PinHeader_1x22_P2.54mm_Vertical", "ESP32-S3 right row"),
+# The ESP32-S3 board plugs into two socket rows, each made of a 1x10 and a 1x12 socket strip (5.7 mm high)
+PARTS = {"J1": ("Connector_PinSocket_2.54mm", "PinSocket_1x22_P2.54mm_Vertical", "ESP32-S3 left row"),
+         "J2": ("Connector_PinSocket_2.54mm", "PinSocket_1x22_P2.54mm_Vertical", "ESP32-S3 right row"),
          "J3": ("Connector_IDC", "IDC-Header_2x08_P2.54mm_Horizontal", "D0-D7 + GND0-GND7")}
 for i in range(4): PARTS[f"H{i+1}"] = ("MountingHole", "MountingHole_3.2mm_M3", "M3")
 
@@ -90,7 +91,7 @@ def schematic():
     body = "\n".join(out)
     with open(os.path.join(HERE, NAME + ".kicad_sch"), "w", encoding="utf-8", newline="\n") as f:
         f.write(f'''(kicad_sch (version 20250114) (generator "make_board.py") (generator_version "9.0") (uuid "{root}") (paper "A4")
-(title_block (title "ESP32 logic analyzer - carrier board") (rev "A"))
+(title_block (title "ESP32 logic analyzer - carrier board") (rev "B"))
 (lib_symbols {" ".join(libs.values())})
 {body}
 (sheet_instances (path "/" (page "1"))))
@@ -107,7 +108,7 @@ def pcb():
     nets = {}
     for n in ["GND"] + [f"D{k}" for k in range(8)]:
         nets[n] = pcbnew.NETINFO_ITEM(b, n); b.Add(nets[n])
-    tb = b.GetTitleBlock(); tb.SetTitle("ESP32 logic analyzer - carrier board"); tb.SetRevision("A")
+    tb = b.GetTitleBlock(); tb.SetTitle("ESP32 logic analyzer - carrier board"); tb.SetRevision("B")
 
     def line(layer, x1, y1, x2, y2, w):
         s = pcbnew.PCB_SHAPE(b, pcbnew.SHAPE_T_SEGMENT); s.SetLayer(layer); s.SetWidth(mm(w))
@@ -130,7 +131,11 @@ def pcb():
     place = {"J1": (0, 0), "J2": (ROWS, 0), "J3": (J3X, J3Y), **{f"H{i+1}": h for i, h in enumerate(HOLES)}}
     for ref, (lib, fpn, val) in PARTS.items():
         fp = pcbnew.FootprintLoad(os.path.join(SHARE, "footprints", lib + ".pretty"), fpn)
-        if ref in ("J1", "J2"): fp.Models().clear()  # only holes: the ESP32-S3 board is soldered in directly
+        if ref in ("J1", "J2"):  # the library model is 8.5 mm high, the sockets used are 5.7 mm
+            ms = list(fp.Models()); fp.Models().clear()
+            for m in ms:
+                m.m_Scale = pcbnew.VECTOR3D(1, 1, 5.7 / 8.5)
+                fp.Models().push_back(m) if hasattr(fp.Models(), "push_back") else fp.Models().append(m)
         fp.SetFPID(pcbnew.LIB_ID(lib, fpn)); fp.SetReference(ref); fp.SetValue(val)
         fp.SetPath(pcbnew.KIID_PATH("/" + uid(ref))); fp.SetPosition(at(*place[ref]))
         b.Add(fp)
@@ -148,6 +153,18 @@ def pcb():
         if g.GetLayer() == pcbnew.F_CrtYd:
             a, z = g.GetStart(), g.GetEnd(); lim = at(ROWS + 1.3, 0).x
             g.SetStart(pcbnew.VECTOR2I(min(a.x, lim), a.y)); g.SetEnd(pcbnew.VECTOR2I(min(z.x, lim), z.y))
+
+    # J1/J2: the board ends 0.36 mm after pad 22 (enclosure wall), so the socket outline stops at the edge
+    ylim = at(0, BOTTOM - 0.25).y
+    for ref in ("J1", "J2"):
+        fp = b.FindFootprintByReference(ref)
+        for g in list(fp.GraphicalItems()):
+            if g.GetLayer() != pcbnew.F_SilkS or g.GetClass() != "PCB_SHAPE": continue
+            s_, e_ = g.GetStart(), g.GetEnd()
+            if min(s_.y, e_.y) >= ylim: fp.Remove(g)
+            elif s_.y > ylim: g.SetStart(pcbnew.VECTOR2I(s_.x, ylim))
+            elif e_.y > ylim: g.SetEnd(pcbnew.VECTOR2I(e_.x, ylim))
+    b.GetDesignSettings().m_CopperEdgeClearance = mm(0.3)  # usual minimum of PCB makers
 
     # J3: no arrow (no room next to J2, pin 1 has a square pad), and no outline outside the board
     j3 = b.FindFootprintByReference("J3"); limit = at(RIGHT - 0.4, 0).x
@@ -193,10 +210,10 @@ def pcb():
     text("ANTENNA END", ROWS / 2, -0.6, 0.9)
     text("ESP32-S3 N16R8", 12.7, 40.6, 1.3)
     # the two USB-C sockets of the ESP32-S3 board are about 12 mm apart
-    text("USB", 6.8, 43.9, 1.2); text("POWER", 6.8, 45.7, 0.8)
-    text("COM", 18.2, 43.9, 1.2); text("PC", 18.2, 45.7, 0.8)
+    text("USB", 7.1, 43.9, 1.2); text("POWER", 7.1, 45.7, 0.8)
+    text("COM", 18.9, 43.9, 1.2); text("PC", 18.9, 45.7, 0.8)
     text("LOGIC IN", 33, 43.7, 1.0); text("3.3 V MAX", 33, 45.6, 1.0)
-    text("Logic Analyzer carrier rev A", 14.2, 52.1, 0.8)
+    text("Logic Analyzer carrier rev B", 14.2, 52.1, 0.8)
     text("github.com/wikischwemler-ops", 12.7, 44.6, 0.8, pcbnew.B_SilkS); text("Esp32_LogicAnalyzer", 12.7, 46, 0.8, pcbnew.B_SilkS)
     pcbnew.ZONE_FILLER(b).Fill(b.Zones())
     pcbnew.SaveBoard(path, b)

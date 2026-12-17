@@ -16,7 +16,7 @@ Immer nur ein USB-C-Kabel verwenden: „COM“ am PC zum Aufnehmen ohne Funk, od
 ## Trägerplatine
 ![Trägerplatine](../docs/images/hardware/board-persp.png)
 
-42,9 × 63,4 mm, zwei Lagen, vier M3-Bohrungen (zwei in gegenüberliegenden Ecken für die Schrauben, zwei für Stützzapfen). Der Wannenstecker sitzt seitlich, weg von der Antenne, und ragt 2 mm heraus, damit er mit einem Gehäuse bündig abschließt. Das ESP32-S3-Board wird ohne Buchsenleisten direkt eingelötet, damit das Gerät flach bleibt. Der 2 × 8-Wannenstecker J3 führt D0–D7 auf den ungeraden und GND0–GND7 auf den geraden Pins.
+42,9 × 62,95 mm (Rev B), zwei Lagen, vier M3-Bohrungen (zwei in gegenüberliegenden Ecken für die Schrauben, zwei für Stützzapfen). Der Wannenstecker sitzt seitlich, weg von der Antenne, und ragt 2 mm heraus, damit er mit einem Gehäuse bündig abschließt. Das ESP32-S3-Board steckt in zwei Reihen mit je 22 Buchsen (J1, J2) und lässt sich wieder abziehen. Der 2 × 8-Wannenstecker J3 führt D0–D7 auf den ungeraden und GND0–GND7 auf den geraden Pins.
 
 Im Stecker liegen die Signale in der oberen und die Massen in der unteren Reihe:
 
