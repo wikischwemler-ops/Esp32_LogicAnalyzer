@@ -22,6 +22,7 @@
 
 static int first_trigger_pin = 0;
 static int first_trigger_val = 0;
+static int first_trigger_any = 0; // 1 = beide Flanken (Maske B mit demselben Bit, PC-App ab Firmware 0.3)
 static int divider = 0;
 static int readCount = 0;
 static int delayCount = 0;
@@ -60,7 +61,7 @@ static void sump_capture_and_send_samples()
         la_cfg.pin_trigger = -1;
     }
 
-    la_cfg.trigger_edge = first_trigger_val ? GPIO_INTR_POSEDGE : GPIO_INTR_NEGEDGE;
+    la_cfg.trigger_edge = first_trigger_any ? GPIO_INTR_ANYEDGE : first_trigger_val ? GPIO_INTR_POSEDGE : GPIO_INTR_NEGEDGE;
     // SUMP: delayCount = Samples nach dem Trigger, der Rest ist Vorlauf
     la_cfg.pretrigger_samples = (first_trigger_pin >= 0 && delayCount > 0 && delayCount < readCount) ? readCount - delayCount : 0;
     // Text-Trigger: beliebig lange warten, der PC bricht mit SUMP_RESET ab
@@ -219,6 +220,7 @@ static void sump_cmd_parser(uint8_t cmdByte)
     case SUMP_TRIGGER_MASK_CH_A:
         sump_getCmd4(cmd.u_cmd8);
         trigger = cmd.u_cmd32 & 0xffff;
+        first_trigger_any = 0;
         first_trigger_pin = -1; // trigger not defined
         if (trigger)
         {
@@ -240,6 +242,9 @@ static void sump_cmd_parser(uint8_t cmdByte)
         }
         break;
     case SUMP_TRIGGER_MASK_CH_B:
+        sump_getCmd4(cmd.u_cmd8);
+        first_trigger_any = first_trigger_pin >= 0 && ((cmd.u_cmd32 >> first_trigger_pin) & 1);
+        break;
     case SUMP_TRIGGER_MASK_CH_C:
     case SUMP_TRIGGER_MASK_CH_D:
     case SUMP_TRIGGER_VALUES_CH_B:

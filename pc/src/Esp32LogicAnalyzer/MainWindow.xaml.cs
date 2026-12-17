@@ -82,7 +82,7 @@ public partial class MainWindow : Window
         {
             TextField.IsEnabled = TextMode;
             TextField.Opacity = TextMode ? 1 : 0.45;
-            if (TextMode) ConvertField(EdgeBox.SelectedIndex == 3);
+            if (TextMode) ConvertField(EdgeBox.SelectedIndex == 4);
         };
         TriggerText.LostKeyboardFocus += (_, _) => ApplyTriggerText();
         TriggerText.PreviewKeyDown += (_, e) => { if (e.Key == Key.Enter) { ApplyTriggerText(); e.Handled = true; } };
@@ -530,7 +530,7 @@ public partial class MainWindow : Window
     // ---------- Trigger auf Zeichenfolge ----------
     private string _appliedText = "";
     private bool _fieldHex; // so ist der Inhalt des Feldes geschrieben
-    private bool TextMode => EdgeBox.SelectedIndex >= 2; // 2 = Text, 3 = Hex
+    private bool TextMode => EdgeBox.SelectedIndex >= 3; // 0 steigt, 1 fällt, 2 beide, 3 Text, 4 Hex
     private static byte[]? ParsePattern(string s, bool hex) => hex ? TextTrigger.ParseHex(s) : TextTrigger.Parse(s);
     private static string FormatPattern(byte[] b, bool hex) => hex ? TextTrigger.FormatHex(b) : TextTrigger.FormatText(b);
 
@@ -548,7 +548,7 @@ public partial class MainWindow : Window
     {
         TriggerText.Text = _appliedText = FormatPattern(bytes, _fieldHex);
         TriggerBox.SelectedIndex = ch + 1;
-        EdgeBox.SelectedIndex = _fieldHex ? 3 : 2;
+        EdgeBox.SelectedIndex = _fieldHex ? 4 : 3;
         _changed.TrySetResult();
     }
 
@@ -570,7 +570,7 @@ public partial class MainWindow : Window
     {
         _fieldHex = hex;
         TriggerText.Text = _appliedText = text;
-        EdgeBox.SelectedIndex = hex ? 3 : 2;
+        EdgeBox.SelectedIndex = hex ? 4 : 3;
     }
 
     private void ApplyTriggerText()
@@ -742,7 +742,7 @@ public partial class MainWindow : Window
         // Die Wartezeit muss die Aufnahme selbst (Vorlauf füllen, Nachlauf) mit abdecken.
         int waitMs = (int)Math.Max(100, count / rate * 1000 * 1.5 + 50);
         return new CaptureSettings(count, rate, trig, EdgeBox.SelectedIndex == 0, trig >= 0 ? 1 : 20,
-            PreTriggerSamples: (int)((long)count * percent / 100), TimeoutMs: waitMs);
+            PreTriggerSamples: (int)((long)count * percent / 100), TimeoutMs: waitMs, TriggerBoth: EdgeBox.SelectedIndex == 2);
     }
 
     /// <summary>Autoscale: Trigger in die Mitte, Vorgeschichte und Verlauf gleich lang.</summary>

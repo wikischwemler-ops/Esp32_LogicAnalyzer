@@ -18,8 +18,24 @@ public partial class App : Application
     /// --select von bis (Sekunden, UART-Zeichen markieren),
     /// --export-vcd datei.vcd (aktuelle Aufnahme als VCD schreiben; nach --demo bzw. der Datei angeben).
     /// </summary>
+    /// <summary>Absturz festhalten: %APPDATA%\Esp32LogicAnalyzer\absturz.log (ohne persönliche Daten, nur Fehlermeldung und Stelle).</summary>
+    private static void LogCrash(string where, object? ex)
+    {
+        try
+        {
+            var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Esp32LogicAnalyzer");
+            Directory.CreateDirectory(dir);
+            File.AppendAllText(Path.Combine(dir, "absturz.log"), $"--- {where}\n{ex}\n");
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
+
     protected override void OnStartup(StartupEventArgs e)
     {
+        DispatcherUnhandledException += (_, x) => LogCrash("Oberfläche", x.Exception);
+        AppDomain.CurrentDomain.UnhandledException += (_, x) => LogCrash("Programm", x.ExceptionObject);
+        TaskScheduler.UnobservedTaskException += (_, x) => LogCrash("Hintergrund", x.Exception);
         base.OnStartup(e);
         var w = new MainWindow();
         if (e.Args.Contains("--snapshot"))

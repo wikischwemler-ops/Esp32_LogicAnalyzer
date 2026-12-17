@@ -241,6 +241,14 @@ public class SumpTests
         Assert.Contains("{\"rowID\":\"pre00\",\"rowVal\":\"2500\"}", n);
         Assert.Contains("{\"rowID\":\"tmm00\",\"rowVal\":\"100\"}", n);
         Assert.Equal("endcfg", n[^1]);
+        // beide Flanken: über WLAN Flankenart 3
+        var both = WsProtocol.CaptureMessages(new CaptureSettings(5000, 2e6, 0, TriggerBoth: true), 8, 4, preTrigger: true);
+        Assert.Contains("{\"rowID\":\"edg00\",\"rowVal\":\"3\"}", both);
+        // über USB (SUMP): dasselbe Bit in Maske B
+        var cmds = SumpProtocol.CaptureCommands(new CaptureSettings(4000, 1e6, 2, TriggerBoth: true), 8);
+        Assert.Contains(cmds, c => c[0] == SumpProtocol.TriggerMask1 && c[1] == 0x04);
+        var one = SumpProtocol.CaptureCommands(new CaptureSettings(4000, 1e6, 2), 8);
+        Assert.Contains(one, c => c[0] == SumpProtocol.TriggerMask1 && c[1] == 0);
         // ohne Trigger kein Vorlauf
         Assert.Equal(0, WsProtocol.PreTrigger(new CaptureSettings(5000, 2e6, -1, PreTriggerSamples: 2500), -1));
         var p = WsProtocol.Parse("{\"rowID\":\"smp00\",\"rowVal\":\"140000\"}");

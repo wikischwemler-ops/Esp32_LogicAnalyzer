@@ -171,7 +171,14 @@ public sealed class WaveformView : FrameworkElement
     {
         if (_capture == null) return;
         var (a, b, gap) = ActivitySpan();
-        if (a < 0) { ZoomFit(); return; }
+        if (a < 0)
+        {
+            // Kein einziger Wechsel im Bild: länger aufnehmen, bis Signal zu sehen ist (höchstens bis 0,2 s je Bild,
+            // damit das Bild weiter flott kommt)
+            ZoomFit();
+            if (_capture.Duration < 0.2) AutoScaled?.Invoke(this, -1);
+            return;
+        }
         var c = _capture;
         long trig = c.TriggerIndex;
         double full = TimeBase.Fit(c.Duration) * TimeBase.Divisions * c.SampleRate;

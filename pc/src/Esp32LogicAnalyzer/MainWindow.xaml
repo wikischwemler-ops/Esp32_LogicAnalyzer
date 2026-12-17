@@ -193,9 +193,10 @@
                     <ComboBox x:Name="TriggerBox" Width="68"
                               ToolTip="Kanal, auf den der Trigger achtet; „aus“: ohne Trigger aufnehmen"/>
                     <ComboBox x:Name="EdgeBox" Width="76"
-                              ToolTip="Worauf der Trigger wartet: steigende oder fallende Flanke, oder eine Zeichenfolge auf der UART-Leitung (als Text oder Hex)">
+                              ToolTip="Worauf der Trigger wartet: steigende, fallende oder jede Flanke, oder eine Zeichenfolge auf der UART-Leitung (als Text oder Hex)">
                         <ComboBoxItem Content="↑ steigt" IsSelected="True"/>
                         <ComboBoxItem Content="↓ fällt"/>
+                        <ComboBoxItem Content="↕ beide"/>
                         <ComboBoxItem Content="Text"/>
                         <ComboBoxItem Content="Hex"/>
                     </ComboBox>

@@ -53,6 +53,7 @@ typedef struct
     int text;         // 1 = Trigger auf Zeichenfolge, Lage aus der Zeit statt aus der Flanke
     int rate;         // wirkliche Abtastrate
     int bps;          // Bytes je Sample (8 Kanäle = 1, 16 Kanäle = 2)
+    int any;          // 1 = beide Flanken
 } la_ring_t;
 static la_ring_t la_ring = {0};
 
@@ -125,7 +126,7 @@ static int ring_extract(uint8_t *buf)
         for (uint32_t a = lo; a <= hi; a++)
         {
             int prev = ring_bit(buf, (a - 1) % n, la_ring.trig_bit), cur = ring_bit(buf, a % n, la_ring.trig_bit);
-            if (prev != cur && cur == la_ring.rising)
+            if (prev != cur && (la_ring.any || cur == la_ring.rising))
             {
                 t = a;
                 found = 1;
@@ -552,6 +553,7 @@ esp_err_t start_logic_analyzer(logic_analyzer_config_t *config)
                 la_ring.count = config->number_of_samples;
                 la_ring.trig_bit = trig_bit;
                 la_ring.rising = config->trigger_edge == GPIO_INTR_POSEDGE;
+                la_ring.any = config->trigger_edge == GPIO_INTR_ANYEDGE;
                 la_ring.text = config->trigger_text_len > 0 && config->trigger_text_len <= LA_TRIGGER_TEXT_MAX;
                 la_ring.rate = logic_analyzer_ll_get_sample_rate(config->sample_rate);
                 la_ring.bps = bps;

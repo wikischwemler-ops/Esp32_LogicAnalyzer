@@ -188,6 +188,7 @@ public static class Loc
         ["Höchstens so viele Samples je Bild. Mehr Speicher = höhere Abtastrate, aber längere Übertragung (20 k etwa 0,5 s)."] = "Maximum samples per screen. More memory = higher sample rate, but a longer transfer (20 k takes about 0.5 s).",
         ["↑ steigt"] = "↑ rising",
         ["↓ fällt"] = "↓ falling",
+        ["↕ beide"] = "↕ both",
         ["Warte auf die Zeichenfolge …"] = "Waiting for the text …",
         ["Warte auf „{0}“ an D{1} …"] = "Waiting for “{0}” on D{1} …",
         ["Diese Zeichenfolge geht nicht: höchstens 32 Zeichen, Sonderzeichen als \\r \\n \\x41"] = "This text does not work: at most 32 characters, special characters as \\r \\n \\x41",

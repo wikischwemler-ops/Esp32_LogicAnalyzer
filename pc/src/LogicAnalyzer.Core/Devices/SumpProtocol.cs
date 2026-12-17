@@ -13,7 +13,7 @@ public static class SumpProtocol
     public const byte Reset = 0x00, Arm = 0x01, Query = 0x02, Metadata = 0x04;
     public const byte SetDivider = 0x80, SetReadDelay = 0x81, SetFlags = 0x82, SetBigReadCount = 0x83;
     public const byte SetTextBaud = 0xD0, AddTextBytes = 0xD1; // Erweiterung unserer Firmware ("-text")
-    public const byte TriggerMask0 = 0xC0, TriggerValues0 = 0xC1, TriggerConfig0 = 0xC2;
+    public const byte TriggerMask0 = 0xC0, TriggerValues0 = 0xC1, TriggerConfig0 = 0xC2, TriggerMask1 = 0xC4;
 
     public static byte[] Long(byte cmd, uint value) =>
         [cmd, (byte)value, (byte)(value >> 8), (byte)(value >> 16), (byte)(value >> 24)];
@@ -60,6 +60,8 @@ public static class SumpProtocol
         cmds.Add(Long(TriggerMask0, mask));
         cmds.Add(Long(TriggerValues0, values));
         cmds.Add(Long(TriggerConfig0, 0x0800_0000)); // Stufe 0 startet die Aufnahme
+        // Firmware 0.3: dasselbe Bit in Maske B heißt „beide Flanken“; ältere Firmware überliest es
+        cmds.Add(Long(TriggerMask1, s.TriggerBoth ? mask : 0));
         if (textTrigger)
         {
             cmds.Add(Long(SetTextBaud, s.Text is { } t ? (uint)Math.Round(t.Baud) : 0)); // 0 schaltet ihn aus

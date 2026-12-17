@@ -41,7 +41,7 @@ public static class WsProtocol
             Set("smp00", s.SampleCount),
             Set("clk00", (long)s.SampleRate),
             Set("trg00", triggerGpio),
-            Set("edg00", s.TriggerRising ? 1 : 2),
+            Set("edg00", s.TriggerBoth ? 3 : s.TriggerRising ? 1 : 2), // 3 = beide Flanken (GPIO_INTR_ANYEDGE)
             Set("tmo00", s.TimeoutSeconds),
         };
         if (preTrigger)
