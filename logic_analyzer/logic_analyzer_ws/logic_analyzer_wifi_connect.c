@@ -6,12 +6,16 @@
    CONDITIONS OF ANY KIND, either express or implied.
 */
 
+#include <string.h>
+#include <stdio.h>
 #include "esp_wifi.h"
 #include "esp_mac.h"
 #include "esp_event.h"
 #include "freertos/event_groups.h"
 #include <esp_log.h>
 #include <nvs_flash.h>
+#include <nvs.h>
+#include <stdbool.h>
 #include "esp_netif.h"
 #include "esp_http_server.h"
 
@@ -61,6 +65,34 @@ static void event_handler_sta(void *arg, esp_event_base_t event_base,
     }
 }
 
+// Kein Heimnetz: eigenes WLAN aufmachen, z. B. für den Betrieb an der Powerbank. Weboberfläche dann unter 192.168.4.1
+// Nach Verbindungsverlust neu versuchen, außer das WLAN wurde absichtlich abgeschaltet (USB-Betrieb)
+bool la_wifi_radio_off = false;
+static void reconnect(void *arg, esp_event_base_t base, int32_t id, void *data)
+{
+    if (!la_wifi_radio_off)
+        esp_wifi_connect(); // ein Versuch dauert einige Sekunden, danach kommt wieder dieses Ereignis
+}
+
+static esp_err_t start_softap(void)
+{
+    esp_netif_create_default_wifi_ap();
+    uint8_t mac[6];
+    esp_read_mac(mac, ESP_MAC_WIFI_SOFTAP);
+    wifi_config_t ap = {0};
+    int n = snprintf((char *)ap.ap.ssid, sizeof(ap.ap.ssid), "%s-%02X%02X", CONFIG_ANALYZER_AP_SSID, mac[4], mac[5]);
+    ap.ap.ssid_len = n;
+    ap.ap.channel = 6;
+    ap.ap.max_connection = 2;
+    strlcpy((char *)ap.ap.password, CONFIG_ANALYZER_AP_PASS, sizeof(ap.ap.password));
+    ap.ap.authmode = strlen(CONFIG_ANALYZER_AP_PASS) >= 8 ? WIFI_AUTH_WPA2_PSK : WIFI_AUTH_OPEN;
+    ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_AP));
+    ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_AP, &ap));
+    ESP_ERROR_CHECK(esp_wifi_start());
+    ESP_LOGI(TAG, "Eigenes WLAN \"%s\" offen, Weboberflaeche http://192.168.4.1", (char *)ap.ap.ssid);
+    return ESP_OK;
+}
+
 static esp_err_t init_sta(char *sta_ssid, char *sta_pass)
 {
     esp_err_t err = ESP_OK;
@@ -69,10 +101,6 @@ static esp_err_t init_sta(char *sta_ssid, char *sta_pass)
     // ESP_ERROR_CHECK(esp_netif_init());
     // ESP_ERROR_CHECK(esp_event_loop_create_default());
 
-    esp_netif_create_default_wifi_sta();
-
-    wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
-    ESP_ERROR_CHECK(esp_wifi_init(&cfg));
 
     esp_event_handler_instance_t instance_any_id;
     esp_event_handler_instance_t instance_got_ip;
@@ -116,14 +144,12 @@ static esp_err_t init_sta(char *sta_ssid, char *sta_pass)
      * happened. */
     if (bits & WIFI_CONNECTED_BIT)
     {
-        ESP_LOGI(TAG, "connected to ap SSID:%s password:%s",
-                 sta_ssid, sta_pass);
+        ESP_LOGI(TAG, "connected to ap SSID:%s", sta_ssid); // Passwort nie ausgeben
         err = ESP_OK;
     }
     else if (bits & WIFI_FAIL_BIT)
     {
-        ESP_LOGI(TAG, "Failed to connect to SSID:%s, password:%s",
-                 sta_ssid, sta_pass);
+        ESP_LOGI(TAG, "Failed to connect to SSID:%s", sta_ssid);
         err = ESP_FAIL;
     }
     else
@@ -151,5 +177,36 @@ esp_err_t logic_analyzer_wifi_connect()
     ESP_ERROR_CHECK(esp_netif_init());
     ESP_ERROR_CHECK(esp_event_loop_create_default());
 
-    return init_sta(CONFIG_ANALYZER_WIFI_SSID, CONFIG_ANALYZER_WIFI_PASS);
+    esp_netif_create_default_wifi_sta();
+    wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
+    ESP_ERROR_CHECK(esp_wifi_init(&cfg));
+
+    // Zuerst das über USB eingerichtete WLAN (im ESP gespeichert), sonst das beim Bauen eingetragene
+    static char ssid[33], pass[65];
+    size_t ls = sizeof(ssid), lp = sizeof(pass);
+    nvs_handle_t h;
+    bool stored = false;
+    if (nvs_open("la_wifi", NVS_READONLY, &h) == ESP_OK)
+    {
+        stored = nvs_get_str(h, "ssid", ssid, &ls) == ESP_OK && nvs_get_str(h, "pass", pass, &lp) == ESP_OK && ssid[0];
+        nvs_close(h);
+    }
+    if (!stored)
+    {
+        strlcpy(ssid, CONFIG_ANALYZER_WIFI_SSID, sizeof(ssid));
+        strlcpy(pass, CONFIG_ANALYZER_WIFI_PASS, sizeof(pass));
+    }
+    // Heimnetz nur versuchen, wenn echte Zugangsdaten da sind (nicht die Platzhalter)
+    if (ssid[0] && strcmp(ssid, "myssid") != 0 && strcmp(ssid, "mein-wlan") != 0)
+    {
+        if (init_sta(ssid, pass) == ESP_OK)
+        {
+            // Verbindung später verloren (Router neu gestartet): selbst wieder verbinden
+            esp_event_handler_register(WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED, &reconnect, NULL);
+            esp_wifi_set_ps(WIFI_PS_NONE); // kein Stromsparen: schnelle Antwort und volle Datenrate
+            return ESP_OK;
+        }
+        esp_wifi_stop();
+    }
+    return start_softap();
 }

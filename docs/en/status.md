@@ -5,14 +5,15 @@
 As of version 0.1.1.
 
 ## Done
-- Solution `pc/Esp32LogicAnalyzer.slnx`: core (`LogicAnalyzer.Core`), app (`Esp32LogicAnalyzer`, WPF), tests (xUnit, 72 passing)
+- Solution `pc/Esp32LogicAnalyzer.slnx`: core (`LogicAnalyzer.Core`), app (`Esp32LogicAnalyzer`, WPF), tests (xUnit, 77 passing)
 - Devices: demo, SUMP over COM, websocket over Wi-Fi
 - View with ruler, zoom, panning, cursors, trigger marker, decoder rows
 - UART, I²C and SPI decoders; channels are suggested by name when adding one
 - Save/load `.lacap`, VCD export
 - Start options for demos and images: `--demo`, `--view from to`, `--cursor a b`, `--snapshot image.png` (seconds), `--export-vcd file.vcd`
 - README images generated from `--demo` and real captures (`docs/images/`)
-- Finds the device on the COM port by itself (SUMP ID “1ALS”)
+- Finds the device on the COM port by itself (SUMP ID “1ALS”, from firmware 0.2 with name, serial number and version) and searches for it in Wi-Fi
+- Set up the ESP32-S3's Wi-Fi over USB; over USB it switches its Wi-Fi off; dimmed status LED with one colour per mode
 - Operation like an oscilloscope: mode Auto/Normal/Single, trigger position (0–90 % before the trigger), trigger line, Autoscale, zooming/panning while running, time base with time/div (10 divisions, 1-2-5), a capture every 5 s, a dot on the trace when the signal is unchanged, run indicator
 - Trigger on a character sequence (text or hex); on the ordinary ESP32 the firmware triggers by itself. Characters can be taken from the UART packet
 - Zooming out beyond the capture makes it longer; lost bytes are noticed after 1 s and the capture is repeated
@@ -24,7 +25,7 @@ As of version 0.1.1.
 
 ## Open
 1. ~~Comparison with the original~~: done ([evidence.md](evidence.md)). Same decoder results; remaining differences are listed as F-ANS-007 and F-DEK-007 (later).
-2. **Test on the board:** ordinary ESP32 over USB done (COM search, capture, UART detection, continuous run, still image). Open: diymore ESP32-S3 (rebuild the firmware, `CONFIG_ANALYZER_TIMEOUT` is now 1 s) and Wi-Fi.
+2. **Test on the board:** ordinary ESP32 over USB done (COM search, capture, UART detection, continuous run, still image). ESP32-S3 (firmware 0.2.0) first tests over USB and Wi-Fi done (identity, search, capture over Wi-Fi). Open: running on a power bank, Wi-Fi dialog by hand.
    Known: in one triggered capture the first characters were garbled; not investigated yet.
 3. ~~Installer~~: done (`tools/build_installer.ps1`, `packaging/`). Silent installation, start and uninstallation tested; file association and start menu are removed cleanly. The wizard pages still need to be clicked through by hand.
 4. Go through the operation with the mouse once by hand (mouse wheel zoom, decoder dialog, marking characters, right-click menu); checked so far: start with the demo device, zoom/cursors through start options.

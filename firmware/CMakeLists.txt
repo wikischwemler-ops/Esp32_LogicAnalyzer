@@ -18,5 +18,7 @@ else()
     set(SDKCONFIG_DEFAULTS "${LA_DEFAULTS}")
 endif()
 
+# Version der Firmware, erscheint in der PC-Software
+set(PROJECT_VER "0.2.0")
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 project(esp32_logic_analyzer)

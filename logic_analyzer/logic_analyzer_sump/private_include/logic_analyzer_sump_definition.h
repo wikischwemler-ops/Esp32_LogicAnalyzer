@@ -62,6 +62,7 @@
 #define SUMP_SET_BIG_READ_CNT 0x83
 // Erweiterung: Trigger auf Zeichenfolge einer UART-Leitung (Firmware-Kennung enthält "-text")
 #define SUMP_SET_TEXT_BAUD 0xD0  // 4 Byte Baudrate, löscht die Zeichenfolge; 0 = aus
+#define SUMP_EXT_LINE 0xE0       // Erweiterung: danach eine Textzeile bis \n, Antwort eine Zeile "LA:{...}\n"
 #define SUMP_ADD_TEXT_BYTES 0xD1 // 1 Byte Anzahl (1-3), dann 3 Byte Zeichen anhängen
 
 // 84 - f9 1000

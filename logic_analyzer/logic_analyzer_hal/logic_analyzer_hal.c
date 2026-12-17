@@ -355,6 +355,19 @@ static void logic_analyzer_task(void *arg)
         }
     }
 }
+int logic_analyzer_is_running(void)
+{
+    return logic_analyzer_started;
+}
+__attribute__((weak)) void la_status_activity(la_source_t source)
+{
+    (void)source;
+}
+__attribute__((weak)) int la_ext_command(const char *line, char *reply, int max)
+{
+    (void)line; (void)reply; (void)max;
+    return 0;
+}
 void logic_analyzer_warmup(void)
 {
 #ifdef CONFIG_IDF_TARGET_ESP32

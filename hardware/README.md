@@ -16,7 +16,7 @@ Use one USB-C cable at a time: “COM” to the PC for capturing without radio, 
 ## Carrier board
 ![Carrier board](../docs/images/hardware/board-persp.png)
 
-42.9 × 63.4 mm, two layers, four M3 holes (two in opposite corners for the screws, two for support pins). The box header sits at the side, away from the antenna, and sticks out 2 mm to end flush with an enclosure. The ESP32-S3 board is soldered in directly, without sockets, to keep the device flat. The 2 × 8 box header J3 carries D0–D7 on the odd pins and GND0–GND7 on the even pins.
+42.9 × 62.95 mm (rev B), two layers, four M3 holes (two in opposite corners for the screws, two for support pins). The box header sits at the side, away from the antenna, and sticks out 2 mm to end flush with an enclosure. The ESP32-S3 board plugs into two rows of 22 sockets (J1, J2), so it can be taken out again. The 2 × 8 box header J3 carries D0–D7 on the odd pins and GND0–GND7 on the even pins.
 
 In the header, the signals are in the upper row and the grounds in the lower row:
 

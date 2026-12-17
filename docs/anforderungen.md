@@ -16,6 +16,9 @@ Priorität: **jetzt** = Version 1, **später** = danach.
 | F-GER-001 | Geräteauswahl in der Werkzeugleiste: Demo-Gerät, jeder COM-Port, WLAN-Adresse | Liste zeigt „Demo“ und alle COM-Ports; Eingabe einer IP möglich | D | jetzt |
 | F-GER-002 | SUMP über COM (921600 Baud, 8N1): Reset, Kennung `1ALS`, Metadaten lesen (Name, Speicher, max. Rate, Kanäle) | Test mit simuliertem Gerät liefert Name „ESP32“ und Kanalzahl | D | jetzt |
 | F-GER-003 | WLAN über Websocket `ws://<adresse>/la/ws`: Einstellungen senden, `endcfg`, Rohdaten empfangen | Test der Nachrichten und des Entpackens (4/8/16 Kanäle) | V | jetzt |
+| F-GER-005 | Kennung über USB: Befehl `0xE0 info` liefert Name, Seriennummer, Firmware-Version; App zeigt sie in der Geräteliste und unten rechts | Test mit nachgebildetem Gerät; am Board „COM18 – ESP32-LA-600D“ | D | jetzt |
+| F-GER-006 | ESP32 im WLAN selbst finden (UDP-Port 48890, Rundruf und jede Adresse des eigenen Netzes) | Gerät erscheint als „ESP32-LA-xxxx (WLAN)“ | D | jetzt |
+| F-GER-007 | WLAN des ESP32 über USB einrichten (Netze suchen, Passwort, speichern, vergessen); über USB schaltet er sein WLAN ab | Test der Befehle; am Board Suche, Speichern, Neustart, Verbindung | D | jetzt |
 | F-GER-004 | Demo-Gerät mit erzeugten Signalen (UART, I²C, SPI, Takte) ohne Hardware | Aufnahme im Demo-Gerät zeigt alle Kanäle | V | jetzt |
 
 ## Aufnahme (AUF)

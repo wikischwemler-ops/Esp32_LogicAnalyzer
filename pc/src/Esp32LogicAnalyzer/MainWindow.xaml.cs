@@ -29,8 +29,13 @@ public partial class MainWindow : Window
     private const string DemoItem = "Demo";
     private const string WlanItem = "Wi-Fi (WebSocket)";
     private const string FoundSuffix = " – Logic Analyzer";
+    private const string WlanSuffix = " (WLAN)";
     // COM-Port -> true, wenn dort ein SUMP-Gerät geantwortet hat (false: geprüft, keine Antwort)
     private readonly Dictionary<string, bool> _probed = [];
+    // COM-Port -> Kennung (ab Firmware 0.2); im WLAN gefundene Geräte: Listeneintrag -> (Kennung, IP)
+    private readonly Dictionary<string, DeviceIdentity> _portIds = [];
+    private readonly Dictionary<string, (DeviceIdentity Id, string Ip)> _wifiFound = [];
+    private bool _discovering;
     private bool _scanning;
 
     private readonly Settings _settings = Settings.Load();
@@ -60,7 +65,7 @@ public partial class MainWindow : Window
         LanguageBox.SelectionChanged += (_, _) => SwitchLanguage(LanguageBox.SelectedIndex == 0);
         FillDevices();
         FillLists(null);
-        Loaded += async (_, _) => await ScanPortsAsync(selectFound: true);
+        Loaded += async (_, _) => { await ScanPortsAsync(selectFound: true); await DiscoverWifiAsync(); };
         HostBox.Text = _settings.Host;
         foreach (ComboBoxItem it in RepeatBox.Items)
             if ((string)it.Tag == _settings.DotCrossingMs.ToString()) RepeatBox.SelectedItem = it;
@@ -143,15 +148,17 @@ public partial class MainWindow : Window
         DeviceBox.Items.Clear();
         DeviceBox.Items.Add(DemoItem);
         foreach (var p in SerialPort.GetPortNames().Distinct().OrderBy(p => p.Length).ThenBy(p => p))
-            DeviceBox.Items.Add(_probed.TryGetValue(p, out bool found) && found ? p + FoundSuffix : p);
+            DeviceBox.Items.Add(_portIds.TryGetValue(p, out var id) ? $"{p} – {id.Name}"
+                : _probed.TryGetValue(p, out bool found) && found ? p + FoundSuffix : p);
+        foreach (var item in _wifiFound.Keys.OrderBy(k => k)) DeviceBox.Items.Add(item);
         DeviceBox.Items.Add(WlanItem);
         string? sel = DeviceBox.Items.Cast<string>().FirstOrDefault(i => PortOf(i) == keep);
         DeviceBox.SelectedItem = sel ?? DemoItem;
     }
 
-    /// <summary>„COM14 – Logic Analyzer“ -> „COM14“; andere Einträge bleiben unverändert.</summary>
+    /// <summary>„COM14 – Logic Analyzer“ oder „COM14 – ESP32-LA-600D“ -> „COM14“; andere Einträge bleiben unverändert.</summary>
     private static string? PortOf(string? item) =>
-        item != null && item.EndsWith(FoundSuffix) ? item[..^FoundSuffix.Length] : item;
+        item != null && item.StartsWith("COM") && item.Contains(" – ") ? item[..item.IndexOf(" – ", StringComparison.Ordinal)] : item;
 
     /// <summary>Prüft alle noch nicht geprüften COM-Ports mit der SUMP-Kennungsabfrage.</summary>
     private async Task ScanPortsAsync(bool selectFound)
@@ -164,9 +171,17 @@ public partial class MainWindow : Window
                 .Where(p => !_probed.ContainsKey(p) && p != _deviceKey).ToList();
             if (ports.Count == 0) return;
             Status(Tr("Suche Logic Analyzer an den COM-Ports …"));
-            var results = await Task.WhenAll(ports.Select(p =>
-                Task.Run(() => (p, ok: SumpDevice.Probe(p, TimeSpan.FromSeconds(1.5))))));
-            foreach (var (p, ok) in results) _probed[p] = ok;
+            // zuerst nach der Kennung fragen (Firmware ab 0.2), sonst wie bisher nach der SUMP-Kennung
+            var results = await Task.WhenAll(ports.Select(p => Task.Run(() =>
+            {
+                var id = DeviceCommands.QueryPort(p, TimeSpan.FromMilliseconds(700));
+                return (p, id, ok: id != null || SumpDevice.Probe(p, TimeSpan.FromSeconds(1.5)));
+            })));
+            foreach (var (p, id, ok) in results)
+            {
+                _probed[p] = ok;
+                if (id != null) { _portIds[p] = id; Remember(id); }
+            }
 
             var found = results.Where(r => r.ok).Select(r => r.p).ToList();
             bool userChoseDevice = DeviceBox.SelectedItem is string cur && cur != DemoItem && PortOf(cur) != _settings.Device;
@@ -177,15 +192,60 @@ public partial class MainWindow : Window
                 DeviceBox.SelectedItem = DeviceBox.Items.Cast<string>().FirstOrDefault(i => PortOf(i) == pick);
             }
             Status(found.Count > 0
-                ? Tr("Logic Analyzer erkannt: ") + string.Join(", ", found)
+                ? Tr("Logic Analyzer erkannt: ") + string.Join(", ", found.Select(p => _portIds.TryGetValue(p, out var id) ? $"{p} ({id.Name})" : p))
                 : Tr("Kein Logic Analyzer an den COM-Ports gefunden"));
         }
         finally { _scanning = false; }
     }
 
+    /// <summary>Sucht ESP32 im WLAN (Rundruf und jede Adresse des eigenen Netzes einzeln).</summary>
+    private async Task DiscoverWifiAsync()
+    {
+        if (_discovering) return;
+        _discovering = true;
+        try
+        {
+            var known = new[] { _settings.Host }.Concat(_settings.KnownHosts).Where(h => !string.IsNullOrWhiteSpace(h));
+            var list = await DeviceCommands.DiscoverAsync(known, TimeSpan.FromSeconds(2));
+            // Geräte, die gerade über USB laufen, haben ihr WLAN aus und antworten nicht
+            // Name ohne IP: der Eintrag bleibt gleich, auch wenn der Router eine neue Adresse vergibt
+            _wifiFound.Clear();
+            foreach (var (id, ip) in list) _wifiFound[id.Name + WlanSuffix] = (id, ip);
+            foreach (var (id, _) in list) Remember(id);
+            // bei offener Liste nichts austauschen (nichts darf zappeln): neue Einträge kommen beim nächsten Aufklappen
+            if (list.Count > 0 && !DeviceBox.IsDropDownOpen)
+            {
+                bool restore = _device == null && DeviceBox.SelectedItem as string == DemoItem
+                               && _settings.Device is string d && _wifiFound.ContainsKey(d);
+                FillDevices();
+                if (restore) DeviceBox.SelectedItem = _settings.Device;
+            }
+        }
+        catch { /* ohne Netz einfach nichts gefunden */ }
+        finally { _discovering = false; }
+    }
+
+    /// <summary>WLAN-Adresse eines Geräts merken, damit es später auch ohne Rundruf gefunden wird.</summary>
+    private void Remember(DeviceIdentity id)
+    {
+        if (id.Wifi != "home" || string.IsNullOrEmpty(id.Ip) || _settings.KnownHosts.Contains(id.Ip)) return;
+        _settings.KnownHosts.Insert(0, id.Ip);
+        if (_settings.KnownHosts.Count > 8) _settings.KnownHosts.RemoveAt(8);
+    }
+
+    /// <summary>Name, Seriennummer und Version des verbundenen Geräts unten rechts zeigen.</summary>
+    private void ShowIdentity(DeviceIdentity? id)
+    {
+        DeviceInfoText.Text = id?.Summary ?? "";
+        DeviceInfoText.ToolTip = id == null ? null
+            : Tr("Gerät") + $": {id.Name}\n" + Tr("Seriennummer") + $": {id.Serial}\n" + Tr("Firmware") + $": {id.Version}\n" +
+              (id.Wifi == "off" ? Tr("WLAN aus (Betrieb über USB)") : $"WLAN: {id.Ssid} {id.Ip}".TrimEnd());
+    }
+
     private async void DeviceBox_DropDownOpened(object? sender, EventArgs e)
     {
         FillDevices();
+        _ = DiscoverWifiAsync();
         await ScanPortsAsync(selectFound: false);
     }
 
@@ -197,8 +257,25 @@ public partial class MainWindow : Window
 
     private void HostBox_TextChanged(object sender, TextChangedEventArgs e) { }
 
+    private async void WifiButton_Click(object sender, RoutedEventArgs e)
+    {
+        string? port = PortOf(DeviceBox.SelectedItem as string);
+        if (port == null || !port.StartsWith("COM"))
+        {
+            Status(Tr("WLAN einrichten geht über USB: bitte zuerst den ESP32 an seinem COM-Port wählen"));
+            return;
+        }
+        if (_runCts != null) { Status(Tr("Bitte zuerst die Aufnahme stoppen")); return; }
+        if (_device != null && _deviceKey == port) { await _device.DisposeAsync(); _device = null; _deviceKey = null; ShowIdentity(null); }
+        string? msg = Dialogs.WifiSetup(this, port);
+        if (msg != null) Status(msg);
+        _portIds.Remove(port); _probed.Remove(port); // nach dem Neustart neu fragen
+    }
+
     private string CurrentDeviceKey() =>
-        DeviceBox.SelectedItem as string == WlanItem ? "ws:" + HostBox.Text.Trim() : PortOf(DeviceBox.SelectedItem as string) ?? DemoItem;
+        DeviceBox.SelectedItem as string == WlanItem ? "ws:" + HostBox.Text.Trim()
+        : DeviceBox.SelectedItem is string w && _wifiFound.TryGetValue(w, out var f) ? "ws:" + f.Ip
+        : PortOf(DeviceBox.SelectedItem as string) ?? DemoItem;
 
     private async Task<ILogicDevice> EnsureDevice(CancellationToken ct)
     {
@@ -221,6 +298,10 @@ public partial class MainWindow : Window
             var info = await dev.ConnectAsync(ct);
             _device = dev; _deviceKey = key;
             FillLists(dev);
+            DeviceIdentity? ident = dev is FirstChannels { Inner: SumpDevice sd } ? sd.Identity
+                : _wifiFound.Values.Where(v => "ws:" + v.Ip == key).Select(v => v.Id).FirstOrDefault();
+            if (ident != null && dev is FirstChannels { Inner: SumpDevice }) _portIds[key] = ident;
+            ShowIdentity(ident);
             Status(TrF($"Verbunden: {info.Name}, {info.Channels} Kanäle, max. {Units.Frequency(info.MaxSampleRate)}") +
                    (info.MaxSamples > 0 ? $", max. {Units.Count(info.MaxSamples)} Samples" : ""));
             return dev;

@@ -11,3 +11,23 @@ menu "Logic analyzer test signals"
         depends on LA_TESTSIGNAL
         default 22
 endmenu
+
+menu "Status LED"
+    config LA_STATUS_LED
+        bool "Use the RGB status LED (WS2812) of the board"
+        default y if IDF_TARGET_ESP32S3
+        default n
+    config LA_STATUS_LED_GPIO
+        int "GPIO of the RGB LED (DevKitC-1 v1.0: 48, v1.1: 38)"
+        depends on LA_STATUS_LED
+        default 48
+    config LA_STATUS_LED_BRIGHTNESS
+        int "Brightness at full level (1-255)"
+        depends on LA_STATUS_LED
+        range 1 255
+        default 16
+    config LA_STATUS_LED_ORDER_RGB
+        bool "LED expects red, green, blue (most WS2812 expect green, red, blue)"
+        depends on LA_STATUS_LED
+        default n
+endmenu

@@ -2,6 +2,8 @@
 using System.Windows;
 using System.Windows.Controls;
 using LogicAnalyzer.Core.Decoders;
+using LogicAnalyzer.Core.Devices;
+using System.IO.Ports;
 
 namespace Esp32LogicAnalyzer;
 
@@ -41,6 +43,82 @@ internal static class Dialogs
         var w = Make(owner, title, panel, out _, out _);
         w.Loaded += (_, _) => { box.Focus(); box.SelectAll(); };
         return w.ShowDialog() == true ? box.Text.Trim() : null;
+    }
+
+    /// <summary>
+    /// WLAN des ESP32 über USB einrichten: Netze suchen, eines wählen, Passwort eingeben. Der ESP32 speichert es,
+    /// startet neu und verbindet sich. Gibt eine Meldung für die Statuszeile zurück (null = abgebrochen).
+    /// </summary>
+    public static string? WifiSetup(Window owner, string portName)
+    {
+        SerialPort port;
+        try { port = DeviceCommands.OpenQuiet(portName); }
+        catch (Exception e) { return TrF($"{portName} lässt sich nicht öffnen: {e.Message}"); }
+        using var portOwner = port;
+        string? Ask(string line, double seconds) { port.DiscardInBuffer(); return DeviceCommands.Send(port.BaseStream, line, TimeSpan.FromSeconds(seconds)); }
+
+        var id = Ask("info", 1) is { } j ? DeviceIdentity.Parse(j) : null;
+        if (id == null) return TrF($"An {portName} antwortet kein ESP32 Logic Analyzer mit Firmware ab 0.2.");
+
+        var head = new TextBlock { Text = id.Summary, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 2) };
+        var now = new TextBlock
+        {
+            Foreground = System.Windows.Media.Brushes.DimGray, Margin = new Thickness(0, 0, 0, 12),
+            Text = id.Wifi switch
+            {
+                "home" => TrF($"Jetzt verbunden mit {id.Ssid} ({id.Ip})"),
+                "own" => TrF($"Jetzt eigenes WLAN {id.Ssid} offen"),
+                "off" => Tr("WLAN gerade aus (Betrieb über USB)"),
+                _ => Tr("WLAN verbindet …"),
+            },
+        };
+        var nets = new ComboBox { IsEditable = true, Width = 230, ToolTip = Tr("Netz wählen oder Namen eintippen") };
+        var search = new Button { Content = Tr("Suchen"), MinWidth = 70, Margin = new Thickness(6, 0, 0, 0) };
+        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        row.Children.Add(nets); row.Children.Add(search);
+        var pass = new PasswordBox { Style = (Style)Application.Current.FindResource("PlainPassword") };
+        var passField = new Border { Style = (Style)Application.Current.FindResource("FixedField"), Width = 306, Child = pass, HorizontalAlignment = HorizontalAlignment.Left };
+        // feste Höhe: die Meldung ändert nichts an der Größe des Fensters
+        var info = new TextBlock { Height = 34, TextWrapping = TextWrapping.Wrap, Width = 306, Margin = new Thickness(0, 10, 0, 0), Foreground = System.Windows.Media.Brushes.DimGray };
+
+        var panel = new StackPanel();
+        panel.Children.Add(head); panel.Children.Add(now);
+        panel.Children.Add(new TextBlock { Text = Tr("WLAN"), Margin = new Thickness(0, 0, 0, 4) });
+        panel.Children.Add(row);
+        panel.Children.Add(new TextBlock { Text = Tr("Passwort"), Margin = new Thickness(0, 10, 0, 4) });
+        panel.Children.Add(passField);
+        panel.Children.Add(info);
+
+        var forget = new Button { Content = Tr("Vergessen"), MinWidth = 80, ToolTip = Tr("Gespeichertes WLAN im ESP32 löschen") };
+        var w = Make(owner, Tr("WLAN einrichten"), panel, out var ok, out _, forget);
+        ok.Content = Tr("Speichern");
+        bool doForget = false;
+        forget.Click += (_, _) => { doForget = true; w.DialogResult = true; };
+
+        async Task Scan()
+        {
+            search.IsEnabled = false;
+            info.Text = Tr("Suche WLAN-Netze …");
+            var list = DeviceCommands.ParseNetworks(await Task.Run(() => Ask("scan", 8)));
+            string keep = nets.Text;
+            nets.Items.Clear();
+            foreach (var n in list)
+                nets.Items.Add(new ComboBoxItem { Content = n.Ssid, ToolTip = $"{n.Rssi} dBm{(n.Locked ? "" : " · " + Tr("offen"))}" });
+            nets.Text = keep.Length > 0 ? keep : id.Wifi == "home" ? id.Ssid : list.FirstOrDefault()?.Ssid ?? "";
+            info.Text = list.Count > 0 ? TrF($"{list.Count} Netze gefunden") : Tr("Keine Netze gefunden");
+            search.IsEnabled = true;
+        }
+        search.Click += async (_, _) => await Scan();
+        w.Loaded += async (_, _) => { await Scan(); pass.Focus(); };
+
+        if (w.ShowDialog() != true) return null;
+        if (doForget)
+            return DeviceCommands.IsOk(Ask("forget", 2)) ? Tr("WLAN im ESP32 gelöscht – er startet neu und öffnet sein eigenes WLAN") : Tr("WLAN löschen hat nicht geklappt");
+        string ssid = nets.Text.Trim();
+        if (ssid.Length == 0) return Tr("Kein WLAN gewählt – nichts geändert");
+        return DeviceCommands.IsOk(Ask(DeviceCommands.WifiCommand(ssid, pass.Password), 2))
+            ? TrF($"WLAN {ssid} im ESP32 gespeichert – er startet neu und verbindet sich")
+            : Tr("Speichern hat nicht geklappt (Name höchstens 32, Passwort höchstens 64 Zeichen)");
     }
 
     public enum DecoderResult { Cancel, Ok, Remove }

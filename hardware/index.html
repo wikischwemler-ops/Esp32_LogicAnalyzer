@@ -57,7 +57,7 @@ label.opt{margin-left:auto;display:flex;gap:7px;align-items:center;font-size:15p
 <p class="lead">A carrier board holds the ESP32-S3 board and brings eight logic channels out on a 16-pin box header. Every channel has its own ground pin next to it.</p>
 
 <h2 id="device">Complete device</h2>
-<p>Two-part enclosure for 3D printing, not printed yet. 47.1 × 67.4 × 15.7 mm. The box header and both USB-C sockets end flush with the outside.</p>
+<p>Two-part enclosure for 3D printing, not printed yet. 47.1 × 66.3 × 20.1 mm. The ESP32-S3 board plugs into socket strips. The box header and both USB-C sockets end flush with the outside.</p>
 <div class="two">
 <figure><img src="../docs/images/hardware/device-closed.png" alt="Closed device with black lower part and gray upper part"><figcaption>Black lower part, gray upper part, antenna inside</figcaption></figure>
 <figure><img src="../docs/images/hardware/device-open.png" alt="Open device, the upper part is lifted, two screws below"><figcaption>Two screws from below clamp the board and hold the upper part</figcaption></figure>
@@ -79,7 +79,7 @@ label.opt{margin-left:auto;display:flex;gap:7px;align-items:center;font-size:15p
 <figure><div class="scroll"><img class="wide" src="../docs/images/hardware/block-diagram.svg" width="1120" height="640" alt="Block diagram of the carrier board and the ESP32-S3 board"></div></figure>
 
 <h2 id="board">Board preview</h2>
-<p>42.9 × 63.4 mm, two layers. The box header sits beside the ESP32-S3 board, away from the antenna. It sticks out 2 mm, so that it ends flush with the outside of an enclosure. Select a channel to follow it from the ESP32-S3 pin to the box header.</p>
+<p>42.9 × 62.95 mm, two layers, rev B. The box header sits beside the ESP32-S3 board, away from the antenna. It sticks out 2 mm, so that it ends flush with the outside of an enclosure. Select a channel to follow it from the ESP32-S3 pin to the box header.</p>
 <div class="board">
 <div>
 <div class="views"><button data-v="top" aria-pressed="true">Top</button><button data-v="bottom" aria-pressed="false">Bottom</button><button data-v="persp" aria-pressed="false">3D</button><label class="opt"><input type="checkbox" id="fit"> Show ESP32-S3 board</label></div>
@@ -103,19 +103,19 @@ label.opt{margin-left:auto;display:flex;gap:7px;align-items:center;font-size:15p
 <div class="note"><p><strong>Keep metal away:</strong> one of the two screws sits in the corner next to the antenna. If the Wi-Fi range is too short, replace this screw with a nylon one. On boards with an additional IPEX connector, the module must be set to the printed antenna.</p></div>
 
 <h2 id="dimensions">Dimensions</h2>
-<figure><div class="scroll"><img class="wide" src="../docs/images/hardware/dimensions.svg" width="1136" height="940" alt="Dimension drawing: board 42.9 by 63.4 mm with four holes"></div></figure>
+<figure><div class="scroll"><img class="wide" src="../docs/images/hardware/dimensions.svg" width="1136" height="940" alt="Dimension drawing: board 42.9 by 62.95 mm with four holes"></div></figure>
 
 <h2 id="schematic">Schematic</h2>
 <figure><div class="scroll"><img class="wide" src="../docs/images/hardware/schematic.svg" width="1260" height="640" alt="Schematic: J1 and J2 hold the ESP32-S3 board, J3 is the box header"></div></figure>
 
 <h2 id="build">Building it</h2>
 <div class="scroll"><table><thead><tr><th>Part</th><th>Quantity</th><th>Description</th></tr></thead><tbody>
-<tr><td>J1, J2</td><td>2</td><td class="w">Rows of 22 holes, 2.54 mm. The pin strips of the ESP32-S3 board are soldered in directly; cut the pins to about 1.5 mm below the board</td></tr>
+<tr><td>J1, J2</td><td>2</td><td class="w">Two socket rows of 22, 2.54 mm, 5.7 mm high: per row one BKL 10120950 (1 × 10) and one BKL 10120951 (1 × 12). Sand the two touching ends about 0.25 mm each; cut the pins to about 1.5 mm below the board</td></tr>
 <tr><td>J3</td><td>1</td><td class="w">Box header, 2 × 8, 2.54 mm, right angle, without latches</td></tr>
 <tr><td>H1–H4</td><td>4</td><td class="w">Holes for M3 (3.2 mm). H1 and H4 in opposite corners take the screws, H2 and H3 sit on support pins of the enclosure</td></tr>
 <tr><td>Cable</td><td>1</td><td class="w">16-way ribbon cable with 2 × 8 IDC socket</td></tr>
 </tbody></table></div>
-<div class="note"><p><strong>Measure before ordering.</strong> The design assumes 25.4 mm between the two pin rows of the ESP32-S3 board and 22 pins per row. The spacing was taken from a product photo, and boards with 22.86 mm also exist. Check it with calipers. This board has not been manufactured yet.</p></div>
+<div class="note"><p><strong>Measured board.</strong> 25.4 mm between the two pin rows and 22 pins per row were measured on the ESP32-S3 DevKitC-1 N16R8 board. Boards with 22.86 mm also exist: check yours with calipers. This board has not been manufactured yet.</p></div>
 <ul style="margin-top:20px;max-width:72ch">
 <li><strong>3.3 V maximum.</strong> The inputs connect directly to the ESP32-S3. Signals of 5 V need a level shifter, see <a href="README.md">hardware notes</a>.</li>
 <li><strong>Two cables:</strong> the USB-C sockets are only about 12 mm apart, measured from centre to centre. Two wide plugs may touch.</li>
@@ -124,14 +124,14 @@ label.opt{margin-left:auto;display:flex;gap:7px;align-items:center;font-size:15p
 </ul>
 </main>
 <script>
-const gpio=[4,5,6,7,15,16,17,18],K=22.129,P=2.54,$=i=>document.getElementById(i);
+const gpio=[4,5,6,7,15,16,17,18],K=22.812,P=2.54,$=i=>document.getElementById(i);
 let view='top',ch=0;
 const body=document.querySelector('#pins tbody');
 gpio.forEach((g,k)=>{const r=body.insertRow();r.innerHTML=`<td><button aria-pressed="false">D${k}</button></td><td>GPIO${g}, J1 pin ${k+4}</td><td>pin ${2*k+1}</td><td>pin ${2*k+2} (GND${k})</td>`;r.onclick=()=>{ch=k;draw()}});
 function draw(){
   $('pic').setAttribute('href',`../docs/images/hardware/board-${view}.png`);
   $('mm').style.display=view=='persp'?'none':'';
-  $('mm').setAttribute('transform',view=='bottom'?`translate(929.5 228.9) scale(${-K} ${K})`:`translate(134.5 228.9) scale(${K})`);
+  $('mm').setAttribute('transform',view=='bottom'?`translate(929.2 202.6) scale(${-K} ${K})`:`translate(110.8 202.6) scale(${K})`);
   $('mod').style.display=view=='top'&&$('fit').checked?'':'none';
   $('fit').disabled=view!='top';
   const y=(3+ch)*P,e=y+4.5*P,c=(x,y)=>`<circle cx="${x}" cy="${y}" r="1.15" stroke-width=".4"/>`;
