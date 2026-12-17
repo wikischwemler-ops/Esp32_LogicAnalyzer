@@ -290,6 +290,7 @@ static void logic_analyzer_read_json(void *arg)
     while (1)
     {
         xQueueReceive(read_json_queue, json_string, portMAX_DELAY);
+        la_status_activity(LA_SOURCE_WEB);
         // parse json from ws
         if (json_to_str_parm(json_string, name, val) == ESP_OK)
         {
@@ -381,6 +382,7 @@ static esp_err_t logic_analyzer_ws_handler(httpd_req_t *req)
     esp_err_t ret = 0;
     if (req->method == HTTP_GET) // handshake
     {
+        la_status_activity(LA_SOURCE_WEB);
         ESP_LOGI(TAG, "Handshake done, the new connection was opened %d", httpd_req_to_sockfd(req));
         // delete task & queue ? reopen ws
         if (read_json_queue)

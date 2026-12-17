@@ -4,6 +4,8 @@
 #include "freertos/task.h"
 #include "esp_log.h"
 #include "logic_analyzer_sump.h"
+#include "status_led.h"
+#include "la_ext.h"
 #ifdef CONFIG_ANALYZER_USE_WS
 #include "logic_analyzer_ws_server.h"
 #endif
@@ -51,12 +53,14 @@ static void test_signals_start(void)
 void app_main(void)
 {
     ESP_LOGI(TAG, "Logic Analyzer startet");
+    status_led_start();          // gedimmte RGB-LED: Farbe zeigt USB oder WLAN
 #ifdef CONFIG_LA_TESTSIGNAL
     test_signals_start();
 #endif
     logic_analyzer_sump();       // eigene Task, UART0 an GPIO43/44
 #ifdef CONFIG_ANALYZER_USE_WS
     logic_analyzer_ws_server();  // WLAN verbinden, Weboberflaeche starten
+    la_ext_start_discovery();    // PC-Software findet den ESP per Rundruf im WLAN
 #endif
     while (1) {
         vTaskDelay(portMAX_DELAY);

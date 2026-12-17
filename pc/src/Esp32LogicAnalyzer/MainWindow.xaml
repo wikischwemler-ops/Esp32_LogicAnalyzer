@@ -179,6 +179,8 @@
                         <TextBox x:Name="HostBox" Style="{StaticResource PlainBox}"
                                  ToolTip="IP-Adresse oder Name des ESP32 im WLAN" TextChanged="HostBox_TextChanged"/>
                     </Border>
+                    <Button x:Name="WifiButton" Content="WLAN …" Click="WifiButton_Click" Margin="4,0,0,0" Padding="8,2"
+                            ToolTip="WLAN des ESP32 über USB einrichten: Netz wählen, Passwort eingeben. Danach startet er neu und verbindet sich selbst."/>
                     <Rectangle Style="{StaticResource Divider}"/>
                     <TextBlock Style="{StaticResource Label}" Text="Zeit/Feld"/>
                     <ComboBox x:Name="TimeBox" Width="82" SelectionChanged="TimeBox_SelectionChanged"
@@ -280,6 +282,8 @@
         <Border DockPanel.Dock="Bottom" Background="#FFEEF1F5" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="10,5">
             <DockPanel>
                 <TextBlock x:Name="CursorText" DockPanel.Dock="Right" Foreground="{StaticResource Ink}" FontFamily="Consolas"/>
+                <TextBlock x:Name="DeviceInfoText" DockPanel.Dock="Right" Foreground="#FF4A5260" Margin="0,0,16,0"
+                           ToolTip="Name, Seriennummer und Firmware-Version des verbundenen ESP32"/>
                 <StackPanel x:Name="RunLamp" DockPanel.Dock="Left" Orientation="Horizontal" Margin="0,0,10,0" Visibility="Collapsed"
                             ToolTip="Aufnahme läuft – Zähler der Aufnahmen">
                     <!-- fester Punkt, der nur heller/dunkler wird, und feste Breite: sonst zappelt der Text daneben -->

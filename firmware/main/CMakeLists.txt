@@ -1,4 +1,4 @@
 idf_component_register(
-    SRCS "main.c"
-    REQUIRES logic_analyzer
+    SRCS "main.c" "status_led.c" "la_ext.c"
+    REQUIRES logic_analyzer driver esp_driver_rmt esp_wifi esp_timer esp_netif esp_app_format nvs_flash json lwip
 )

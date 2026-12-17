@@ -92,6 +92,20 @@ extern "C"
     /** @brief Einmal beim Start aufrufen, damit der Speicher für Aufnahmen in einem Stück bleibt. */
     void logic_analyzer_warmup(void);
 
+    /** @brief 1, solange eine Aufnahme läuft oder auf den Trigger wartet (für die Status-LED). */
+    int logic_analyzer_is_running(void);
+
+    /** @brief Wer zuletzt mit dem Analysator gesprochen hat (für die Status-LED). */
+    typedef enum { LA_SOURCE_USB = 1, LA_SOURCE_WEB = 2 } la_source_t;
+
+    /** @brief Wird bei jedem Befehl über USB (SUMP) oder WLAN (Web) aufgerufen. Schwach definiert:
+     *         die Firmware kann eine eigene Fassung mitbringen, sonst passiert nichts. */
+    void la_status_activity(la_source_t source);
+
+    /** @brief Erweiterter Befehl über USB (Textzeile ohne \n). Antwort als JSON nach reply, Rückgabe = Länge (0 = keine).
+     *         Schwach definiert; die Firmware bringt die echte Fassung mit. */
+    int la_ext_command(const char *line, char *reply, int max);
+
 #ifdef __cplusplus
 }
 #endif

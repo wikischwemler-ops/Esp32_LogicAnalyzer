@@ -193,6 +193,7 @@ static void sump_cmd_parser(uint8_t cmdByte)
         uint16_t u_cmd16[2];
         uint8_t u_cmd8[4];
     } cmd;
+    la_status_activity(LA_SOURCE_USB);
     switch (cmdByte)
     {
     case SUMP_RESET:
@@ -271,6 +272,24 @@ static void sump_cmd_parser(uint8_t cmdByte)
     case SUMP_GET_METADATA:
         sump_get_metadata();
         break;
+    case SUMP_EXT_LINE: // Geräteinfo, WLAN einrichten usw. (Firmware beantwortet es)
+    {
+        char line[200];
+        int n = 0;
+        uint8_t c;
+        while ((c = sump_getCmd()) != '\n')
+            if (n < (int)sizeof(line) - 1) line[n++] = (char)c;
+        line[n] = 0;
+        static char reply[1024];
+        int len = la_ext_command(line, reply, sizeof(reply));
+        if (len > 0)
+        {
+            sump_write_data((uint8_t *)"LA:", 3);
+            sump_write_data((uint8_t *)reply, len);
+            sump_writeByte('\n');
+        }
+        break;
+    }
     case SUMP_SELF_TEST:
         break;
     default:

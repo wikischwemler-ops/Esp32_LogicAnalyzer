@@ -23,7 +23,14 @@ Turn an ESP32 into a logic analyzer: a Windows app that captures 8 digital signa
 | Samples before the trigger | yes | not yet |
 | Trigger on text/hex | in the firmware, no packet is missed while waiting | search on the PC, packets between two captures are missed |
 
-Wi-Fi capture is implemented but has not been tested on hardware yet.
+The ESP32-S3 N16R8 runs over USB and over Wi-Fi (firmware 0.2.0, first tests on hardware).
+
+### Wi-Fi, USB and the status LED (ESP32-S3, firmware 0.2)
+- **One device, two ways:** over USB (“COM” socket) the app tells the ESP32 that it is in use; the ESP32 then switches its Wi-Fi off. With a power bank on a USB socket it stays in Wi-Fi mode.
+- **Wi-Fi setup over USB:** choose the ESP32 on its COM port and click **Wi-Fi …**: search for networks, pick one, enter the password, **Save**. The ESP32 stores it, restarts and from then on connects by itself. **Forget** deletes it again.
+- **No home network:** the ESP32 opens its own Wi-Fi `ESP32-LA-xxxx` (password `analyzer`, address 192.168.4.1). `xxxx` are the last digits of its MAC address, so two devices never have the same name.
+- **Finding devices:** over USB each ESP32 answers with its name, serial number (MAC address) and firmware version, so it can be told apart from other COM ports. In Wi-Fi the app finds it by itself (UDP port 48890) and lists it as “Wi-Fi – ESP32-LA-xxxx (IP)”. Name, serial number and version of the connected device are shown at the bottom right.
+- **Status LED (dimmed):** blue = home Wi-Fi, turquoise = own Wi-Fi, green = USB. A short double flash every 2.4 s means ready, slow blinking means connecting, fast breathing means a capture is running, and a white flash means it is finished.
 
 ## The Windows app
 Written in C# (WPF, .NET 10) in `pc/`, modelled on the well-known open-source logic analyzer interfaces. No third-party code, own design.
@@ -44,7 +51,7 @@ Written in C# (WPF, .NET 10) in `pc/`, modelled on the well-known open-source lo
 *“rld” marked in the packet; the trigger is set to the same characters as hex.*
 
 ### Capturing
-- **Devices:** demo device without hardware, ESP32 over a COM port (SUMP, 921600 baud) or over Wi-Fi (websocket `ws://<IP>/la/ws`). At start-up and when the device list is opened, the app queries all COM ports and selects a logic analyzer it finds.
+- **Devices:** demo device without hardware, ESP32 over a COM port (SUMP, 921600 baud) or over Wi-Fi (websocket `ws://<IP>/la/ws`). At start-up and when the device list is opened, the app queries all COM ports and the Wi-Fi network and selects a logic analyzer it finds.
 - **Time/div:** 5 µs to 50 ms; the screen is 10 divisions wide. The highest suitable sample rate is chosen automatically.
 - **Memory:** the maximum number of samples per screen. More memory means a higher sample rate but a longer transfer.
 - **Mode:**

@@ -139,6 +139,15 @@ menu "Logic Analyzer Configuration"
             default "mypass"
             help
                 wifi password
+        config ANALYZER_AP_SSID
+            string "Own Wi-Fi (access point) name, used when no home Wi-Fi is found"
+            default "ESP32-LA"
+            help
+                The last 4 digits of the MAC address are appended, e.g. ESP32-LA-1A2B.
+                The web interface is then at http://192.168.4.1
+        config ANALYZER_AP_PASS
+            string "Own Wi-Fi password (at least 8 characters, empty = open)"
+            default "analyzer"
     endif
 
     config ANALYZER_USE_CLI

@@ -74,6 +74,8 @@ public sealed class SumpDevice : ILogicDevice
 
     public string DisplayName { get; }
     public DeviceInfo? Info { get; private set; }
+    /// <summary>Name, Seriennummer und Version (ab Firmware 0.2), sonst null.</summary>
+    public DeviceIdentity? Identity { get; private set; }
 
     /// <summary>SUMP teilt 100 MHz durch eine ganze Zahl.</summary>
     public bool SupportsRate(double hz)
@@ -101,6 +103,11 @@ public sealed class SumpDevice : ILogicDevice
             meta.MaxSampleRate > 0 ? meta.MaxSampleRate : SumpProtocol.BaseClock, maxSamples,
             PreTrigger: meta.Firmware.EndsWith("-pre", StringComparison.Ordinal), // Firmware meldet Vorlauf
             TextTrigger: meta.Firmware.Contains("-text", StringComparison.Ordinal));
+        // Ab Firmware 0.2: Kennung holen und melden, dass der PC über USB arbeitet (der ESP32 schaltet dann sein WLAN ab)
+        Drain();
+        var reply = DeviceCommands.Send(_stream, "usb", TimeSpan.FromMilliseconds(800));
+        Identity = reply == null ? null : DeviceIdentity.Parse(reply);
+        Drain();
         return Info;
     }, ct);
 

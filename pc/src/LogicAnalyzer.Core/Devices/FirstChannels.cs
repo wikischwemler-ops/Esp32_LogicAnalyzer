@@ -1,4 +1,4 @@
-namespace LogicAnalyzer.Core.Devices;
+﻿namespace LogicAnalyzer.Core.Devices;
 
 /// <summary>
 /// Zeigt von einem Gerät nur die ersten Kanäle (D0 bis D7). Die Firmware darf mehr senden, der Rest wird verworfen.
@@ -6,6 +6,7 @@ namespace LogicAnalyzer.Core.Devices;
 public sealed class FirstChannels(ILogicDevice inner, int count) : ILogicDevice
 {
     public string DisplayName => inner.DisplayName;
+    public ILogicDevice Inner => inner;
     public DeviceInfo? Info => inner.Info is { } i ? i with { Channels = Math.Min(i.Channels, count) } : null;
     public bool SupportsRate(double hz) => inner.SupportsRate(hz);
     public ValueTask DisposeAsync() => inner.DisposeAsync();
