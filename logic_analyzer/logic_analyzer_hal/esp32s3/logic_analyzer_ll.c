@@ -411,3 +411,268 @@ void logic_analyzer_ll_deinit_dma_eof_isr()
 {
     esp_intr_free(isr_handle);
 }
+
+// ---------------------------------------------------------------------------------------------
+// Vorlauf (Pre-Trigger) auf dem ESP32-S3: die GDMA schreibt im Kreis über alle Deskriptoren.
+// Wie beim ESP32, aber gezählt wird über die Adresse des zuletzt fertigen Deskriptors: kommen
+// zwei Deskriptoren in einem Interrupt (WLAN hält die CPU kurz auf), stimmt der Zähler trotzdem.
+// ---------------------------------------------------------------------------------------------
+#include "driver/uart.h"
+#include "hal/uart_ll.h"
+#include "soc/uart_periph.h"
+#include "esp_timer.h"
+
+#define LA_TEXT_UART UART_NUM_2 // UART0 spricht mit dem PC
+#define LA_RING_TEXT_MAX 32
+
+typedef struct
+{
+    volatile uint32_t eof_cnt; // fertige Deskriptoren seit dem Start
+    uint32_t arm_cnt;
+    uint32_t trig_cnt;
+    uint32_t stop_at;
+    volatile int armed;
+    volatile int triggered;
+    volatile int stopped;
+    uint32_t arm_at;
+    uint32_t post_desc;
+    int pin;
+    TaskHandle_t task;
+    uint32_t base;  // Adresse des ersten Deskriptors (untere 20 Bit)
+    int m;          // Anzahl Deskriptoren im Kreis
+    int last_idx;   // zuletzt gezählter fertiger Deskriptor
+    int text_len;
+    uint8_t text[LA_RING_TEXT_MAX];
+    uint8_t last[LA_RING_TEXT_MAX];
+    int last_pos;
+    int last_cnt;
+    volatile int64_t eof_us;
+    volatile uint32_t trig_us;
+} la_ring_state_t;
+
+static la_ring_state_t ring;
+static intr_handle_t text_isr_handle;
+static portMUX_TYPE ring_mux = portMUX_INITIALIZER_UNLOCKED;
+
+// Zähler an die Hardware angleichen: Index des zuletzt fertigen Deskriptors aus der GDMA lesen
+static inline void IRAM_ATTR ring_sync(void)
+{
+    int idx = (int)(((GDMA.channel[dma_num].in.dscr_bf0 & 0xfffff) - ring.base) / sizeof(dmadesc_t));
+    if (idx < 0 || idx >= ring.m)
+        return;
+    int delta = (idx - ring.last_idx + ring.m) % ring.m;
+    if (delta == 0)
+        return;
+    ring.last_idx = idx;
+    ring.eof_cnt += delta;
+    ring.eof_us = esp_timer_get_time();
+}
+
+static void IRAM_ATTR la_ll_text_isr(void *arg)
+{
+    uart_dev_t *hw = UART_LL_GET_HW(LA_TEXT_UART);
+    uart_ll_clr_intsts_mask(hw, uart_ll_get_intsts_mask(hw));
+    while (uart_ll_get_rxfifo_len(hw) > 0)
+    {
+        uint8_t b;
+        uart_ll_read_rxfifo(hw, &b, 1);
+        ring.last[ring.last_pos] = b;
+        ring.last_pos = (ring.last_pos + 1) % ring.text_len;
+        if (ring.last_cnt < ring.text_len)
+            ring.last_cnt++;
+        if (!ring.armed || ring.triggered || ring.last_cnt < ring.text_len)
+            continue;
+        int i = 0;
+        while (i < ring.text_len && ring.last[(ring.last_pos + i) % ring.text_len] == ring.text[i])
+            i++;
+        if (i < ring.text_len)
+            continue;
+        portENTER_CRITICAL_ISR(&ring_mux);
+        ring_sync();
+        ring.trig_cnt = ring.eof_cnt;
+        ring.trig_us = (uint32_t)(esp_timer_get_time() - ring.eof_us);
+        ring.stop_at = ring.trig_cnt + 1 + ring.post_desc;
+        ring.triggered = 1;
+        portEXIT_CRITICAL_ISR(&ring_mux);
+    }
+}
+
+static void IRAM_ATTR la_ll_ring_trigger_isr(void *arg)
+{
+    if (!ring.armed || ring.triggered)
+        return;
+    portENTER_CRITICAL_ISR(&ring_mux);
+    ring_sync();
+    ring.trig_cnt = ring.eof_cnt;
+    ring.stop_at = ring.trig_cnt + 1 + ring.post_desc;
+    ring.triggered = 1;
+    portEXIT_CRITICAL_ISR(&ring_mux);
+    gpio_intr_disable(ring.pin);
+}
+
+static void IRAM_ATTR la_ll_ring_isr(void *arg)
+{
+    BaseType_t HPTaskAwoken = pdFALSE;
+    typeof(GDMA.channel[dma_num].in.int_st) status = GDMA.channel[dma_num].in.int_st;
+    if (status.val == 0)
+        return;
+    GDMA.channel[dma_num].in.int_clr.val = status.val;
+    if (status.in_done && !ring.stopped)
+    {
+        portENTER_CRITICAL_ISR(&ring_mux);
+        ring_sync();
+        uint32_t cnt = ring.eof_cnt;
+        portEXIT_CRITICAL_ISR(&ring_mux);
+        if (ring.triggered && cnt >= ring.stop_at)
+        {
+            gpio_matrix_in(0x3C, CAM_V_SYNC_IDX, false); // vsync low -> keine weiteren Samples
+            LCD_CAM.cam_ctrl1.cam_start = 0;
+            ring.stopped = 1;
+            vTaskNotifyGiveFromISR(ring.task, &HPTaskAwoken);
+        }
+        else if (!ring.armed && cnt >= ring.arm_at)
+        {
+            ring.arm_cnt = cnt;
+            ring.armed = 1;
+            if (ring.text_len == 0)
+                gpio_intr_enable(ring.pin);
+        }
+    }
+    if (HPTaskAwoken == pdTRUE)
+        portYIELD_FROM_ISR();
+}
+
+void logic_analyzer_ll_config_ring(int *data_pins, int sample_rate, int channels, la_frame_t *frame, int desc_bytes)
+{
+    if (REG_GET_BIT(SYSTEM_PERIP_CLK_EN1_REG, SYSTEM_LCD_CAM_CLK_EN) == 0)
+    {
+        REG_CLR_BIT(SYSTEM_PERIP_CLK_EN1_REG, SYSTEM_LCD_CAM_CLK_EN);
+        REG_SET_BIT(SYSTEM_PERIP_CLK_EN1_REG, SYSTEM_LCD_CAM_CLK_EN);
+        REG_SET_BIT(SYSTEM_PERIP_RST_EN1_REG, SYSTEM_LCD_CAM_RST);
+        REG_CLR_BIT(SYSTEM_PERIP_RST_EN1_REG, SYSTEM_LCD_CAM_RST);
+    }
+    logic_analyzer_ll_set_pin(data_pins, channels);
+    logic_analyzer_ll_set_mode(sample_rate, channels);
+    logic_analyzer_ll_dma_init();
+    ring.base = ((uint32_t) & (frame->dma[0])) & 0xfffff;
+    ring.m = frame->fb.len / desc_bytes;
+    ring.last_idx = ring.m - 1; // der erste fertige Deskriptor ist Nummer 0
+    GDMA.channel[dma_num].in.link.addr = ring.base;
+    LCD_CAM.cam_ctrl1.cam_rec_data_bytelen = 64; // Ende bestimmt die Kette, die nie endet
+    LCD_CAM.cam_ctrl.cam_update = 1;
+    GDMA.channel[dma_num].in.int_clr.val = ~0;
+    GDMA.channel[dma_num].in.int_ena.in_done = 1;
+    GDMA.channel[dma_num].in.link.stop = 0;
+    GDMA.channel[dma_num].in.link.start = 1;
+    LCD_CAM.cam_ctrl1.cam_start = 1; // läuft los, sobald vsync frei ist (logic_analyzer_ll_start)
+}
+
+static esp_err_t la_ll_text_start(int pin, int baud)
+{
+    uart_config_t cfg = {.baud_rate = baud, .data_bits = UART_DATA_8_BITS, .parity = UART_PARITY_DISABLE,
+                         .stop_bits = UART_STOP_BITS_1, .flow_ctrl = UART_HW_FLOWCTRL_DISABLE, .source_clk = UART_SCLK_DEFAULT};
+    esp_err_t err = uart_param_config(LA_TEXT_UART, &cfg);
+    if (err != ESP_OK)
+        return err;
+    uart_dev_t *hw = UART_LL_GET_HW(LA_TEXT_UART);
+    uart_ll_disable_intr_mask(hw, UART_LL_INTR_MASK);
+    gpio_matrix_in(pin, U2RXD_IN_IDX, false);
+    uart_ll_rxfifo_rst(hw);
+    uart_ll_set_rxfifo_full_thr(hw, 1);
+    uart_ll_clr_intsts_mask(hw, UART_LL_INTR_MASK);
+    err = esp_intr_alloc(ETS_UART2_INTR_SOURCE, ESP_INTR_FLAG_LOWMED | ESP_INTR_FLAG_IRAM, la_ll_text_isr, NULL, &text_isr_handle);
+    if (err == ESP_OK)
+        uart_ll_ena_intr_mask(hw, UART_INTR_RXFIFO_FULL);
+    return err;
+}
+
+static void la_ll_text_stop(void)
+{
+    if (text_isr_handle == NULL)
+        return;
+    uart_ll_disable_intr_mask(UART_LL_GET_HW(LA_TEXT_UART), UART_LL_INTR_MASK);
+    esp_intr_free(text_isr_handle);
+    text_isr_handle = NULL;
+    gpio_matrix_in(0x38, U2RXD_IN_IDX, false);
+}
+
+void logic_analyzer_ll_warmup(void)
+{
+    intr_handle_t uart = NULL;
+    uart_config_t cfg = {.baud_rate = 115200, .data_bits = UART_DATA_8_BITS, .stop_bits = UART_STOP_BITS_1, .source_clk = UART_SCLK_DEFAULT};
+    uart_param_config(LA_TEXT_UART, &cfg);
+    if (gpio_install_isr_service(ESP_INTR_FLAG_IRAM) != ESP_OK)
+        return;
+    esp_intr_alloc(ETS_UART2_INTR_SOURCE, ESP_INTR_FLAG_LOWMED | ESP_INTR_FLAG_IRAM | ESP_INTR_FLAG_INTRDISABLED, la_ll_text_isr, NULL, &uart);
+    if (uart)
+        esp_intr_free(uart);
+    gpio_uninstall_isr_service();
+}
+
+int logic_analyzer_ll_ring_triggered(void)
+{
+    return ring.triggered;
+}
+
+uint32_t logic_analyzer_ll_ring_trigger_us(void)
+{
+    return ring.trig_us;
+}
+
+esp_err_t logic_analyzer_ll_init_ring_isr(TaskHandle_t task, int pin_trigger, int trigger_edge, uint32_t arm_at, uint32_t post_desc,
+                                          const uint8_t *text, int text_len, int text_baud)
+{
+    uint32_t base = ring.base;
+    int m = ring.m, last_idx = ring.last_idx; // aus logic_analyzer_ll_config_ring
+    memset((void *)&ring, 0, sizeof(ring));
+    ring.base = base;
+    ring.m = m;
+    ring.last_idx = last_idx;
+    ring.task = task;
+    ring.pin = pin_trigger;
+    ring.arm_at = arm_at;
+    ring.post_desc = post_desc;
+    ring.eof_us = esp_timer_get_time();
+    ring.text_len = text_len;
+    for (int i = 0; i < text_len; i++)
+        ring.text[i] = text[i];
+    esp_err_t err = gpio_install_isr_service(ESP_INTR_FLAG_IRAM);
+    if (err != ESP_OK && err != ESP_ERR_INVALID_STATE)
+        return err;
+    gpio_set_intr_type(pin_trigger, trigger_edge);
+    gpio_intr_disable(pin_trigger);
+    err = gpio_isr_handler_add(pin_trigger, la_ll_ring_trigger_isr, NULL);
+    if (err != ESP_OK)
+        return err;
+    gpio_intr_disable(pin_trigger); // scharf erst mit genug Vorlauf, beim Text-Trigger nie
+    if (text_len > 0)
+    {
+        err = la_ll_text_start(pin_trigger, text_baud);
+        if (err != ESP_OK)
+            return err;
+    }
+    err = esp_intr_alloc(gdma_periph_signals.groups[0].pairs[dma_num].rx_irq_id,
+                         ESP_INTR_FLAG_LOWMED | ESP_INTR_FLAG_SHARED | ESP_INTR_FLAG_IRAM, la_ll_ring_isr, NULL, &isr_handle);
+    if (err != ESP_OK)
+        la_ll_text_stop();
+    return err;
+}
+
+void logic_analyzer_ll_deinit_ring_isr(void)
+{
+    GDMA.channel[dma_num].in.int_ena.in_done = 0;
+    GDMA.channel[dma_num].in.int_clr.in_done = 1;
+    la_ll_text_stop();
+    gpio_intr_disable(ring.pin);
+    gpio_isr_handler_remove(ring.pin);
+    gpio_set_intr_type(ring.pin, GPIO_INTR_DISABLE);
+    gpio_uninstall_isr_service(); // damit der schnelle Trigger (Hi-Level-Interrupt) wieder frei ist
+    esp_intr_free(isr_handle);
+}
+
+void logic_analyzer_ll_ring_result(uint32_t *arm_cnt, uint32_t *trig_cnt, uint32_t *stop_cnt)
+{
+    *arm_cnt = ring.arm_cnt;
+    *trig_cnt = ring.trig_cnt;
+    *stop_cnt = ring.eof_cnt;
+}

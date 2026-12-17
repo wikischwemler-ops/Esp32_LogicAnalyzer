@@ -69,8 +69,7 @@ public partial class MainWindow : Window
         HostBox.Text = _settings.Host;
         foreach (ComboBoxItem it in RepeatBox.Items)
             if ((string)it.Tag == _settings.DotCrossingMs.ToString()) RepeatBox.SelectedItem = it;
-        foreach (ComboBoxItem it in PositionBox.Items)
-            if ((string)it.Tag == _settings.TriggerPosition.ToString()) PositionBox.SelectedItem = it;
+        SetTriggerPosition(Math.Clamp(_settings.TriggerPosition, 0, 95));
         View.ViewChanged += (_, _) => UpdateScrollBar();
         View.UserNavigated += (_, _) => AutoscaleToggle.IsChecked = false; // wer zoomt oder schiebt, will die Ansicht behalten
         View.WantsLonger += (_, _) => RecordLonger();
@@ -88,7 +87,8 @@ public partial class MainWindow : Window
         TriggerText.LostKeyboardFocus += (_, _) => ApplyTriggerText();
         TriggerText.PreviewKeyDown += (_, e) => { if (e.Key == Key.Enter) { ApplyTriggerText(); e.Handled = true; } };
         // Autoscale holt die ganze Aufnahme samt Triggerlinie sofort zurück, nicht erst mit der nächsten
-        AutoscaleToggle.Checked += (_, _) => View.ZoomActivity();
+        AutoscaleToggle.Checked += (_, _) => { CenterTrigger(); View.ZoomActivity(); };
+        View.TriggerMoved += (_, f) => MoveTrigger(f);
         View.AutoScaled += (_, perDiv) => AlignTimeBase(perDiv);
         foreach (var box in new[] { TriggerBox, EdgeBox, PositionBox, TimeBox, SamplesBox })
             box.SelectionChanged += (_, _) => _changed.TrySetResult();
@@ -468,7 +468,7 @@ public partial class MainWindow : Window
                     if (!Running) break;
                     // ruhiges Bild: alle 5 s eine Aufnahme
                     var wait = CaptureEvery - (DateTime.Now - started);
-                    await WaitOrChange(wait > TimeSpan.FromMilliseconds(100) ? wait : TimeSpan.FromMilliseconds(100), ct);
+                    if (wait > TimeSpan.Zero) await WaitOrChange(wait, ct);
                 }
                 catch (Exception ex) when (Running && !ct.IsCancellationRequested)
                 {
@@ -683,7 +683,7 @@ public partial class MainWindow : Window
     // ---------- Lauf-Anzeige: blinkende Lampe, bei gleichem Signal ein Punkt auf jeder Kennlinie ----------
     private readonly System.Windows.Threading.DispatcherTimer _sweepTimer =
         new(System.Windows.Threading.DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(16) }; // ruckelfrei
-    private static readonly TimeSpan CaptureEvery = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan CaptureEvery = TimeSpan.Zero; // neues Bild, sobald das vorige da ist
     private DateTime? _dotStart; // null = Signal hat sich geändert, kein Punkt
     private int _rounds;
     private int RepeatMs => RepeatBox.SelectedItem is ComboBoxItem { Tag: string t } ? int.Parse(t) : 100000;
@@ -738,8 +738,43 @@ public partial class MainWindow : Window
         // Vorlauf: Anteil der Aufnahme vor dem Trigger (Trigger-Position wie am Oszilloskop)
         int percent = PositionBox.SelectedItem is ComboBoxItem { Tag: string p } ? int.Parse(p) : 0;
         // Die Firmware wartet höchstens 1 s auf die Flanke (CONFIG_ANALYZER_TIMEOUT), danach wird neu gestartet
+        // Über WLAN (Firmware 0.3) nur kurz auf den Trigger warten: so reagiert das Bild spätestens nach etwa 0,1 s.
+        // Die Wartezeit muss die Aufnahme selbst (Vorlauf füllen, Nachlauf) mit abdecken.
+        int waitMs = (int)Math.Max(100, count / rate * 1000 * 1.5 + 50);
         return new CaptureSettings(count, rate, trig, EdgeBox.SelectedIndex == 0, trig >= 0 ? 1 : 20,
-            PreTriggerSamples: (int)((long)count * percent / 100));
+            PreTriggerSamples: (int)((long)count * percent / 100), TimeoutMs: waitMs);
+    }
+
+    /// <summary>Autoscale: Trigger in die Mitte, Vorgeschichte und Verlauf gleich lang.</summary>
+    private void CenterTrigger()
+    {
+        if (_device?.Info is { PreTrigger: false }) return; // Gerät ohne Vorlauf: Trigger bleibt am Anfang
+        SetTriggerPosition(50);
+    }
+
+    /// <summary>Triggerlinie gezogen: die nächsten Aufnahmen haben so viel Vorgeschichte, wie links davon Platz ist.</summary>
+    private void MoveTrigger(double fraction)
+    {
+        if (_device?.Info is { PreTrigger: false }) { Status(Tr("Dieses Gerät kann keine Vorgeschichte vor dem Trigger aufnehmen.")); return; }
+        SetTriggerPosition((int)Math.Round(Math.Clamp(fraction, 0, 0.95) * 100));
+    }
+
+    /// <summary>Vorlauf in Prozent setzen; fehlt der Wert in der Liste, kommt er an der passenden Stelle dazu.</summary>
+    private void SetTriggerPosition(int percent)
+    {
+        ComboBoxItem? hit = null; int at = 0;
+        foreach (ComboBoxItem it in PositionBox.Items)
+        {
+            int v = int.Parse((string)it.Tag);
+            if (v == percent) { hit = it; break; }
+            if (v < percent) at++;
+        }
+        if (hit == null)
+        {
+            hit = new ComboBoxItem { Content = $"{percent} %", Tag = percent.ToString() };
+            PositionBox.Items.Insert(at, hit);
+        }
+        PositionBox.SelectedItem = hit;
     }
 
     /// <summary>Auto und Normal laufen wie am Oszilloskop dauernd, Einzel nimmt einmal auf.</summary>

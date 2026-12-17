@@ -32,10 +32,10 @@ public static class WsProtocol
     }
 
     /// <summary>Nachrichten für eine Aufnahme (ohne Pinbelegung, die bleibt wie in der Firmware).</summary>
-    public static List<string> CaptureMessages(CaptureSettings s, int channels, int triggerGpio)
+    public static List<string> CaptureMessages(CaptureSettings s, int channels, int triggerGpio, bool preTrigger = false)
     {
-        return
-        [
+        var list = new List<string>
+        {
             Set("chn00", channels),
             Set("ram00", 0),
             Set("smp00", s.SampleCount),
@@ -43,9 +43,20 @@ public static class WsProtocol
             Set("trg00", triggerGpio),
             Set("edg00", s.TriggerRising ? 1 : 2),
             Set("tmo00", s.TimeoutSeconds),
-            EndConfig,
-        ];
+        };
+        if (preTrigger)
+        {
+            // Firmware 0.3: Vorlauf und Wartezeit in ms
+            list.Add(Set("pre00", PreTrigger(s, triggerGpio)));
+            if (s.TimeoutMs > 0) list.Add(Set("tmm00", s.TimeoutMs));
+        }
+        list.Add(EndConfig);
+        return list;
     }
+
+    /// <summary>Vorlauf, wie ihn die Firmware nimmt: nur mit Trigger, nach dem Trigger bleiben mindestens 4 Samples.</summary>
+    public static int PreTrigger(CaptureSettings s, int triggerGpio) =>
+        triggerGpio >= 0 ? Math.Clamp(s.PreTriggerSamples, 0, Math.Max(0, s.SampleCount - 4)) : 0;
 }
 
 /// <summary>ESP32 über WLAN (Websocket der Firmware).</summary>
@@ -56,6 +67,7 @@ public sealed class WsDevice : ILogicDevice
     private readonly Channel<WsMessage> _inbox = Channel.CreateUnbounded<WsMessage>();
     private CancellationTokenSource? _loopCts;
     private readonly Dictionary<int, int> _channelGpio = new();
+    private bool _preTrigger; // Firmware meldet die Zeile „pre00“ (ab 0.3)
 
     public WsDevice(string host)
     {
@@ -97,10 +109,11 @@ public sealed class WsDevice : ILogicDevice
             if (row == "chn00" && int.TryParse(val, out var c)) channels = c;
             else if (row == "smp00" && long.TryParse(max, out var m)) maxSamples = m;
             else if (row == "clk00" && double.TryParse(max, out var r)) maxRate = r;
+            else if (row == "pre00") _preTrigger = true;
             else if (row.StartsWith("pin") && int.TryParse(row[3..], out var ch) && int.TryParse(val, out var g))
                 _channelGpio[ch] = g;
         }
-        Info = new DeviceInfo(Tr("ESP32 (WLAN)"), channels, maxRate > 0 ? maxRate : 80e6, maxSamples);
+        Info = new DeviceInfo(Tr("ESP32 (WLAN)"), channels, maxRate > 0 ? maxRate : 80e6, maxSamples, PreTrigger: _preTrigger);
         return Info;
     }
 
@@ -109,7 +122,7 @@ public sealed class WsDevice : ILogicDevice
         var info = Info ?? throw new DeviceException(Tr("Nicht verbunden"));
         while (_inbox.Reader.TryRead(out _)) { }
         int gpio = s.TriggerChannel >= 0 && _channelGpio.TryGetValue(s.TriggerChannel, out var g) ? g : -1;
-        foreach (var m in WsProtocol.CaptureMessages(s, info.Channels, gpio))
+        foreach (var m in WsProtocol.CaptureMessages(s, info.Channels, gpio, _preTrigger))
             await SendText(m, ct);
         progress?.Report(gpio >= 0 ? Tr("Warte auf Trigger …") : Tr("Nehme auf …"));
 
@@ -123,7 +136,7 @@ public sealed class WsDevice : ILogicDevice
             if (msg.Binary != null)
             {
                 var samples = SamplePacking.Unpack(msg.Binary, info.Channels, count);
-                return new Capture(samples, rate, Math.Min(info.Channels, 16), gpio >= 0 ? 0 : -1);
+                return new Capture(samples, rate, Math.Min(info.Channels, 16), gpio >= 0 ? WsProtocol.PreTrigger(s with { SampleCount = count }, gpio) : -1);
             }
             var text = msg.Text ?? "";
             var (hdr, row, val, _, _) = WsProtocol.Parse(text);

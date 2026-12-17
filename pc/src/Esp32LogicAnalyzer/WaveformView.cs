@@ -51,6 +51,8 @@ public sealed class WaveformView : FrameworkElement
     /// Aufnahme abgeschnitten ist und die Aufnahme länger werden muss.
     /// </summary>
     public event EventHandler<double>? AutoScaled;
+    /// <summary>Die Triggerlinie wurde mit der Maus verschoben: neue Lage im Bild, 0 = links, 1 = rechts.</summary>
+    public event EventHandler<double>? TriggerMoved;
 
     private DrawingGroup? _picture;     // fertig gezeichnetes Bild, damit der Punkt allein wandern kann
     private bool _dirty = true;
@@ -168,30 +170,56 @@ public sealed class WaveformView : FrameworkElement
     public void ZoomActivity()
     {
         if (_capture == null) return;
-        var (a, b) = ActivitySpan();
+        var (a, b, gap) = ActivitySpan();
         if (a < 0) { ZoomFit(); return; }
-        long trig = _capture.TriggerIndex;
-        bool startsInside = a > _capture.Length * 0.02; // Burst beginnt in der Aufnahme (kein Dauersignal)
-        if (trig >= 0) { a = Math.Min(a, trig); b = Math.Max(b, trig); }
-        double full = TimeBase.Fit(_capture.Duration) * TimeBase.Divisions * _capture.SampleRate;
-        double samples = Math.Min(full, Math.Max(b - a, 16) * 1.15);
-        SetTimePerDiv(samples / TimeBase.Divisions / _capture.SampleRate);
-        _viewStart = (a + b) / 2.0 - VisibleSamples / 2;
+        var c = _capture;
+        long trig = c.TriggerIndex;
+        double full = TimeBase.Fit(c.Duration) * TimeBase.Divisions * c.SampleRate;
+        double samples, center;
+        if (trig >= 0)
+        {
+            // Trigger in der Mitte, davor und danach gleich viel: so weit, dass alles Geschehen hineinpasst
+            double half = Math.Max(Math.Max(trig - a, b - trig), 8) * 1.15;
+            samples = Math.Min(full, 2 * half);
+            center = trig;
+        }
+        else
+        {
+            samples = Math.Min(full, Math.Max(b - a, 16) * 1.15);
+            center = (a + b) / 2.0;
+        }
+        SetTimePerDiv(samples / TimeBase.Divisions / c.SampleRate);
+        _viewStart = center - VisibleSamples / 2;
         Clamp(); Changed();
-        bool cut = startsInside && b >= _capture.Length - Math.Max(2, _capture.Length * 0.02);
-        AutoScaled?.Invoke(this, cut ? -1 : samples / TimeBase.Divisions / _capture.SampleRate);
+        // Ein Paket (es gibt eine ruhige Strecke) stößt an den Rand der Aufnahme: länger aufnehmen.
+        // Ein Dauersignal (Takt) ohne Pause bleibt, wie es ist.
+        long edge = Math.Max(2, c.Length / 50);
+        bool cut = gap > c.Length / 4 && (a <= edge || b >= c.Length - edge);
+        AutoScaled?.Invoke(this, cut ? -1 : samples / TimeBase.Divisions / c.SampleRate);
     }
 
-    /// <summary>Erste und letzte Stelle, an der sich ein sichtbarer Kanal ändert; (-1, -1) ohne Flanke.</summary>
-    private (long, long) ActivitySpan()
+    /// <summary>Lage der Triggerlinie im Bild (0 = links, 1 = rechts), null ohne Trigger.</summary>
+    public double? TriggerFraction => _capture is { TriggerIndex: >= 0 } c ? (X(c.TriggerIndex) - NameWidth) / TraceWidth : null;
+
+    /// <summary>
+    /// Erste und letzte Stelle, an der sich ein sichtbarer Kanal ändert, und die längste ruhige Strecke
+    /// (auch vor der ersten und nach der letzten Flanke); (-1, -1, 0) ohne Flanke.
+    /// </summary>
+    private (long, long, long) ActivitySpan()
     {
         var c = _capture!; int mask = 0;
         foreach (int ch in VisibleChannels()) mask |= 1 << ch;
-        var smp = c.Samples; long first = -1, last = -1;
-        if (mask == 0 || smp.Length < 2) return (-1, -1);
+        var smp = c.Samples; long first = -1, last = -1, gap = 0;
+        if (mask == 0 || smp.Length < 2) return (-1, -1, 0);
         for (int i = 1; i < smp.Length; i++)
-            if (((smp[i] ^ smp[i - 1]) & mask) != 0) { if (first < 0) first = i - 1; last = i; }
-        return (first, last);
+            if (((smp[i] ^ smp[i - 1]) & mask) != 0)
+            {
+                if (first < 0) { first = i - 1; gap = first; }
+                else gap = Math.Max(gap, i - last);
+                last = i;
+            }
+        if (first >= 0) gap = Math.Max(gap, smp.Length - last);
+        return (first, last, gap);
     }
 
     public void ZoomFit()
@@ -478,7 +506,7 @@ public sealed class WaveformView : FrameworkElement
         if (x0 > NameWidth)
         {
             dc.DrawRectangle(Theme.NoData, null, new Rect(NameWidth, RulerHeight, x0 - NameWidth, h - RulerHeight));
-            if (x0 - NameWidth > 70 && cap.TriggerIndex == 0)
+            if (x0 - NameWidth > 190 && cap.TriggerIndex == 0) // nur ganz lesbar, nie abgeschnitten
                 DrawText(dc, Tr("vor dem Trigger keine Daten"), NameWidth + 6, h - 20, Theme.TextDim, 11, maxWidth: x0 - NameWidth - 10);
         }
         if (x1 < w)
@@ -794,6 +822,7 @@ public sealed class WaveformView : FrameworkElement
             if (Math.Abs(p.X - X(_cursorA)) < 5) _dragCursor = 1;
             else if (Math.Abs(p.X - X(_cursorB)) < 5) _dragCursor = 2;
         }
+        if (_dragCursor == 0 && NearTrigger(p)) _dragCursor = 3; // Triggerlinie: Bild läuft mit, beim Loslassen gilt die neue Lage
         if (_dragCursor == 0 && CharAt(p) is var (dec, _, a))
         {
             Select(dec, a.Start, a.End);
@@ -824,6 +853,7 @@ public sealed class WaveformView : FrameworkElement
         }
         if (_dragFrom is { } from && IsMouseCaptured)
         {
+            if (_dragCursor == 3) { ScrollTo(_dragStartView - (p.X - from.X) * _spp); return; }
             if (_dragCursor != 0)
             {
                 double s = Math.Clamp(SampleAt(p.X), 0, _capture!.Length);
@@ -835,12 +865,21 @@ public sealed class WaveformView : FrameworkElement
             return;
         }
         bool nearCursor = _cursorsOn && p.X >= NameWidth &&
-                          (Math.Abs(p.X - X(_cursorA)) < 5 || Math.Abs(p.X - X(_cursorB)) < 5);
+                          (Math.Abs(p.X - X(_cursorA)) < 5 || Math.Abs(p.X - X(_cursorB)) < 5) || NearTrigger(p);
         Cursor = nearCursor ? Cursors.SizeWE : CharAt(p) != null ? Cursors.IBeam : p.X >= NameWidth && _capture != null ? Cursors.Hand : Cursors.Arrow;
+    }
+
+    /// <summary>Maus auf der Triggerlinie (±5 Pixel) oder ihrem Fähnchen im Lineal.</summary>
+    private bool NearTrigger(Point p)
+    {
+        if (_capture is not { TriggerIndex: >= 0 } c || p.X < NameWidth) return false;
+        double tx = X(c.TriggerIndex);
+        return Math.Abs(p.X - tx) < 5 || (p.Y < RulerHeight && p.X >= tx - 6 && p.X <= tx + 18);
     }
 
     protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
     {
+        if (_dragCursor == 3 && TriggerFraction is double f) TriggerMoved?.Invoke(this, Math.Clamp(f, 0, 1));
         _dragFrom = null; _dragCursor = 0; _selecting = false;
         if (IsMouseCaptured) ReleaseMouseCapture();
     }

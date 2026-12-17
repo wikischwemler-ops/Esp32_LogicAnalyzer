@@ -235,6 +235,14 @@ public class SumpTests
         Assert.Contains("{\"rowID\":\"trg00\",\"rowVal\":\"4\"}", m);
         Assert.Contains("{\"rowID\":\"edg00\",\"rowVal\":\"2\"}", m);
         Assert.Equal("endcfg", m[^1]);
+        Assert.DoesNotContain(m, x => x.Contains("pre00")); // ältere Firmware kennt keinen Vorlauf
+        // Firmware 0.3: Vorlauf und kurze Wartezeit gehen mit
+        var n = WsProtocol.CaptureMessages(new CaptureSettings(5000, 2e6, 0, false, 10, PreTriggerSamples: 2500, TimeoutMs: 100), 8, 4, preTrigger: true);
+        Assert.Contains("{\"rowID\":\"pre00\",\"rowVal\":\"2500\"}", n);
+        Assert.Contains("{\"rowID\":\"tmm00\",\"rowVal\":\"100\"}", n);
+        Assert.Equal("endcfg", n[^1]);
+        // ohne Trigger kein Vorlauf
+        Assert.Equal(0, WsProtocol.PreTrigger(new CaptureSettings(5000, 2e6, -1, PreTriggerSamples: 2500), -1));
         var p = WsProtocol.Parse("{\"rowID\":\"smp00\",\"rowVal\":\"140000\"}");
         Assert.Null(p.Hdr);
         Assert.Equal("140000", p.Val);

@@ -32,7 +32,10 @@ static la_frame_t la_frame = {
 static TaskHandle_t logic_analyzer_task_handle = 0; // main task handle
 static int logic_analyzer_started = 0;              // flag start dma
 
-#ifdef CONFIG_IDF_TARGET_ESP32
+#if defined(CONFIG_IDF_TARGET_ESP32) || defined(CONFIG_IDF_TARGET_ESP32S3)
+#define LA_RING 1
+#endif
+#ifdef LA_RING
 // Vorlauf (Pre-Trigger): die DMA schreibt im Kreis, danach wird das Fenster um den Trigger ausgeschnitten
 #define RING_SPARE_DESC 4 // Reserve-Deskriptoren: Interrupt-Laufzeit, angebrochener Deskriptor beim Anhalten
 typedef struct
@@ -46,30 +49,37 @@ typedef struct
     int rising;       // 1 = steigende Flanke
     int text;         // 1 = Trigger auf Zeichenfolge, Lage aus der Zeit statt aus der Flanke
     int rate;         // wirkliche Abtastrate
+    int bps;          // Bytes je Sample (8 Kanäle = 1, 16 Kanäle = 2)
 } la_ring_t;
 static la_ring_t la_ring = {0};
 
-static void reverse16(uint16_t *a, int i, int j)
+static void reverse8(uint8_t *a, int i, int j)
 {
     while (i < j)
     {
-        uint16_t t = a[i];
+        uint8_t t = a[i];
         a[i++] = a[j];
         a[j--] = t;
     }
 }
-// Ring um k Samples nach links drehen (ohne zweiten Puffer)
-static void rotate_left16(uint16_t *a, int n, int k)
+// Ring um k Bytes nach links drehen (ohne zweiten Puffer); k ist ein Vielfaches der Samplegröße
+static void rotate_left8(uint8_t *a, int n, int k)
 {
     if (k <= 0 || k >= n)
         return;
-    reverse16(a, 0, k - 1);
-    reverse16(a, k, n - 1);
-    reverse16(a, 0, n - 1);
+    reverse8(a, 0, k - 1);
+    reverse8(a, k, n - 1);
+    reverse8(a, 0, n - 1);
+}
+static inline int ring_bit(const uint8_t *buf, uint32_t i, int bit)
+{
+    if (la_ring.bps == 2)
+        return (((const uint16_t *)buf)[i] >> bit) & 1;
+    return (buf[i] >> bit) & 1;
 }
 // Nach dem Anhalten: Trigger-Flanke in den Daten suchen und den Ring so drehen,
 // dass ab Index 0 genau count Samples mit pre Samples vor dem Trigger stehen.
-static void ring_extract(uint16_t *buf)
+static void ring_extract(uint8_t *buf)
 {
     uint32_t arm, trig, stop;
     logic_analyzer_ll_ring_result(&arm, &trig, &stop);
@@ -96,22 +106,40 @@ static void ring_extract(uint16_t *buf)
             t = valid_hi;
         to = from; // keine Flanke suchen
     }
-    const uint16_t mask = 1 << la_ring.trig_bit;
+    int found = 0;
     for (uint32_t a = from; a < to; a++)
     {
-        int prev = (buf[(a - 1) % n] & mask) != 0, cur = (buf[a % n] & mask) != 0;
+        int prev = ring_bit(buf, (a - 1) % n, la_ring.trig_bit), cur = ring_bit(buf, a % n, la_ring.trig_bit);
         if (prev != cur && cur == la_ring.rising)
         {
             t = a;
+            found = 1;
             break;
         }
+    }
+    if (!found && !la_ring.text)
+    {
+        // Zähler daneben (Interrupt verspätet): im ganzen gültigen Bereich nach der ersten Flanke ab dem Scharfschalten suchen
+        uint32_t lo = arm * ds > valid_lo + 1 ? arm * ds : valid_lo + 1;
+        for (uint32_t a = lo; a < valid_hi; a++)
+        {
+            int prev = ring_bit(buf, (a - 1) % n, la_ring.trig_bit), cur = ring_bit(buf, a % n, la_ring.trig_bit);
+            if (prev != cur && cur == la_ring.rising)
+            {
+                t = a;
+                found = 1;
+                break;
+            }
+        }
+        if (!found)
+            ESP_LOGW("LA", "Trigger-Flanke nicht in den Daten gefunden");
     }
     uint32_t w = t >= (uint32_t)la_ring.pre ? t - la_ring.pre : 0;
     if (w < valid_lo)
         w = valid_lo;
     if (w + la_ring.count > valid_hi)
         w = valid_hi - la_ring.count;
-    rotate_left16(buf, n, w % n);
+    rotate_left8(buf, n * la_ring.bps, (w % n) * la_ring.bps);
 }
 #endif
 
@@ -188,9 +216,9 @@ esp_err_t logic_analyzer_get_hw_param(logic_analyzer_hw_param_t *hw)
             hw->min_sample_cnt = LA_HW_MIN_8_SAMPLE_CNT;       // 4
         }
     }
-#ifdef CONFIG_IDF_TARGET_ESP32
+#ifdef LA_RING
     // Reserve für den Vorlauf-Ring, damit jede Sampleanzahl auch mit Vorlauf passt
-    hw->max_sample_cnt -= RING_SPARE_DESC * (DMA_FRAME / 2);
+    hw->max_sample_cnt -= RING_SPARE_DESC * (DMA_FRAME / (hw->current_channels > 8 ? 2 : 1));
 #endif
     return ESP_OK;
 }
@@ -272,7 +300,7 @@ static void logic_analyzer_stop(void)
     // stop dma transfer
     logic_analyzer_ll_stop();
     // deinit dma isr
-#ifdef CONFIG_IDF_TARGET_ESP32
+#ifdef LA_RING
     if (la_ring.active)
     {
         logic_analyzer_ll_deinit_ring_isr();
@@ -317,9 +345,11 @@ static void logic_analyzer_task(void *arg)
             // esp32 -> sample sequence in 32 word - adr0=sample1, adr1=sample0
             // swap sample sequence on esp32.
             swap_buf((uint16_t *)la_frame.fb.buf, la_frame.fb.len / (cfg->number_channels / 8)); // 16 channels only on esp32
+#endif
+#ifdef LA_RING
             if (la_ring.active)
             {
-                ring_extract((uint16_t *)la_frame.fb.buf);
+                ring_extract((uint8_t *)la_frame.fb.buf);
                 cfg->logic_analyzer_cb((uint8_t *)la_frame.fb.buf, la_ring.count, logic_analyzer_ll_get_sample_rate(cfg->sample_rate), cfg->number_channels);
                 logic_analyzer_stop();
                 vTaskDelete(logic_analyzer_task_handle);
@@ -370,13 +400,13 @@ __attribute__((weak)) int la_ext_command(const char *line, char *reply, int max)
 }
 void logic_analyzer_warmup(void)
 {
-#ifdef CONFIG_IDF_TARGET_ESP32
+#ifdef LA_RING
     logic_analyzer_ll_warmup();
 #endif
 }
 void logic_analyzer_abort_text_wait(void)
 {
-#ifdef CONFIG_IDF_TARGET_ESP32
+#ifdef LA_RING
     if (logic_analyzer_started && la_ring.active && la_ring.text && !logic_analyzer_ll_ring_triggered())
         xTaskAbortDelay(logic_analyzer_task_handle); // die Task räumt selbst auf wie bei Timeout
 #endif
@@ -468,10 +498,15 @@ esp_err_t start_logic_analyzer(logic_analyzer_config_t *config)
         goto _ret;
     }
 
-#ifdef CONFIG_IDF_TARGET_ESP32
-    // Vorlauf: nur mit Trigger, 16 Kanälen und Vorlauf kleiner als die Aufnahme
+#ifdef LA_RING
+    // Vorlauf: nur mit Trigger und Vorlauf kleiner als die Aufnahme (ESP32: 16 Kanäle, S3: 8 oder 16)
     la_ring.active = 0;
-    if (config->pin_trigger >= 0 && config->pretrigger_samples > 0 && config->number_channels == 16 &&
+#ifdef CONFIG_IDF_TARGET_ESP32
+    const int ring_channels_ok = config->number_channels == 16;
+#else
+    const int ring_channels_ok = config->number_channels == 8 || config->number_channels == 16;
+#endif
+    if (config->pin_trigger >= 0 && config->pretrigger_samples > 0 && ring_channels_ok &&
         config->pretrigger_samples < config->number_of_samples && config->samples_to_psram == 0)
     {
         int trig_bit = -1;
@@ -481,7 +516,8 @@ esp_err_t start_logic_analyzer(logic_analyzer_config_t *config)
                 trig_bit = i;
                 break;
             }
-        int ds = DMA_FRAME / 2; // Samples je Deskriptor (16 Kanäle = 2 Byte)
+        int bps = config->number_channels / 8;
+        int ds = DMA_FRAME / bps; // Samples je Deskriptor
         int m = (config->number_of_samples + ds - 1) / ds + RING_SPARE_DESC;
         uint32_t bytes = (uint32_t)m * DMA_FRAME;
         if (trig_bit >= 0 && heap_caps_get_largest_free_block(MALLOC_CAP_DMA) > bytes + (m + 2) * sizeof(dmadesc_t))
@@ -508,6 +544,7 @@ esp_err_t start_logic_analyzer(logic_analyzer_config_t *config)
                 la_ring.rising = config->trigger_edge == GPIO_INTR_POSEDGE;
                 la_ring.text = config->trigger_text_len > 0 && config->trigger_text_len <= LA_TRIGGER_TEXT_MAX;
                 la_ring.rate = logic_analyzer_ll_get_sample_rate(config->sample_rate);
+                la_ring.bps = bps;
                 int post = config->number_of_samples - config->pretrigger_samples;
                 uint32_t arm_at = (config->pretrigger_samples + ds - 1) / ds + 2; // genug Vorlauf im Ring
                 uint32_t post_desc = (post + ds - 1) / ds;

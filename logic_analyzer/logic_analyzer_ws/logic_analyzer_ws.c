@@ -222,6 +222,10 @@ static esp_err_t draw_html_config(void)
     sprintf(jsonstr, "{\"hdrID\":\"%s\",\"rowID\":\"%s%02d\",\"rowLbl\":\"%s\",\"rowType\":\"%s\",\"rowMax\":\"%d\",\"rowMin\":\"%d\",\"rowVal\":\"%d\",\"rowStep\":\"%d\",\"rowDis\":\"%d\",\"rowList\":\"%s%02d\",\"rowEvent\":\"%d\"}",
             hdrID[HDR_CONFIG], rowID[ROW_PSRAM], 0, rowLbl[ROW_LBL_PSRAM], rowType[ROW_NUMBER], la_hw.available_psram, 0, la_cfg.samples_to_psram, 1, 0, rowID[ROW_LST], DATALIST_PSRAM, GET_HW_PARAM);
     ret = send_ws_string(jsonstr);
+    // Vorlauf: Samples vor dem Trigger (die PC-App erkennt an dieser Zeile, dass die Firmware ihn kann)
+    sprintf(jsonstr, "{\"hdrID\":\"%s\",\"rowID\":\"%s%02d\",\"rowLbl\":\"%s\",\"rowType\":\"%s\",\"rowMax\":\"%d\",\"rowMin\":\"%d\",\"rowVal\":\"%d\",\"rowStep\":\"%d\",\"rowDis\":\"%d\",\"rowList\":\"%s%02d\",\"rowEvent\":\"%d\"}",
+            hdrID[HDR_CONFIG], rowID[ROW_PRE], 0, rowLbl[ROW_LBL_PRE], rowType[ROW_NUMBER], la_hw.max_sample_cnt, 0, la_cfg.pretrigger_samples, 1, 0, rowID[ROW_LST], DATALIST_SAMPLE, CHECK_CFG_DATA_EVENT);
+    ret = send_ws_string(jsonstr);
 
     return ret;
 }
@@ -323,6 +327,15 @@ static void logic_analyzer_read_json(void *arg)
             else if (strncmp(rowID[ROW_PSRAM], name, 3) == 0) // psram
             {
                 la_cfg.samples_to_psram = atoi(val);
+            }
+            else if (strncmp(rowID[ROW_PRE], name, 3) == 0) // Vorlauf
+            {
+                la_cfg.pretrigger_samples = atoi(val);
+            }
+            else if (strncmp("tmm", name, 3) == 0) // Wartezeit in ms (PC-App), nach "tmo" geschickt
+            {
+                int ms = atoi(val);
+                la_cfg.meashure_timeout = ms > 0 ? (pdMS_TO_TICKS(ms) > 0 ? pdMS_TO_TICKS(ms) : 1) : la_cfg.meashure_timeout;
             }
             else if (strncmp(rowID[ROW_TIMEOUT], name, 3) == 0) // timeout
             {
