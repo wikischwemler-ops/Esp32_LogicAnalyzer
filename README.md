@@ -17,13 +17,12 @@ Turn an ESP32 into a logic analyzer: a Windows app that captures 8 digital signa
 ## What works
 | | Ordinary ESP32 (`esp32-4mb`) | ESP32-S3 N16R8 (`diymore-s3-n16r8`) |
 |---|---|---|
-| Status | tested on hardware over USB | firmware builds, not yet tested on hardware |
+| Status | tested on hardware over USB | tested on hardware over USB and Wi-Fi (first tests) |
 | Sample rate | up to 40 MHz | up to 80 MHz (according to the firmware project) |
 | Memory | about 69,000 samples | 140,000 samples, 8 million up to 10 MHz with PSRAM (according to the firmware project) |
 | Samples before the trigger | yes | not yet |
 | Trigger on text/hex | in the firmware, no packet is missed while waiting | search on the PC, packets between two captures are missed |
 
-The ESP32-S3 N16R8 runs over USB and over Wi-Fi (firmware 0.2.0, first tests on hardware).
 
 ### Wi-Fi, USB and the status LED (ESP32-S3, firmware 0.2)
 - **One device, two ways:** over USB (“COM” socket) the app tells the ESP32 that it is in use; the ESP32 then switches its Wi-Fi off. With a power bank on a USB socket it stays in Wi-Fi mode.

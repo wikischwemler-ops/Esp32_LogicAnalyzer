@@ -179,7 +179,7 @@
                         <TextBox x:Name="HostBox" Style="{StaticResource PlainBox}"
                                  ToolTip="IP-Adresse oder Name des ESP32 im WLAN" TextChanged="HostBox_TextChanged"/>
                     </Border>
-                    <Button x:Name="WifiButton" Content="WLAN …" Click="WifiButton_Click" Margin="4,0,0,0" Padding="8,2"
+                    <Button x:Name="WifiButton" Style="{StaticResource Tool}" Content="WLAN …" Click="WifiButton_Click"
                             ToolTip="WLAN des ESP32 über USB einrichten: Netz wählen, Passwort eingeben. Danach startet er neu und verbindet sich selbst."/>
                     <Rectangle Style="{StaticResource Divider}"/>
                     <TextBlock Style="{StaticResource Label}" Text="Zeit/Feld"/>

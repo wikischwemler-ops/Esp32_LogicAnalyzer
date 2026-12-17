@@ -27,7 +27,14 @@
 
 #define DISCOVER_PORT 48890
 static const char *TAG = "la_ext";
+#ifdef CONFIG_ANALYZER_USE_WS
 extern bool la_wifi_radio_off; // logic_analyzer_wifi_connect.c
+#else
+bool la_wifi_radio_off = true; // Firmware ohne WLAN (z. B. esp32-4mb): Funk immer aus
+#endif
+#ifndef CONFIG_ANALYZER_AP_SSID
+#define CONFIG_ANALYZER_AP_SSID "ESP32-LA"
+#endif
 
 // Name wie das eigene WLAN (ESP32-LA-xxxx), Seriennummer = MAC-Adresse des Chips
 static void ids(char *name, size_t nl, char *serial, size_t sl)

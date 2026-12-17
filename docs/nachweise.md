@@ -7,6 +7,9 @@
 | F-GER-001 | erfüllt | Geräteauswahl zeigt Demo, COM-Ports, WLAN (App) |
 | F-GER-002 | erfüllt (nachgebildetes Gerät) | Test `Verbinden_liest_Kennung_und_Metadaten` mit `FakeSumpStream`, der die SUMP-Seite der Firmware nachspielt |
 | F-GER-003 | teilweise | Test `Websocket_Nachrichten_fuer_Aufnahme`, `Entpacken_4_8_16_Kanaele`; echter Verbindungsaufbau erst am Board |
+| F-GER-005 | erfüllt | Tests `Kennung_wird_gelesen`, `Befehl_geht_mit_0xE0_raus_und_Antwort_kommt_ohne_Vorsatz`, `Fremdes_Geraet_ist_kein_Logic_Analyzer`; am ESP32-S3: Name, Seriennummer und Version über COM18 |
+| F-GER-006 | erfüllt (am Board) | ESP32-S3 im Gastnetz in etwa 2 s gefunden; Aufnahme über WLAN mit 20.000 Samples bei 1 MHz |
+| F-GER-007 | teilweise | Tests `WLAN_Befehl_maskiert_Sonderzeichen`, `Netzliste_und_Ergebnis`; am Board Suche auch bei abgeschaltetem WLAN, `usb` schaltet WLAN ab. Dialog in der App noch von Hand durchgehen |
 | F-GER-004 | erfüllt | Test `Demo_Signale_lassen_sich_dekodieren`, Bild `images/uebersicht.png` |
 | F-AUF-001/002/004 | erfüllt (nachgebildetes Gerät) | Test `Aufnahme_kommt_in_richtiger_Reihenfolge` (Teiler 9 bei 10 MHz, Triggermaske D3, fallend) |
 | F-AUF-003 | erfüllt | Knopf wechselt auf „Stopp“ während der Aufnahme (App) |

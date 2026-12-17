@@ -29,7 +29,7 @@ public partial class MainWindow : Window
     private const string DemoItem = "Demo";
     private const string WlanItem = "Wi-Fi (WebSocket)";
     private const string FoundSuffix = " – Logic Analyzer";
-    private const string WlanPrefix = "WLAN – ";
+    private const string WlanSuffix = " (WLAN)";
     // COM-Port -> true, wenn dort ein SUMP-Gerät geantwortet hat (false: geprüft, keine Antwort)
     private readonly Dictionary<string, bool> _probed = [];
     // COM-Port -> Kennung (ab Firmware 0.2); im WLAN gefundene Geräte: Listeneintrag -> (Kennung, IP)
@@ -65,7 +65,7 @@ public partial class MainWindow : Window
         LanguageBox.SelectionChanged += (_, _) => SwitchLanguage(LanguageBox.SelectedIndex == 0);
         FillDevices();
         FillLists(null);
-        Loaded += async (_, _) => await ScanPortsAsync(selectFound: true);
+        Loaded += async (_, _) => { await ScanPortsAsync(selectFound: true); await DiscoverWifiAsync(); };
         HostBox.Text = _settings.Host;
         foreach (ComboBoxItem it in RepeatBox.Items)
             if ((string)it.Tag == _settings.DotCrossingMs.ToString()) RepeatBox.SelectedItem = it;
@@ -196,7 +196,6 @@ public partial class MainWindow : Window
                 : Tr("Kein Logic Analyzer an den COM-Ports gefunden"));
         }
         finally { _scanning = false; }
-        await DiscoverWifiAsync();
     }
 
     /// <summary>Sucht ESP32 im WLAN (Rundruf und jede Adresse des eigenen Netzes einzeln).</summary>
@@ -209,16 +208,17 @@ public partial class MainWindow : Window
             var known = new[] { _settings.Host }.Concat(_settings.KnownHosts).Where(h => !string.IsNullOrWhiteSpace(h));
             var list = await DeviceCommands.DiscoverAsync(known, TimeSpan.FromSeconds(2));
             // Geräte, die gerade über USB laufen, haben ihr WLAN aus und antworten nicht
+            // Name ohne IP: der Eintrag bleibt gleich, auch wenn der Router eine neue Adresse vergibt
             _wifiFound.Clear();
-            foreach (var (id, ip) in list) _wifiFound[$"{WlanPrefix}{id.Name} ({ip})"] = (id, ip);
+            foreach (var (id, ip) in list) _wifiFound[id.Name + WlanSuffix] = (id, ip);
             foreach (var (id, _) in list) Remember(id);
-            object? keep = DeviceBox.SelectedItem;
+            // bei offener Liste nichts austauschen (nichts darf zappeln): neue Einträge kommen beim nächsten Aufklappen
             if (list.Count > 0 && !DeviceBox.IsDropDownOpen)
             {
+                bool restore = _device == null && DeviceBox.SelectedItem as string == DemoItem
+                               && _settings.Device is string d && _wifiFound.ContainsKey(d);
                 FillDevices();
-                if (keep is string k && DeviceBox.Items.Contains(k)) DeviceBox.SelectedItem = k;
-                else if (_device == null && _settings.Device is string d && d.StartsWith(WlanPrefix))
-                    DeviceBox.SelectedItem = DeviceBox.Items.Cast<string>().FirstOrDefault(i => i.StartsWith(d[..Math.Min(d.Length, d.IndexOf(" (") is int x and > 0 ? x : d.Length)]));
+                if (restore) DeviceBox.SelectedItem = _settings.Device;
             }
         }
         catch { /* ohne Netz einfach nichts gefunden */ }
@@ -245,8 +245,8 @@ public partial class MainWindow : Window
     private async void DeviceBox_DropDownOpened(object? sender, EventArgs e)
     {
         FillDevices();
+        _ = DiscoverWifiAsync();
         await ScanPortsAsync(selectFound: false);
-        if (DeviceBox.IsDropDownOpen) { object? keep = DeviceBox.SelectedItem; FillDevices(); if (keep != null && DeviceBox.Items.Contains(keep)) DeviceBox.SelectedItem = keep; }
     }
 
     private void DeviceBox_SelectionChanged(object sender, SelectionChangedEventArgs e)

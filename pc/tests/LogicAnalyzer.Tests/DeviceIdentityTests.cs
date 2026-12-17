@@ -32,7 +32,7 @@ public class DeviceIdentityTests
         public override void SetLength(long v) => throw new NotSupportedException();
     }
 
-    [Fact]
+    [Fact] // F-GER-005
     public void Kennung_wird_gelesen()
     {
         var id = DeviceIdentity.Parse(Info)!;
@@ -42,14 +42,14 @@ public class DeviceIdentityTests
         Assert.Equal("ESP32-LA-600D · SN 1020BA71600C · FW 0.2.0", id.Summary);
     }
 
-    [Fact]
+    [Fact] // F-GER-005
     public void Fremdes_Geraet_ist_kein_Logic_Analyzer()
     {
         Assert.Null(DeviceIdentity.Parse("{\"device\":\"Drucker\"}"));
         Assert.Null(DeviceIdentity.Parse("kein json"));
     }
 
-    [Fact]
+    [Fact] // F-GER-005
     public void Befehl_geht_mit_0xE0_raus_und_Antwort_kommt_ohne_Vorsatz()
     {
         var s = new ReplyStream(Info);
@@ -58,7 +58,7 @@ public class DeviceIdentityTests
         Assert.Equal([0xE0, (byte)'i', (byte)'n', (byte)'f', (byte)'o', (byte)'\n'], s.Written.ToArray());
     }
 
-    [Fact]
+    [Fact] // F-GER-007
     public void WLAN_Befehl_maskiert_Sonderzeichen()
     {
         string cmd = DeviceCommands.WifiCommand("Mein \"Netz\"", "a\\b");
@@ -69,7 +69,7 @@ public class DeviceIdentityTests
         Assert.DoesNotContain('\n', cmd);
     }
 
-    [Fact]
+    [Fact] // F-GER-007
     public void Netzliste_und_Ergebnis()
     {
         var nets = DeviceCommands.ParseNetworks("{\"nets\":[{\"ssid\":\"A\",\"rssi\":-50,\"lock\":true},{\"ssid\":\"B\",\"rssi\":-80,\"lock\":false}]}");
