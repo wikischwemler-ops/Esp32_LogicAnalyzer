@@ -250,6 +250,7 @@
                     <Button Style="{StaticResource Tool}" Content="Öffnen" Click="Open_Click" ToolTip="Aufnahme öffnen (Strg+O)"/>
                     <Button Style="{StaticResource Tool}" Content="Speichern" Click="Save_Click" ToolTip="Aufnahme speichern (Strg+S)"/>
                     <Button Style="{StaticResource Tool}" Content="VCD" Click="ExportVcd_Click" ToolTip="Als Value Change Dump exportieren (Strg+E)"/>
+                    <Button Style="{StaticResource Tool}" Content="CSV" Click="ExportCsv_Click" ToolTip="Signale oder dekodierte Daten als CSV exportieren (Strg+Umschalt+E)"/>
                     <ComboBox x:Name="LanguageBox" Width="84" Margin="8,0,2,0" ToolTip="Sprache der Oberfläche">
                         <ComboBoxItem Content="English" Tag="en"/>
                         <ComboBoxItem Content="Deutsch" Tag="de"/>

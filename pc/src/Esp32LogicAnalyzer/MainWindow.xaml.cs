@@ -1307,6 +1307,36 @@ public partial class MainWindow : Window
         catch (Exception ex) { Status(Tr("Export fehlgeschlagen: ") + ex.Message); }
     }
 
+    private void ExportCsv_Click(object sender, RoutedEventArgs e)
+    {
+        if (_capture == null) { Status(Tr("Nichts zu exportieren")); return; }
+        bool decoded = _decoders.Any(d => d.Error == null && d.Result.Count > 0);
+        var dlg = new SaveFileDialog
+        {
+            // mit Dekoder-Ergebnissen sind die dekodierten Daten vorgewählt: die will man dann meist
+            Filter = decoded ? Tr("Dekodierte Daten (*.csv)|*.csv|Signale (*.csv)|*.csv") : Tr("Signale (*.csv)|*.csv"),
+            DefaultExt = ".csv", InitialDirectory = _settings.Folder,
+            FileName = Path.GetFileNameWithoutExtension(_filePath ?? TrF($"aufnahme_{DateTime.Now:yyyyMMdd_HHmmss}")) + ".csv",
+        };
+        if (dlg.ShowDialog(this) != true) return;
+        try
+        {
+            ExportCsv(dlg.FileName, decoded && dlg.FilterIndex == 1);
+            Status(TrF($"Exportiert: {Path.GetFileName(dlg.FileName)}"));
+        }
+        catch (Exception ex) { Status(Tr("Export fehlgeschlagen: ") + ex.Message); }
+    }
+
+    /// <summary>Schreibt die aktuelle Aufnahme als CSV: Signale oder dekodierte Daten (Startoptionen --export-csv, --export-decoded).</summary>
+    public void ExportCsv(string path, bool decoded)
+    {
+        if (_capture == null) return;
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+        using var w = new StreamWriter(path, false, new UTF8Encoding(true)) { NewLine = "\r\n" }; // BOM: Excel erkennt UTF-8 (deutsches Excel: über Daten → Aus Text/CSV öffnen, Trenner ist das Komma)
+        if (decoded) CsvExport.WriteAnnotations(w, _capture, _decoders);
+        else CsvExport.WriteSignals(w, _capture, _names);
+    }
+
     /// <summary>Schreibt die aktuelle Aufnahme ohne Dialog als VCD (Startoption --export-vcd).</summary>
     public void ExportVcd(string path)
     {
@@ -1327,6 +1357,7 @@ public partial class MainWindow : Window
             case Key.Space when Keyboard.Modifiers == ModifierKeys.None: Run_Click(this, e); break;
             case Key.O when ctrl: Open_Click(this, e); break;
             case Key.S when ctrl: Save_Click(this, e); break;
+            case Key.E when Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift): ExportCsv_Click(this, e); break;
             case Key.E when ctrl: ExportVcd_Click(this, e); break;
             case Key.Add or Key.OemPlus: View.Zoom(finer: true); break;
             case Key.Subtract or Key.OemMinus: View.Zoom(finer: false); break;

@@ -638,6 +638,30 @@ public class FileTests
         Assert.Contains("#3000\n1\"", vcd);
         Assert.Contains("#4000\n0!", vcd);
     }
+
+    [Fact]
+    public void Csv_Signale_nur_bei_Aenderung_Zeit_ab_Trigger()
+    {
+        var cap = new Capture([0, 1, 1, 3, 3, 2], 1e6, 2, triggerIndex: 2);
+        var sw = new StringWriter { NewLine = "\n" };
+        CsvExport.WriteSignals(sw, cap, ["TX, seriell", ""]);
+        Assert.Equal("time_s,\"TX, seriell\",D1\n-0.000002,0,0\n-0.000001,1,0\n0.000001,1,1\n0.000003,0,1\n", sw.ToString());
+    }
+
+    [Fact]
+    public void Csv_dekodierte_Daten_nach_Zeit_mit_Fehlern()
+    {
+        var cap = new Capture(new ushort[1000], 1e6, 2);
+        var d = new DecoderInstance(new UartDecoder());
+        typeof(DecoderInstance).GetProperty("Result")!.SetValue(d, new List<Annotation>
+        {
+            new(500, 600, "'\"' 22", 0) { Value = 34 },
+            new(100, 200, "41 Rahmenfehler", 0, AnnotationKind.Error),
+        });
+        var sw = new StringWriter { NewLine = "\n" };
+        CsvExport.WriteAnnotations(sw, cap, [d]);
+        Assert.Equal("start_s,end_s,decoder,row,text,value,error\n-0.0004,-0.0003,UART,RX,41 Rahmenfehler,,1\n0,0.0001,UART,RX,\"'\"\"' 22\",34,0\n", sw.ToString());
+    }
 }
 
 public class PerformanceTests
