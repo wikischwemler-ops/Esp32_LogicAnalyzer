@@ -360,16 +360,16 @@ static int sump_readout_command(const char *line)
         logic_analyzer_get_hw_param(&hw16);
         logic_analyzer_deep_info_t d;
         logic_analyzer_deep_info(&d);
-        char l[280];
-        snprintf(l, sizeof(l), "LA:{\"readout\":2,\"fast8\":%d,\"fast16\":%d,\"deep\":%d,\"deep8\":%lu,\"deep16\":%lu,\"rate8\":%d,\"rate16\":%d,\"held\":%lu,\"baudmax\":%d}\n",
+        char l[340];
+        snprintf(l, sizeof(l), "LA:{\"readout\":2,\"fast8\":%d,\"fast16\":%d,\"deep\":%d,\"deep8\":%lu,\"deep16\":%lu,\"rate8\":%d,\"rate16\":%d,\"held\":%lu,\"baudmax\":%d,\"deepmax8\":%lu,\"deepmax16\":%lu,\"ring\":%lu}\n",
                  hw8.max_sample_cnt, hw16.max_sample_cnt, d.ready, (unsigned long)d.max_samples_8, (unsigned long)d.max_samples_16,
                  d.max_rate_8, d.max_rate_16, (unsigned long)(held_valid(held.id) ? held.id : 0),
 #ifdef LA_SERIAL_CAN_SET_BAUD
-                 5000000
+                 5000000,
 #else
-                 0
+                 0,
 #endif
-                 );
+                 (unsigned long)d.ring_max_8, (unsigned long)d.ring_max_16, (unsigned long)d.ring_bytes);
         sump_write_line(l);
         return 1;
     }
@@ -403,6 +403,21 @@ static int sump_readout_command(const char *line)
         int from = 0, count = 0, rle = 0;
         sscanf(line + 4, "%lu %d %d %d", &id, &from, &count, &rle); // 4. Wert 1: Lauflänge erlaubt
         sump_raw((uint32_t)id, from, count, rle);
+        return 1;
+    }
+    if (strncmp(line, "ring ", 5) == 0)
+    {
+        // PSRAM-Ring in MB (1–5): der PC vergrößert ihn, wenn eine längere Aufnahme gewünscht ist
+        int mb = atoi(line + 5);
+        uint32_t got = mb >= 1 && mb <= 5 ? logic_analyzer_deep_set_ring((uint32_t)mb * 1024 * 1024) : 0;
+        if (got)
+            held.buf = NULL;
+        logic_analyzer_deep_info_t d;
+        logic_analyzer_deep_info(&d);
+        char l[120];
+        snprintf(l, sizeof(l), "LA:{\"ok\":%d,\"ring\":%lu,\"deep8\":%lu,\"deep16\":%lu}\n", got ? 1 : 0,
+                 (unsigned long)d.ring_bytes, (unsigned long)d.max_samples_8, (unsigned long)d.max_samples_16);
+        sump_write_line(l);
         return 1;
     }
     if (strncmp(line, "baud ", 5) == 0)

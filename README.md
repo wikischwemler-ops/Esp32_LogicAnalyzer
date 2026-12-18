@@ -19,7 +19,7 @@ Turn an ESP32 into a logic analyzer: a Windows app that captures 8 digital signa
 |---|---|---|
 | Status | tested on hardware over USB | tested on hardware over USB and Wi-Fi (first tests) |
 | Sample rate | up to 40 MHz | up to 80 MHz (according to the firmware project) |
-| Memory | about 69,000 samples | about 90,000 samples at any rate; deep mode in PSRAM: 2 million samples up to 25 MHz over USB |
+| Memory | about 69,000 samples | about 90,000 samples at any rate; deep mode in PSRAM: up to 5 million samples, up to 25 MHz over USB |
 | Samples before the trigger | yes | yes, also in deep mode |
 | Trigger on text/hex | in the firmware, no packet is missed while waiting | in the firmware, no packet is missed while waiting |
 
@@ -52,7 +52,7 @@ Written in C# (WPF, .NET 10) in `pc/`, modelled on the well-known open-source lo
 ### Capturing
 - **Devices:** demo device without hardware, ESP32 over a COM port (SUMP, 921600 baud) or over Wi-Fi (websocket `ws://<IP>/la/ws`). At start-up and when the device list is opened, the app queries all COM ports and the Wi-Fi network and selects a logic analyzer it finds.
 - **Time/div:** 5 µs to 50 ms, with the ESP32-S3 up to 2 s; the screen is 10 divisions wide. The highest suitable sample rate is chosen automatically.
-- **Memory:** the maximum number of samples per screen. More memory means a higher sample rate but a longer transfer. With the ESP32-S3 up to 2 M: such a long capture stays in the device; the app shows an overview at once (on the left it says “Overview”) and then loads the details in blocks with a checksum. Since firmware 0.4 the blocks are compressed and go over USB at 2 Mbaud: 2 M samples usually take 1–3 s; a signal that changes at almost every sample about 11 s. Zooming in while it loads shows the visible part in full detail right away. **■ Stop** works at any time.
+- **Memory:** the maximum number of samples per screen. More memory means a higher sample rate but a longer transfer. With the ESP32-S3 up to 5 M (the device enlarges its PSRAM ring from 2 to up to 5 MB when needed): such a long capture stays in the device; the app shows an overview at once (on the left it says “Overview”) and then loads the details in blocks with a checksum. Since firmware 0.4 the blocks are compressed and go over USB at 2 Mbaud: 2 M samples usually take 1–3 s; a signal that changes at almost every sample about 11 s. Zooming in while it loads shows the visible part in full detail right away. **■ Stop** works at any time.
 - **Mode:**
   - **Auto** captures continuously. If no edge arrives within about 1 s, it captures anyway.
   - **Normal** captures continuously, but only when triggered.

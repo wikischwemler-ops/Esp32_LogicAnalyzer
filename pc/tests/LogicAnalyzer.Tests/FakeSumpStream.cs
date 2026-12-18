@@ -17,7 +17,10 @@ public sealed class FakeSumpStream(int channels, Func<int, ushort> sample) : Str
     /// <summary>Firmware mit Auslesen auf Abruf („cap“, „hold“, „ovw“, „raw“); darüber hinaus Tief-Modus bis DeepMax.</summary>
     public bool Readout { get; init; }
     public int FastMax { get; init; } = 100_000;
-    public int DeepMax { get; init; } = 2_000_000;
+    public int DeepMax { get; set; } = 2_000_000;
+    /// <summary>Größter Ring (Firmware mit „ring“): 0 = kann den Ring nicht vergrößern.</summary>
+    public int DeepMaxRing { get; init; }
+    public List<int> RingRequests { get; } = [];
     /// <summary>Stufe des Auslesens: 1 = roh, 2 = Lauflänge (Firmware ab Schritt 4).</summary>
     public int Level { get; init; } = 1;
     /// <summary>Bytes, die beim Auslesen („raw“) über die Leitung gingen.</summary>
@@ -104,7 +107,15 @@ public sealed class FakeSumpStream(int channels, Func<int, ushort> sample) : Str
         switch (a[0])
         {
             case "usb": Line("{\"device\":\"ESP32 Logic Analyzer\",\"name\":\"ESP32-LA-TEST\",\"serial\":\"0\",\"version\":\"0.4.0\",\"wifi\":\"off\",\"ssid\":\"\",\"ip\":\"\",\"dev\":0}"); break;
-            case "cap": Line($"{{\"readout\":{Level},\"fast8\":{FastMax},\"fast16\":{FastMax / 2},\"deep\":1,\"deep8\":{DeepMax},\"deep16\":{DeepMax / 2},\"rate8\":32000000,\"rate16\":16000000,\"held\":{Math.Max(_held, 0)}}}"); break;
+            case "cap": Line($"{{\"readout\":{Level},\"fast8\":{FastMax},\"fast16\":{FastMax / 2},\"deep\":1,\"deep8\":{DeepMax},\"deep16\":{DeepMax / 2},\"rate8\":32000000,\"rate16\":16000000,\"held\":{Math.Max(_held, 0)}{(DeepMaxRing > 0 ? $",\"deepmax8\":{DeepMaxRing},\"deepmax16\":{DeepMaxRing / 2}" : "")}}}"); break;
+            case "ring":
+            {
+                int mb = int.Parse(a[1]);
+                RingRequests.Add(mb);
+                DeepMax = (mb * 1048576 / 3968 - 4) * 3968;
+                Line($"{{\"ok\":1,\"ring\":{mb * 1048576},\"deep8\":{DeepMax},\"deep16\":{DeepMax / 2}}}");
+                break;
+            }
             case "hold":
                 ReadCount = int.Parse(a[1]);
                 _hold = int.Parse(a[2]);

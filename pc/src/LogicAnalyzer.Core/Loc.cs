@@ -171,6 +171,7 @@ public static class Loc
         ["Keine Antwort vom Gerät (Zeitüberschreitung)"] = "No reply from the device (timeout)",
         ["Übertragung unvollständig: {0} von {1} Byte"] = "Incomplete transfer: {0} of {1} bytes",
         ["Das Gerät nimmt die Aufnahme nicht an"] = "The device does not accept the capture",
+        ["Das Gerät kann den Speicher für diese Aufnahme gerade nicht anlegen"] = "The device cannot set up the memory for this capture right now",
         ["Das Gerät kann diese Aufnahme gerade nicht starten"] = "The device cannot start this capture right now",
         ["Kein Trigger (Zeitüberschreitung)"] = "No trigger (timeout)",
         ["Übertragung gestört: ein Stück kam dreimal falsch an"] = "Transfer disturbed: a block arrived corrupted three times",

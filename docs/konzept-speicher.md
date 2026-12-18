@@ -287,3 +287,14 @@ Gemessen am ESP32-S3, 2 M bei 1 MHz (Übersicht nach 2,25 s):
 
 Mit dem ruhigen Prüfsignal ist die ganze Aufnahme 0,4 s nach der Übersicht da; spürbar wird der Vorrang bei
 dichten Signalen (roh bis etwa 11 s). Ein dichtes Signal war beim Messen nicht angeschlossen.
+
+## 18. Ringgröße 1–5 MB
+
+Der PSRAM-Ring ist beim Start 2 MB groß. `cap` meldet zusätzlich `deepmax8`/`deepmax16` (größte Aufnahme beim
+größten Ring, 5 MB) und `ring` (aktuelle Größe in Byte). Wählt man mehr Speicher, als der aktuelle Ring fasst,
+schickt der PC vor der Aufnahme `ring <MB>` (1–5); die Firmware gibt den alten Ring frei und legt den neuen an
+(nur wenn nichts aufnimmt; gehaltene Aufnahme gilt danach nicht mehr; klappt es nicht, bleibt 2 MB). Der größere
+Ring bleibt bis zum Neustart. Die Speicher-Auswahl der App bietet damit auch 5 M an.
+
+Gemessen am ESP32-S3: 5 M bei 1 MHz (Vorlauf 2,5 M) ganz da nach 6,5 s, bei 4 MHz (Vorlauf 4,5 M) 2,6 s, bei
+25 MHz 1,5 s; jeweils Trigger genau, Periode ±0. Danach 2 M und die schnelle Aufnahme unverändert.

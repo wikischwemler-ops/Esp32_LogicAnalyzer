@@ -216,4 +216,21 @@ public class ReadoutTests
         Assert.Equal(-1, DeviceIdentity.Parse(j + "}")!.Dev); // ältere Firmware
         Assert.DoesNotContain("Dev", DeviceIdentity.Parse(j + "}")!.Summary);
     }
+
+    [Fact]
+    public async Task Ring_wird_fuer_lange_Aufnahme_vergroessert()
+    {
+        var fake = new FakeSumpStream(8, Signal) { Readout = true, Level = 2, DeepMax = 2_079_232, DeepMaxRing = 5_225_856 };
+        await using var dev = new SumpDevice(fake, "Test");
+        var info = await dev.ConnectAsync(CancellationToken.None);
+        Assert.Equal(5_225_856, info.DeepSamples); // so viel geht mit dem größten Ring
+        var small = await dev.CaptureAsync(new CaptureSettings(1_000_000, 10e6), null, CancellationToken.None);
+        Assert.Empty(fake.RingRequests); // passt in den Ring, der da ist
+        var cap = await dev.CaptureAsync(new CaptureSettings(5_000_000, 10e6, TriggerChannel: 7, PreTriggerSamples: 2_500_000), null, CancellationToken.None);
+        Assert.Equal([5], fake.RingRequests);
+        Assert.Equal(5_000_000, cap.Length);
+        for (int i = 0; i < cap.Length; i += 4999) Assert.Equal(Signal(i), cap.Samples[i]);
+        await dev.CaptureAsync(new CaptureSettings(3_000_000, 10e6), null, CancellationToken.None);
+        Assert.Single(fake.RingRequests); // großer Ring bleibt
+    }
 }

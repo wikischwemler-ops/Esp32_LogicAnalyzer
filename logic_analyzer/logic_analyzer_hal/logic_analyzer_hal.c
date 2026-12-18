@@ -175,7 +175,9 @@ static int ring_extract(uint8_t *buf, uint32_t *win)
 #include "esp_async_memcpy.h"
 #include "esp_timer.h"
 
-#define DEEP_RING_BYTES (2 * 1024 * 1024) // Standard 2 MB (einstellbar 1–5 MB: späterer Schritt)
+#define DEEP_RING_BYTES (2 * 1024 * 1024) // Standard 2 MB; der PC vergrößert ihn bei Bedarf (logic_analyzer_deep_set_ring)
+#define DEEP_RING_MIN (1 * 1024 * 1024)
+#define DEEP_RING_MAX (5 * 1024 * 1024)
 #define DEEP_SRAM_BLOCKS 32               // Stufe 1: 32 × 3968 Byte ≈ 124 KB, bei 32 MHz ≈ 4 ms Puffer
 #define DEEP_SRAM_MIN_BLOCKS 12
 #define DEEP_INFLIGHT 8                   // gleichzeitig laufende Kopien (gemessen: 44–48 MB/s)
@@ -510,6 +512,53 @@ void logic_analyzer_deep_info(logic_analyzer_deep_info_t *info)
     *info = deep.info;
     info->max_samples_8 = deep_capacity(8);
     info->max_samples_16 = deep_capacity(16);
+    info->ring_max_8 = deep.ready ? (DEEP_RING_MAX / DMA_FRAME - DEEP_SPARE) * DMA_FRAME : 0;
+    info->ring_max_16 = info->ring_max_8 / 2;
+}
+
+static int deep_alloc(uint32_t blocks)
+{
+    deep.ring = heap_caps_aligned_alloc(64, blocks * DMA_FRAME, MALLOC_CAP_SPIRAM);
+    deep.tag = heap_caps_malloc(blocks * sizeof(uint32_t), MALLOC_CAP_INTERNAL);
+    if (deep.ring && deep.tag)
+    {
+        deep.blocks = blocks;
+        deep.info.ring_bytes = blocks * DMA_FRAME;
+        return 1;
+    }
+    free(deep.ring);
+    free(deep.tag);
+    deep.ring = NULL;
+    deep.tag = NULL;
+    return 0;
+}
+
+uint32_t logic_analyzer_deep_set_ring(uint32_t bytes)
+{
+    if (!deep.ready || deep.active || deep.busy)
+        return 0;
+    if (bytes < DEEP_RING_MIN)
+        bytes = DEEP_RING_MIN;
+    if (bytes > DEEP_RING_MAX)
+        bytes = DEEP_RING_MAX;
+    uint32_t blocks = bytes / DMA_FRAME;
+    if (blocks == deep.blocks)
+        return deep.blocks * DMA_FRAME;
+    deep.gen++; // die gehaltene Aufnahme liegt im alten Ring: gilt nicht mehr
+    // erst freigeben: 2 + 5 MB passen nicht gleichzeitig in den PSRAM
+    free(deep.ring);
+    free(deep.tag);
+    deep.ring = NULL;
+    deep.tag = NULL;
+    if (deep_alloc(blocks))
+        return deep.blocks * DMA_FRAME;
+    if (!deep_alloc(DEEP_RING_BYTES / DMA_FRAME))
+    {
+        ESP_LOGW("LA", "Tief-Modus: PSRAM-Ring nicht mehr anzulegen");
+        deep.ready = 0;
+        deep.info.ready = 0;
+    }
+    return 0;
 }
 uint32_t logic_analyzer_deep_generation(void)
 {
@@ -527,6 +576,11 @@ void logic_analyzer_deep_info(logic_analyzer_deep_info_t *info)
 }
 uint32_t logic_analyzer_deep_generation(void)
 {
+    return 0;
+}
+uint32_t logic_analyzer_deep_set_ring(uint32_t bytes)
+{
+    (void)bytes;
     return 0;
 }
 int logic_analyzer_deep_owns(const void *p, uint32_t bytes)

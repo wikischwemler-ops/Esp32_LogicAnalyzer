@@ -342,3 +342,14 @@ Measured on the ESP32-S3, 2 M at 1 MHz (overview after 2.25 s):
 
 With the calm test signal the whole capture arrives 0.4 s after the overview; the priority pays off with dense
 signals (raw up to about 11 s). No dense signal was connected during the measurement.
+
+## 18. Ring size 1–5 MB
+
+The PSRAM ring is 2 MB at start-up. `cap` also reports `deepmax8`/`deepmax16` (largest capture with the largest ring,
+5 MB) and `ring` (current size in bytes). If more memory is chosen than the current ring holds, the PC sends
+`ring <MB>` (1–5) before the capture; the firmware frees the old ring and allocates the new one (only while nothing
+is capturing; the held capture is no longer valid; if it fails, 2 MB stays). The larger ring stays until a restart.
+The app's memory list therefore also offers 5 M.
+
+Measured on the ESP32-S3: 5 M at 1 MHz (pre-trigger 2.5 M) complete after 6.5 s, at 4 MHz (pre-trigger 4.5 M)
+2.6 s, at 25 MHz 1.5 s; trigger exact, period ±0 each time. Afterwards 2 M and fast mode unchanged.
