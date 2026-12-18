@@ -285,6 +285,7 @@
             <DockPanel>
                 <TextBlock x:Name="CursorText" DockPanel.Dock="Right" Foreground="{StaticResource Ink}" FontFamily="Consolas"/>
                 <TextBlock x:Name="DeviceInfoText" DockPanel.Dock="Right" Foreground="#FF4A5260" Margin="0,0,16,0"
+                           MouseLeftButtonUp="DeviceInfoText_MouseLeftButtonUp"
                            ToolTip="Name, Seriennummer und Firmware-Version des verbundenen ESP32"/>
                 <StackPanel x:Name="RunLamp" DockPanel.Dock="Left" Orientation="Horizontal" Margin="0,0,10,0" Visibility="Collapsed"
                             ToolTip="Aufnahme läuft – Zähler der Aufnahmen">

@@ -9,10 +9,11 @@ namespace LogicAnalyzer.Core.Devices;
 
 /// <summary>Was ein ESP32 Logic Analyzer ab Firmware 0.2 über sich meldet.</summary>
 /// <param name="Wifi">"home" = im Heimnetz, "own" = eigenes WLAN offen, "connecting", "off" = WLAN aus (USB-Betrieb).</param>
-public sealed record DeviceIdentity(string Name, string Serial, string Version, string Wifi, string Ssid, string Ip)
+/// <param name="Dev">Entwicklermodus (Testsignale auf freien Pins): 1 an, 0 aus, -1 = Firmware meldet ihn nicht.</param>
+public sealed record DeviceIdentity(string Name, string Serial, string Version, string Wifi, string Ssid, string Ip, int Dev = -1)
 {
-    /// <summary>Kurz für die Statuszeile: „ESP32-LA-600D · SN 1020BA71600C · FW 0.2.0“.</summary>
-    public string Summary => $"{Name} · SN {Serial} · FW {Version}";
+    /// <summary>Kurz für die Statuszeile: „ESP32-LA-600D · SN 1020BA71600C · FW 0.2.0“, im Entwicklermodus mit „· Dev“.</summary>
+    public string Summary => $"{Name} · SN {Serial} · FW {Version}" + (Dev == 1 ? " · Dev" : "");
 
     public static DeviceIdentity? Parse(string json)
     {
@@ -22,7 +23,8 @@ public sealed record DeviceIdentity(string Name, string Serial, string Version, 
             var r = doc.RootElement;
             string Get(string n) => r.TryGetProperty(n, out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() ?? "" : "";
             if (Get("device") != "ESP32 Logic Analyzer") return null;
-            return new(Get("name"), Get("serial"), Get("version"), Get("wifi"), Get("ssid"), Get("ip"));
+            int dev = r.TryGetProperty("dev", out var d) && d.ValueKind == JsonValueKind.Number ? d.GetInt32() : -1;
+            return new(Get("name"), Get("serial"), Get("version"), Get("wifi"), Get("ssid"), Get("ip"), dev);
         }
         catch (JsonException) { return null; }
     }

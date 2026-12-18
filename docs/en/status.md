@@ -5,7 +5,7 @@
 As of PC app 0.1.1 (latest release), firmware 0.4.0.
 
 ## Done
-- Solution `pc/Esp32LogicAnalyzer.slnx`: core (`LogicAnalyzer.Core`), app (`Esp32LogicAnalyzer`, WPF), tests (xUnit, 90 passing)
+- Solution `pc/Esp32LogicAnalyzer.slnx`: core (`LogicAnalyzer.Core`), app (`Esp32LogicAnalyzer`, WPF), tests (xUnit, 91 passing)
 - Devices: demo, SUMP over COM, websocket over Wi-Fi
 - View with ruler, zoom, panning, cursors, trigger marker, decoder rows
 - UART, I²C and SPI decoders; channels are suggested by name when adding one
@@ -26,30 +26,30 @@ As of PC app 0.1.1 (latest release), firmware 0.4.0.
 - ESP32-S3: read-out on request (step 3): the capture stays in the device, the PC shows the overview at once and loads the data in blocks with CRC-32; memory up to 2 M, time/div up to 2 s; tested on the board
 - ESP32-S3: faster read-out (step 4): run-length encoding per block, only when smaller, and 2 Mbaud with a handshake during the read-out; 2 million samples in 0.6–2.6 s instead of 24 s; tested on the board
 - ESP32-S3: visible window first: when zooming while loading, the part shown arrives in full detail in 0.03–0.07 s, the rest afterwards
+- ESP32-S3: switch developer mode in the app: click five times on the device line or press Ctrl+Shift+D; the line shows “· Dev”
 - ESP32-S3: test signals I²C/SPI/PWM/UART on free pins in developer mode (stored in the device, `dev 0|1`)
 
 ## Open
 Order: interface and USB first, Wi-Fi afterwards.
 
 **Interface and USB**
-1. Switch developer mode in the PC app: click several times on the firmware version (command `dev 0|1`).
-2. Configurable deep-mode ring size (1–5 MB instead of a fixed 2 MB).
-3. Remove the debugging command `probe` from the firmware.
-4. Go through by hand: operation with the mouse (mouse wheel zoom, decoder dialog, marking characters, right-click menu) and the installer pages.
-5. Known, not investigated yet: in one triggered capture the first characters were garbled.
-6. Ordinary ESP32: the firmware with the new commands builds, but has not been tested on the board again.
+1. Configurable deep-mode ring size (1–5 MB instead of a fixed 2 MB).
+2. Remove the debugging command `probe` from the firmware.
+3. Go through by hand: operation with the mouse (mouse wheel zoom, decoder dialog, marking characters, right-click menu) and the installer pages.
+4. Known, not investigated yet: in one triggered capture the first characters were garbled.
+5. Ordinary ESP32: the firmware with the new commands builds, but has not been tested on the board again.
 
 **Wi-Fi afterwards**
-7. Wi-Fi under load while the deep-mode copier runs.
-8. Read out long captures over Wi-Fi too (today USB only).
-9. Running on a power bank, Wi-Fi dialog by hand.
+6. Wi-Fi under load while the deep-mode copier runs.
+7. Read out long captures over Wi-Fi too (today USB only).
+8. Running on a power bank, Wi-Fi dialog by hand.
 
 **Hardware**
-10. Enclosure: measure the seat height of the ESP32-S3 board in its sockets (expected 8.4 mm), then print.
-11. Manufacture the carrier board.
+9. Enclosure: measure the seat height of the ESP32-S3 board in its sockets (expected 8.4 mm), then print.
+10. Manufacture the carrier board.
 
 **Later**
-12. More decoders, bit and transfer rows (F-DEK-007), Quad SPI, cursor times in the ruler (F-ANS-007), CSV export, `.sr` import.
+11. More decoders, bit and transfer rows (F-DEK-007), Quad SPI, cursor times in the ruler (F-ANS-007), CSV export, `.sr` import.
 
 Done and therefore removed here: comparison with the original ([evidence.md](evidence.md)), installer (`tools/build_installer.ps1`), first tests of the ESP32-S3 over USB and Wi-Fi.
 
