@@ -314,4 +314,31 @@ Note on 25 MHz: the S3 actually samples at 26.67 MHz (160 MHz / 6), hence 26,666
 period; the device reports the real rate.
 
 Limit: a signal that changes at almost every sample does not get smaller; it goes raw at 190 KB/s
-(2 M samples ≈ 11 s). Still open: loading only the visible window when zooming, read-out over Wi-Fi.
+(2 M samples ≈ 11 s). Still open: read-out over Wi-Fi. Loading the visible window first: section 17.
+
+## 17. Visible window first
+
+While a long capture loads, the coarse overview (4096 columns) is shown. Zoomed in, it is no longer enough: pulses
+appear too wide or in the wrong place. So before every block the PC asks what is visible (fraction of the capture and
+columns = twice the width in pixels) and fetches exactly that part first:
+
+- up to as many samples as columns: raw (`raw`),
+- otherwise as an overview of just this window (`ovw <id> <from> <count> <columns>`, at most 8192 columns, about
+  5 KB). It looks the same as the raw data, because every column carries the value and the change mask.
+
+The view lays the fine window over the overview; outside it the overview stays. Then the blocks follow, starting at
+the visible part, first to the right, then to the left. In the end the capture is still complete, because decoders,
+saving and export need all of it. The firmware is unchanged. Without zoom (the overview is enough) and in continuous
+mode after the first frame nothing changes.
+
+Measured on the ESP32-S3, 2 M at 1 MHz (overview after 2.25 s):
+
+| visible | window there | check |
+|---|---|---|
+| 0.2 ms | 2.28 s | raw, 200 samples, 0 wrong |
+| 4 ms | 2.30 s | fine, D7 edges 7 of 7 |
+| 100 ms | 2.32 s | fine, D7 edges 199 of 199 |
+| 8 µs at 25 MHz | 0.33 s (overview 0.30 s) | raw, 0 wrong |
+
+With the calm test signal the whole capture arrives 0.4 s after the overview; the priority pays off with dense
+signals (raw up to about 11 s). No dense signal was connected during the measurement.

@@ -148,4 +148,61 @@ public class ReadoutTests
         for (int i = 0; i < cap.Length; i += 331) Assert.Equal((ushort)(i * 7919), cap.Samples[i]);
         Assert.Equal(300_000L * 2, fake.RawWireBytes - SumpDevice.ChunkBytes); // ein Stück doppelt (gestört)
     }
+
+    [Fact]
+    public void Ladefolge_vom_Ausschnitt_nach_aussen()
+    {
+        var o = new LoadOrder(1000);
+        Assert.Equal((0, 100), o.Next(100, null));
+        Assert.Equal((600, 100), o.Next(100, 600)); // ab dem sichtbaren Teil
+        o.Done(600, 400); // rechts alles da
+        Assert.Equal((500, 100), o.Next(100, 600)); // dann links davon, von innen nach außen
+        o.Done(500, 100);
+        o.Done(0, 50);
+        Assert.Equal((400, 100), o.Next(100, 600));
+        o.Done(100, 300); // 400..500 fehlt noch
+        Assert.Equal(150, o.Missing);
+        Assert.Equal((400, 100), o.Next(100, 600));
+        o.Done(400, 100);
+        Assert.Equal((50, 50), o.Next(100, 600));
+        o.Done(50, 50);
+        Assert.False(o.Any);
+    }
+
+    [Fact]
+    public async Task Sichtbarer_Ausschnitt_kommt_zuerst()
+    {
+        var (dev, fake, _) = await Connect();
+        await using var _d = dev;
+        var details = new List<(Capture Seg, double A, double B)>();
+        int rawBeforeDetail = -1;
+        var win = new ViewWindow(0.6, 0.6 + 2000 / 500_000.0, 2800); // 2000 Samples sichtbar: kommt roh
+        var s = new CaptureSettings(500_000, 10e6, TriggerChannel: 7, PreTriggerSamples: 100_000)
+        {
+            Preview = _ => { },
+            Window = () => details.Count == 0 ? win : win with { From = 0.1, To = 0.3 }, // danach weit herausgezoomt
+            Detail = (c, a, b) => { if (details.Count == 0) rawBeforeDetail = fake.RawRequests; details.Add((c, a, b)); },
+        };
+        var cap = await dev.CaptureAsync(s, null, CancellationToken.None);
+        // erst der Ausschnitt (vor jedem Stück), dann die Stücke ab dort
+        Assert.Equal(1, rawBeforeDetail); // nur der Ausschnitt selbst (roh, 2000 Samples)
+        var rawLines = fake.Lines.Where(l => l.StartsWith("raw ")).ToList();
+        Assert.StartsWith("raw 1 300000 2000", rawLines[0]);
+        Assert.StartsWith("raw 1 300000 ", rawLines[1]); // erstes Stück beginnt im Ausschnitt
+        Assert.Equal(2, details.Count);
+        var (seg, a0, b0) = details[0];
+        Assert.Equal(0.6, a0, 9);
+        Assert.Equal(2000, seg.Length);
+        for (int i = 0; i < seg.Length; i++) Assert.Equal(Signal(300_000 + i), seg.Samples[i]);
+        // zweiter Ausschnitt: zu groß für roh, kommt als feine Übersicht mit jedem D7-Wechsel
+        var (ov, a1, b1) = details[1];
+        Assert.True(ov.IsPreview);
+        Assert.Equal(2 * 2800, ov.Length);
+        Assert.Equal((0.1, 0.3), (a1, b1));
+        Assert.InRange(ov.Edges(7).Length - cap.Edges(7).Count(e => e >= 50_000 && e < 150_000), -2, 2);
+        // am Ende trotzdem alles, genau wie der Reihe nach geladen
+        Assert.Equal(500_000, cap.Length);
+        for (int i = 0; i < cap.Length; i++) Assert.Equal(Signal(i), cap.Samples[i]);
+        Assert.Equal(100_000, cap.TriggerIndex);
+    }
 }

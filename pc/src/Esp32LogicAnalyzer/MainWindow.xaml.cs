@@ -73,7 +73,7 @@ public partial class MainWindow : Window
         // Autoscale ist beim Start an und legt den Trigger in die Mitte: dann auch 50 % Vorlauf aufnehmen, sonst bliebe
         // die linke Bildhälfte leer (z. B. beim ersten Start mit dem Grundwert 10 %)
         SetTriggerPosition(AutoscaleToggle.IsChecked == true ? 50 : Math.Clamp(_settings.TriggerPosition, 0, 95));
-        View.ViewChanged += (_, _) => UpdateScrollBar();
+        View.ViewChanged += (_, _) => { UpdateScrollBar(); _window = View.PreviewWindow(); };
         View.UserNavigated += (_, _) => AutoscaleToggle.IsChecked = false; // wer zoomt oder schiebt, will die Ansicht behalten
         View.WantsLonger += (_, _) => RecordLonger();
         View.CursorsChanged += (_, _) => UpdateCursorText();
@@ -808,7 +808,10 @@ public partial class MainWindow : Window
             PreTriggerSamples: (int)((long)count * percent / 100), TimeoutMs: waitMs, TriggerBoth: EdgeBox.SelectedIndex == 2)
         {
             // lange Aufnahme: die Übersicht sofort zeigen, während die Daten nachkommen
-            Preview = c => Dispatcher.BeginInvoke(() => ShowPreview(c)),
+            Preview = c => { _window = null; Dispatcher.BeginInvoke(() => ShowPreview(c)); },
+            // was gerade zu sehen ist, holt das Gerät zuerst fein: Zoomen beim Laden zeigt gleich Details
+            Window = () => _window,
+            Detail = (seg, a, b) => Dispatcher.BeginInvoke(() => { if (View.Capture is { IsPreview: true }) View.SetDetail(seg, a, b); }),
         };
     }
 
@@ -920,17 +923,22 @@ public partial class MainWindow : Window
         else Run_Click(this, new RoutedEventArgs());
     }
 
+    /// <summary>Sichtbarer Teil der gerade ladenden Übersicht (vom Gerätefaden gelesen); null = die Übersicht reicht.</summary>
+    private volatile ViewWindow? _window;
+
     /// <summary>Grobe Übersicht einer langen Aufnahme zeigen, bis die volle Aufnahme da ist (ohne Dekoder).</summary>
     private void ShowPreview(Capture preview)
     {
         if (_runCts == null || _runCts.IsCancellationRequested) return;
         View.SetData(preview, _names, _visible, _decoders, fit: View.Capture == null || AutoscaleToggle.IsChecked == true);
+        _window = View.PreviewWindow();
         Status(TrF($"Übersicht: {Units.Time(preview.Duration)} – lade die Details …"));
     }
 
     private void SetCapture(Capture cap, bool keepNames, bool fit = true)
     {
         _capture = cap;
+        _window = null;
         if (!keepNames) { _names = Enumerable.Range(0, 16).Select(i => $"D{i}").ToArray(); _visible = Enumerable.Repeat(true, 16).ToArray(); }
         RunDecoders();
         View.SetData(cap, _names, _visible, _decoders, fit: fit);

@@ -15,7 +15,20 @@ public sealed record CaptureSettings(
 {
     /// <summary>Lange Aufnahmen: erst eine grobe Übersicht zum sofortigen Zeigen, die volle Aufnahme folgt (nicht aus dem UI-Thread).</summary>
     public Action<Capture>? Preview { get; init; }
+
+    /// <summary>
+    /// Welcher Teil der Aufnahme gerade zu sehen ist, solange die Übersicht steht (null = die Übersicht reicht).
+    /// Wird aus dem Gerätefaden gefragt; das Gerät holt diesen Teil fein aufgelöst vor allem anderen.
+    /// </summary>
+    public Func<ViewWindow?>? Window { get; init; }
+
+    /// <summary>Fein aufgelöster Ausschnitt für <see cref="Window"/>: Aufnahme des Ausschnitts und seine Lage als
+    /// Anteil 0..1 der ganzen Aufnahme (nicht aus dem UI-Thread).</summary>
+    public Action<Capture, double, double>? Detail { get; init; }
 }
+
+/// <summary>Sichtbarer Teil einer Aufnahme als Anteil 0..1 (von, bis) und wie viele Spalten er fein braucht.</summary>
+public sealed record ViewWindow(double From, double To, int Columns);
 
 /// <summary>Was das Gerät über sich meldet.</summary>
 /// <param name="MaxSamples">größte Aufnahme im schnellen Speicher (alle Abtastraten).</param>
