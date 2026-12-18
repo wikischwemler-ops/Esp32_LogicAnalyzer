@@ -313,8 +313,8 @@ static void sump_get_metadata()
     sump_write_data((uint8_t *)"ESP32", 6);
     /* firmware version */
     sump_writeByte((uint8_t)0x02);
-#ifdef CONFIG_IDF_TARGET_ESP32
-    sump_write_data((uint8_t *)"0.02-text-pre", 14); // "-pre": kann Vorlauf (delayCount < readCount), "-text": Text-Trigger
+#if defined(CONFIG_IDF_TARGET_ESP32) || defined(CONFIG_IDF_TARGET_ESP32S3)
+    sump_write_data((uint8_t *)"0.03-text-pre", 14); // "-pre": kann Vorlauf (delayCount < readCount), "-text": Text-Trigger
 #else
     sump_write_data((uint8_t *)"0.00", 5);
 #endif
