@@ -193,7 +193,7 @@ genau `len` Byte):
 | `cap` | `readout`, schneller Speicher (`fast8`/`fast16`), Tief-Modus (`deep`, `deep8`/`deep16`, `rate8`/`rate16`), Nummer der gehaltenen Aufnahme (`held`) |
 | `hold <samples> <vorlauf> <wartezeit_ms>` | vor dem SUMP-Arm: die nächste Aufnahme meldet sich mit `{"done":1,"held":0/1,"id","n","rate","ch","pre"}` bzw. `{"done":0}` (kein Trigger, Abbruch) oder `{"done":0,"err":…}` (nicht gestartet). Vorlauf auch über 262 k Samples, Wartezeit = Trigger + Aufnahmedauer |
 | `ovw <id> <von> <anzahl> <spalten>` | Übersicht: je Spalte Wert am Anfang und Wechselmaske, Kopf mit `len` und `crc` |
-| `raw <id> <von> <anzahl>` | Samples vorwärts, höchstens 256 KB, Kopf mit `len` und `crc` (CRC-32 wie zlib) |
+| `raw <id> <von> <anzahl> [1]` | Samples vorwärts, höchstens 1 MB (Schritt 3: 256 KB); mit `1` als Lauflänge (Abschnitt 16), Kopf mit `len` und `crc` (CRC-32 wie zlib) |
 
 Liegt die Aufnahme im PSRAM-Ring (`held:1`), bleibt sie dort, bis eine neue Tief-Aufnahme den Ring beschreibt (Nummer
 `logic_analyzer_deep_generation`); `ovw`/`raw` mit veralteter `id` bekommen `{"error":"range"}`. Eine schnelle
@@ -218,6 +218,45 @@ Gemessen am ESP32-S3 (Draht GPIO38 → D7 mit 1 kHz, GPIO47 → D0):
 Außerdem: ohne Trigger, Abbruch beim Warten (0,01 s), Zeitablauf (0,8 s), zu schnell für den Tief-Modus (abgelehnt),
 veraltete Nummer (abgelehnt). Die schnelle Art bleibt gleich schnell (50 MHz: 38 Bilder in 3 s).
 
-Noch offen: Im Dauerlauf (Auto/Normal) lädt jede lange Aufnahme ganz (2 M ≈ 22 s je Bild); schneller wird es mit der
-Verdichtung und einer schnelleren Leitung (Schritt 4). Nachladen nur des sichtbaren Ausschnitts beim Zoomen und WLAN
-kommen später.
+Im Dauerlauf (Auto/Normal) lädt jede lange Aufnahme ganz; seit Schritt 4 (Abschnitt 16) dauert das meist 1–3 s.
+
+## 16. Schritt 4: schneller auslesen – umgesetzt und gemessen
+
+Zwei Hebel, beide nur beim Auslesen langer Aufnahmen (die schnelle Art bleibt unverändert):
+
+1. **Lauflänge je Stück.** `raw <id> <von> <anzahl> 1` schickt die Samples als Folge „Wert, Anzahl“: der Wert mit
+   1 oder 2 Byte, die Anzahl gleicher Samples als LEB128 (7 Bit je Byte, das höchste Bit heißt „es folgt noch ein
+   Byte“). Wäre das größer als roh, schickt die Firmware das Stück roh. Die Kopfzeile sagt es mit `"rle":0|1`; die
+   CRC-32 gilt immer für die ausgepackten Samples. Der PC macht die Stücke so groß, dass je Stück etwa gleich viele
+   Bytes über die Leitung gehen (höchstens 1 MB Samples) – ein Stopp wirkt also weiter schnell.
+2. **Schnellere Leitung.** `baud <n>` (115200–5000000, 0 = Grundeinstellung 921600) antwortet noch mit der alten
+   Baudrate und schaltet dann um. Erst wenn der PC auf der neuen Baudrate `0xE0 ok\n` schickt und „ok“ zurückkommt,
+   gilt sie (Handschlag, 0,5 s Zeit). Auf der schnellen Leitung führt die Firmware nur Erweiterungszeilen aus;
+   verstümmelte Bytes, ein SUMP-Reset oder 3 s Ruhe schalten sie auf 921600 zurück. Der PC schaltet nur für das
+   Auslesen um und danach zurück; geht etwas schief, bleibt er in dieser Verbindung bei 921600.
+
+`cap` meldet `"readout":2` und `"baudmax"`. Firmware mit `"readout":1` wird weiter roh mit 921600 gelesen.
+
+Gemessen am ESP32-S3 (CH343-Brücke, Draht GPIO38 → D7 mit 1 kHz, GPIO47 → D0 mit UART):
+
+| Baudrate | Ergebnis |
+|---|---|
+| 2 Mbaud | fehlerfrei, roh 190 KB/s (921600: 89 KB/s) |
+| 3 Mbaud | Handschlag klappt, längere Daten kommen verstümmelt an → nicht genutzt |
+
+| Aufnahme | ganz da (Schritt 3) | ganz da (Schritt 4) | Prüfung |
+|---|---|---|---|
+| 2 M bei 1 MHz, Vorlauf 1 M | 24 s | 2,6 s (Übersicht 2,3 s) | 3999 Flanken, Periode ±0, Trigger genau |
+| 2 M bei 4 MHz, Vorlauf 1 M | – | 1,1 s | Periode ±0, Trigger genau |
+| 2 M bei 25 MHz, Vorlauf 200 k | ≈ 22 s | 0,6 s | Trigger genau; 471 Byte über die Leitung |
+| 1 M bei 2 MHz | – | 0,9 s | Periode ±0, Trigger genau |
+
+Verdichtet und roh ausgelesen ergeben dieselben Daten (bei 10, 20 und 25 MHz verglichen). Abbruch gezielt geprüft,
+je 3×: sobald die Übersicht da ist und nach dem ersten Stück auf 2 Mbaud. Danach waren eine schnelle Aufnahme und eine
+lange (2 M bei 1 MHz: Trigger genau, Periode ±0) jedes Mal sauber. Die Umschaltung selbst lässt sich nicht abbrechen
+(höchstens 1–2 s), damit PC und Gerät nie auf verschiedenen Baudraten stehen bleiben.
+Gilt bei 25 MHz: Der S3 tastet in Wahrheit mit 26,67 MHz ab (160 MHz / 6), darum 26 666 statt 25 000 Samples je
+Periode; das Gerät meldet die echte Rate.
+
+Grenze: Ein Signal, das sich bei fast jedem Sample ändert, wird nicht kleiner; es geht roh mit 190 KB/s
+(2 M Samples ≈ 11 s). Noch offen: Nachladen nur des sichtbaren Ausschnitts beim Zoomen, Auslesen über WLAN.

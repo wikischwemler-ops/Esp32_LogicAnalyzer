@@ -100,4 +100,52 @@ public class ReadoutTests
         Assert.Equal((25e6, 1_250_000), TimeBase.Choose(5e-3, 2_000_000, rates, allowed: info.Allows)); // tief, höchstens 25 MHz
         Assert.Equal((2e6, 2_000_000), TimeBase.Choose(100e-3, 2_000_000, rates, allowed: info.Allows));
     }
+
+    [Fact]
+    public void Lauflaenge_hin_und_zurueck()
+    {
+        var rnd = new Random(1);
+        foreach (int bps in new[] { 1, 2 })
+        {
+            var data = new byte[50_000];
+            for (int i = 0; i < data.Length; i += bps) // lange und kurze Abschnitte, auch Läufe über 127 und 16383
+            {
+                int run = rnd.Next(4) == 0 ? rnd.Next(1, 40_000) : rnd.Next(1, 5);
+                byte v = (byte)rnd.Next(256);
+                for (int k = 0; k < run * bps && i + k < data.Length; k++) data[i + k] = v;
+                i += (run - 1) * bps;
+            }
+            var packed = SumpProtocol.RunLengthEncode(data, bps);
+            Assert.Equal(data, SumpProtocol.RunLengthDecode(packed, data.Length, bps));
+            Assert.Null(SumpProtocol.RunLengthDecode(packed, data.Length + bps, bps)); // zu kurz
+            Assert.Null(SumpProtocol.RunLengthDecode(packed[..^1], data.Length, bps)); // abgeschnitten
+        }
+    }
+
+    [Fact]
+    public async Task Ruhiges_Signal_kommt_verdichtet()
+    {
+        static ushort Calm(int i) => (ushort)((i / 1000 % 2) << 7 | i / 333 % 2); // Takt auf D7, langsamer Takt auf D0
+        var fake = new FakeSumpStream(8, Calm) { Readout = true, Level = 2 };
+        await using var dev = new SumpDevice(fake, "Test");
+        await dev.ConnectAsync(CancellationToken.None);
+        var cap = await dev.CaptureAsync(new CaptureSettings(1_000_000, 10e6, TriggerChannel: 7, PreTriggerSamples: 400_000), null, CancellationToken.None);
+        Assert.Equal(1_000_000, cap.Length);
+        Assert.Equal(400_000, cap.TriggerIndex);
+        for (int i = 0; i < cap.Length; i += 997) Assert.Equal(Calm(i), cap.Samples[i]);
+        Assert.True(fake.RawWireBytes < 1_000_000 / 10, $"{fake.RawWireBytes} Byte über die Leitung");
+        Assert.True(fake.RawRequests <= 8, $"{fake.RawRequests} Stücke"); // Stücke wachsen mit der Verdichtung
+    }
+
+    [Fact]
+    public async Task Dichtes_Signal_kommt_roh_und_gestoertes_Stueck_neu()
+    {
+        // jedes Sample anders: Lauflänge wäre größer, die Firmware schickt roh
+        var fake = new FakeSumpStream(16, i => (ushort)(i * 7919)) { Readout = true, Level = 2, CorruptChunks = 1 };
+        await using var dev = new SumpDevice(fake, "Test");
+        await dev.ConnectAsync(CancellationToken.None);
+        var cap = await dev.CaptureAsync(new CaptureSettings(300_000, 5e6), null, CancellationToken.None);
+        for (int i = 0; i < cap.Length; i += 331) Assert.Equal((ushort)(i * 7919), cap.Samples[i]);
+        Assert.Equal(300_000L * 2, fake.RawWireBytes - SumpDevice.ChunkBytes); // ein Stück doppelt (gestört)
+    }
 }

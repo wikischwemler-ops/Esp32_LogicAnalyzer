@@ -249,7 +249,7 @@ for data exactly `len` bytes follow):
 | `cap` | `readout`, fast memory (`fast8`/`fast16`), deep mode (`deep`, `deep8`/`deep16`, `rate8`/`rate16`), id of the held capture (`held`) |
 | `hold <samples> <pre> <wait_ms>` | before the SUMP arm: the next capture reports `{"done":1,"held":0/1,"id","n","rate","ch","pre"}`, or `{"done":0}` (no trigger, aborted) or `{"done":0,"err":…}` (not started). Pre-trigger also above 262 k samples, wait = trigger + capture duration |
 | `ovw <id> <from> <count> <columns>` | overview: per column the first value and a changed mask, header with `len` and `crc` |
-| `raw <id> <from> <count>` | samples in forward order, at most 256 KB, header with `len` and `crc` (CRC-32 as in zlib) |
+| `raw <id> <from> <count> [1]` | samples in forward order, at most 1 MB (step 3: 256 KB); with `1` run-length encoded (section 16), header with `len` and `crc` (CRC-32 as in zlib) |
 
 When the capture lies in the PSRAM ring (`held:1`) it stays there until a new deep capture writes the ring
 (`logic_analyzer_deep_generation`); `ovw`/`raw` with a stale `id` get `{"error":"range"}`. A fast capture (`held:0`)
@@ -273,5 +273,45 @@ Measured on the ESP32-S3 (wire GPIO38 → D7 with 1 kHz, GPIO47 → D0):
 Also: no trigger, abort while waiting (0.01 s), timeout (0.8 s), too fast for deep mode (refused), stale id (refused).
 The fast mode is as fast as before (50 MHz: 38 frames in 3 s).
 
-Still open: in continuous mode (Auto/Normal) every long capture is loaded completely (2 M ≈ 22 s per frame); this gets
-faster with compression and a faster link (step 4). Loading only the visible window when zooming, and Wi-Fi, come later.
+In continuous mode (Auto/Normal) every long capture is loaded completely; since step 4 (section 16) this usually takes 1–3 s.
+
+## 16. Step 4: faster read-out – implemented and measured
+
+Two levers, both only for reading out long captures (fast mode is unchanged):
+
+1. **Run-length encoding per block.** `raw <id> <from> <count> 1` sends the samples as pairs “value, count”: the
+   value with 1 or 2 bytes, the number of equal samples as LEB128 (7 bits per byte, the top bit means “another byte
+   follows”). If that would be larger than raw, the firmware sends the block raw. The header says which with
+   `"rle":0|1`; the CRC-32 always covers the unpacked samples. The PC sizes the blocks so that about the same number of
+   bytes goes over the link per block (at most 1 MB of samples), so Stop still acts quickly.
+2. **Faster link.** `baud <n>` (115200–5000000, 0 = default 921600) replies at the old baud rate and then switches.
+   The new rate only counts once the PC sends `0xE0 ok\n` at it and “ok” comes back (handshake, 0.5 s). On the fast
+   link the firmware only executes extension lines; garbled bytes, a SUMP reset or 3 s of silence switch it back to
+   921600. The PC switches only for the read-out and back afterwards; if anything goes wrong it stays at 921600 for
+   this connection.
+
+`cap` reports `"readout":2` and `"baudmax"`. Firmware with `"readout":1` is still read raw at 921600.
+
+Measured on the ESP32-S3 (CH343 bridge, wire GPIO38 → D7 at 1 kHz, GPIO47 → D0 with UART):
+
+| Baud rate | Result |
+|---|---|
+| 2 Mbaud | error-free, raw 190 KB/s (921600: 89 KB/s) |
+| 3 Mbaud | handshake works, longer data arrives garbled → not used |
+
+| Capture | complete (step 3) | complete (step 4) | Check |
+|---|---|---|---|
+| 2 M at 1 MHz, pre 1 M | 24 s | 2.6 s (overview 2.3 s) | 3999 edges, period ±0, trigger exact |
+| 2 M at 4 MHz, pre 1 M | – | 1.1 s | period ±0, trigger exact |
+| 2 M at 25 MHz, pre 200 k | ≈ 22 s | 0.6 s | trigger exact; 471 bytes over the link |
+| 1 M at 2 MHz | – | 0.9 s | period ±0, trigger exact |
+
+Compressed and raw read-out give the same data (compared at 10, 20 and 25 MHz). Cancelling was tested on purpose,
+3× each: as soon as the overview arrives and after the first block at 2 Mbaud. Afterwards a fast capture and a long
+one (2 M at 1 MHz: trigger exact, period ±0) were clean every time. The switch itself cannot be cancelled (at most
+1–2 s), so the PC and the device never stay on different baud rates.
+Note on 25 MHz: the S3 actually samples at 26.67 MHz (160 MHz / 6), hence 26,666 instead of 25,000 samples per
+period; the device reports the real rate.
+
+Limit: a signal that changes at almost every sample does not get smaller; it goes raw at 190 KB/s
+(2 M samples ≈ 11 s). Still open: loading only the visible window when zooming, read-out over Wi-Fi.

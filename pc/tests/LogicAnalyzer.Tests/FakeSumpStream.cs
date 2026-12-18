@@ -18,6 +18,10 @@ public sealed class FakeSumpStream(int channels, Func<int, ushort> sample) : Str
     public bool Readout { get; init; }
     public int FastMax { get; init; } = 100_000;
     public int DeepMax { get; init; } = 2_000_000;
+    /// <summary>Stufe des Auslesens: 1 = roh, 2 = Lauflänge (Firmware ab Schritt 4).</summary>
+    public int Level { get; init; } = 1;
+    /// <summary>Bytes, die beim Auslesen („raw“) über die Leitung gingen.</summary>
+    public long RawWireBytes { get; private set; }
     /// <summary>So viele der nächsten Stücke („raw“) kommen verfälscht an.</summary>
     public int CorruptChunks { get; set; }
     public int RawRequests { get; private set; }
@@ -100,7 +104,7 @@ public sealed class FakeSumpStream(int channels, Func<int, ushort> sample) : Str
         switch (a[0])
         {
             case "usb": Line("{\"device\":\"ESP32 Logic Analyzer\",\"name\":\"ESP32-LA-TEST\",\"serial\":\"0\",\"version\":\"0.4.0\",\"wifi\":\"off\",\"ssid\":\"\",\"ip\":\"\",\"dev\":0}"); break;
-            case "cap": Line($"{{\"readout\":1,\"fast8\":{FastMax},\"fast16\":{FastMax / 2},\"deep\":1,\"deep8\":{DeepMax},\"deep16\":{DeepMax / 2},\"rate8\":32000000,\"rate16\":16000000,\"held\":{Math.Max(_held, 0)}}}"); break;
+            case "cap": Line($"{{\"readout\":{Level},\"fast8\":{FastMax},\"fast16\":{FastMax / 2},\"deep\":1,\"deep8\":{DeepMax},\"deep16\":{DeepMax / 2},\"rate8\":32000000,\"rate16\":16000000,\"held\":{Math.Max(_held, 0)}}}"); break;
             case "hold":
                 ReadCount = int.Parse(a[1]);
                 _hold = int.Parse(a[2]);
@@ -130,8 +134,15 @@ public sealed class FakeSumpStream(int channels, Func<int, ushort> sample) : Str
                 }
                 var bytes = d.ToArray();
                 uint crc = LogicAnalyzer.Core.Devices.SumpProtocol.Crc32(bytes);
+                int rle = 0;
+                if (a[0] == "raw" && Level >= 2 && a.Length > 4 && a[4] == "1")
+                {
+                    var packed = LogicAnalyzer.Core.Devices.SumpProtocol.RunLengthEncode(bytes, Bps);
+                    if (packed.Length < bytes.Length) { bytes = packed; rle = 1; }
+                }
+                if (a[0] == "raw") RawWireBytes += bytes.Length;
                 if (a[0] == "raw" && CorruptChunks > 0) { CorruptChunks--; bytes[bytes.Length / 2] ^= 0x55; }
-                Line($"{{\"{a[0]}\":{cnt},\"len\":{bytes.Length},\"crc\":{crc}}}");
+                Line($"{{\"{a[0]}\":{cnt},\"len\":{bytes.Length},\"crc\":{crc},\"rle\":{rle}}}");
                 Enqueue(bytes);
                 break;
             }
