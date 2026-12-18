@@ -10,7 +10,7 @@ Stand: Version 0.1.1.
 - Ansicht mit Lineal, Zoom, Verschieben, Cursor, Trigger-Markierung, Dekoderzeilen
 - Dekoder UART, I²C, SPI; Kanäle werden beim Hinzufügen nach Namen vorgeschlagen
 - Speichern/Laden `.lacap`, VCD-Export
-- Startoptionen für Vorführung und Bilder: `--demo`, `--view von bis`, `--cursor a b`, `--snapshot bild.png` (Sekunden), `--export-vcd datei.vcd`
+- Startoptionen für Vorführung und Bilder: `--demo`, `--view von bis`, `--cursor a b`, `--snapshot bild.png` (Sekunden), `--run --wait s` (Bild aus dem Lauf nach s Sekunden), `--select a b`, `--trigger-text`/`--trigger-hex`, `--export-vcd datei.vcd`
 - README-Bilder aus `--demo` und einer echten Aufnahme erzeugt (`docs/images/`)
 - Gerät am COM-Port selbst finden (SUMP-Kennung „1ALS“, ab Firmware 0.2 mit Name, Seriennummer und Version) und im WLAN suchen
 - WLAN des ESP32-S3 über USB einrichten; über USB schaltet er sein WLAN ab; gedimmte Status-LED mit Farbe je Betriebsart

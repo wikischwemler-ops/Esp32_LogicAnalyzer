@@ -10,7 +10,7 @@ As of version 0.1.1.
 - View with ruler, zoom, panning, cursors, trigger marker, decoder rows
 - UART, I²C and SPI decoders; channels are suggested by name when adding one
 - Save/load `.lacap`, VCD export
-- Start options for demos and images: `--demo`, `--view from to`, `--cursor a b`, `--snapshot image.png` (seconds), `--export-vcd file.vcd`
+- Start options for demos and images: `--demo`, `--view from to`, `--cursor a b`, `--snapshot image.png` (seconds), `--run --wait s` (image from a live run after s seconds), `--select a b`, `--trigger-text`/`--trigger-hex`, `--export-vcd file.vcd`
 - README images generated from `--demo` and real captures (`docs/images/`)
 - Finds the device on the COM port by itself (SUMP ID “1ALS”, from firmware 0.2 with name, serial number and version) and searches for it in Wi-Fi
 - Set up the ESP32-S3's Wi-Fi over USB; over USB it switches its Wi-Fi off; dimmed status LED with one colour per mode

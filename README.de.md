@@ -89,8 +89,8 @@ Open-Source-Oberflächen für Logic Analyzer. Kein fremder Code, eigene Gestaltu
 ![Messcursor](docs/images/uart-cursor.png)
 *Zwei Cursor messen ein UART-Zeichen: 86,8 µs = 10 Bit bei 115200 Baud.*
 
-![Ganzer Satz vom ESP32](docs/images/esp32-satz.png)
-*Laufende Aufnahme vom normalen ESP32 (Testsignal der Firmware auf D0), Trigger auf die fallende Flanke: 8 Signale mit je einer punktierten Bezugslinie auf Low, die UART-Daten (115200 Baud) direkt unter D0.*
+![Ganzer Satz vom ESP32-S3](docs/images/esp32-satz.png)
+*Laufende Aufnahme vom ESP32-S3 (UART-Testsignal GPIO47 per Draht auf D0, Testtakt 1 kHz auf D7), Trigger auf die fallende Flanke mit 50 % Vorlauf: 8 Signale mit je einer punktierten Bezugslinie auf Low, die UART-Daten (115200 Baud) direkt unter D0.*
 
 ![Trigger auf eine Zeichenfolge](docs/images/esp32-board.png)
 *Dasselbe Signal mit Trigger „Text“ auf „packet 7“: Gezeigt wird nur noch dieses Paket, die Triggerlinie steht am Anfang der Zeichenfolge.*

@@ -69,7 +69,9 @@ public partial class MainWindow : Window
         HostBox.Text = _settings.Host;
         foreach (ComboBoxItem it in RepeatBox.Items)
             if ((string)it.Tag == _settings.DotCrossingMs.ToString()) RepeatBox.SelectedItem = it;
-        SetTriggerPosition(Math.Clamp(_settings.TriggerPosition, 0, 95));
+        // Autoscale ist beim Start an und legt den Trigger in die Mitte: dann auch 50 % Vorlauf aufnehmen, sonst bliebe
+        // die linke Bildhälfte leer (z. B. beim ersten Start mit dem Grundwert 10 %)
+        SetTriggerPosition(AutoscaleToggle.IsChecked == true ? 50 : Math.Clamp(_settings.TriggerPosition, 0, 95));
         View.ViewChanged += (_, _) => UpdateScrollBar();
         View.UserNavigated += (_, _) => AutoscaleToggle.IsChecked = false; // wer zoomt oder schiebt, will die Ansicht behalten
         View.WantsLonger += (_, _) => RecordLonger();

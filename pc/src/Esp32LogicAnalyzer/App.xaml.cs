@@ -47,6 +47,7 @@ public partial class App : Application
         if (e.Args.Contains("--no-focus")) w.ShowActivated = false;
         w.Show();
         string? snapshot = null;
+        double wait = 4; // Sekunden Lauf vor dem Bild (--run)
         (double, double)? view = null, cursor = null, select = null;
         var a = e.Args;
         for (int i = 0; i < a.Length; i++)
@@ -56,6 +57,7 @@ public partial class App : Application
             else if (a[i] == "--trigger-hex" && i + 1 < a.Length) w.SetTriggerText(a[++i], hex: true);
             else if (a[i] == "--select" && i + 2 < a.Length) select = (Num(a[++i]), Num(a[++i]));
             else if (a[i] == "--snapshot" && i + 1 < a.Length) snapshot = a[++i];
+            else if (a[i] == "--wait" && i + 1 < a.Length) wait = Num(a[++i]);
             else if (a[i] == "--export-vcd" && i + 1 < a.Length) w.ExportVcd(a[++i]);
             else if (a[i] == "--view" && i + 2 < a.Length) view = (Num(a[++i]), Num(a[++i]));
             else if (a[i] == "--cursor" && i + 2 < a.Length) cursor = (Num(a[++i]), Num(a[++i]));
@@ -71,7 +73,7 @@ public partial class App : Application
             if (snapshot == null) return;
             w.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, async () =>
             {
-                if (a.Contains("--run")) { w.StartRun(); await Task.Delay(4000); } // Bild aus dem laufenden Betrieb
+                if (a.Contains("--run")) { w.StartRun(); await Task.Delay(TimeSpan.FromSeconds(wait)); } // Bild aus dem laufenden Betrieb
                 SaveWindow(w, snapshot);
                 Shutdown();
             });

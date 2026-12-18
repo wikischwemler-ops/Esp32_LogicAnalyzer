@@ -40,8 +40,8 @@ Written in C# (WPF, .NET 10) in `pc/`, modelled on the well-known open-source lo
 ![Measuring cursors](docs/images/uart-cursor.png)
 *Two cursors measure one UART character: 86.8 µs = 10 bits at 115200 baud.*
 
-![Whole sentence from the ESP32](docs/images/esp32-satz.png)
-*Live capture from an ordinary ESP32 (test signal of the firmware on D0), trigger on the falling edge: 8 signals, each with a dotted reference line at low, and the UART data (115200 baud) directly below D0.*
+![Whole sentence from the ESP32-S3](docs/images/esp32-satz.png)
+*Live capture from the ESP32-S3 (UART test signal GPIO47 wired to D0, 1 kHz test clock on D7), trigger on the falling edge with 50 % pre-trigger: 8 signals, each with a dotted reference line at low, and the UART data (115200 baud) directly below D0.*
 
 ![Trigger on a character sequence](docs/images/esp32-board.png)
 *The same signal with the trigger set to “Text” and “packet 7”: only this packet is shown, and the trigger line marks the start of the sequence.*
