@@ -48,6 +48,7 @@ static int sump_readout_command(const char *line);
 static int hold_next = 0;          // nächstes Arm meldet sich mit Kopfzeile
 static int hold_timeout_ms = 0;    // Wartezeit dieser Aufnahme (Trigger + Aufnahmedauer)
 static int hold_pre = 0;           // Vorlauf dieser Aufnahme
+static uint32_t hoff_next = 0;     // Hold-off der nächsten Aufnahme in µs ("hoff"), gilt nur für sie
 static struct
 {
     uint8_t *buf;                  // erstes Sample (vorwärts), im PSRAM-Ring
@@ -101,6 +102,11 @@ static void sump_capture_and_send_samples()
         if (la_cfg.meashure_timeout != portMAX_DELAY && hold_timeout_ms > 0)
             la_cfg.meashure_timeout = pdMS_TO_TICKS(hold_timeout_ms) > 0 ? pdMS_TO_TICKS(hold_timeout_ms) : 1;
     }
+    la_cfg.trigger_holdoff_us = la_cfg.trigger_text_len > 0 ? 0 : hoff_next; // nur beim Flanken-Trigger
+    hoff_next = 0;
+    // SUMP ohne "hold" wartet sonst nur 1 s: die Sperrzeit und eine Wiederholung des Signals passen dann nicht hinein
+    if (la_cfg.trigger_holdoff_us > 0 && !hold_next && la_cfg.meashure_timeout != portMAX_DELAY)
+        la_cfg.meashure_timeout += pdMS_TO_TICKS(2 * (la_cfg.trigger_holdoff_us / 1000) + 1000);
     held.buf = NULL; // die vorige Aufnahme gilt nicht mehr
     int err = start_logic_analyzer(&la_cfg);
     if (err)
@@ -361,7 +367,7 @@ static int sump_readout_command(const char *line)
         logic_analyzer_deep_info_t d;
         logic_analyzer_deep_info(&d);
         char l[340];
-        snprintf(l, sizeof(l), "LA:{\"readout\":2,\"fast8\":%d,\"fast16\":%d,\"deep\":%d,\"deep8\":%lu,\"deep16\":%lu,\"rate8\":%d,\"rate16\":%d,\"held\":%lu,\"baudmax\":%d,\"deepmax8\":%lu,\"deepmax16\":%lu,\"ring\":%lu}\n",
+        snprintf(l, sizeof(l), "LA:{\"readout\":2,\"fast8\":%d,\"fast16\":%d,\"deep\":%d,\"deep8\":%lu,\"deep16\":%lu,\"rate8\":%d,\"rate16\":%d,\"held\":%lu,\"baudmax\":%d,\"deepmax8\":%lu,\"deepmax16\":%lu,\"ring\":%lu,\"hoff\":1}\n",
                  hw8.max_sample_cnt, hw16.max_sample_cnt, d.ready, (unsigned long)d.max_samples_8, (unsigned long)d.max_samples_16,
                  d.max_rate_8, d.max_rate_16, (unsigned long)(held_valid(held.id) ? held.id : 0),
 #ifdef LA_SERIAL_CAN_SET_BAUD
@@ -370,6 +376,16 @@ static int sump_readout_command(const char *line)
                  0,
 #endif
                  (unsigned long)d.ring_max_8, (unsigned long)d.ring_max_16, (unsigned long)d.ring_bytes);
+        sump_write_line(l);
+        return 1;
+    }
+    if (strncmp(line, "hoff ", 5) == 0)
+    {
+        // Hold-off (Sperrzeit) in µs für die nächste Aufnahme, höchstens 10 s
+        long us = atol(line + 5);
+        hoff_next = us > 0 ? (us > 10000000 ? 10000000 : (uint32_t)us) : 0;
+        char l[48];
+        snprintf(l, sizeof(l), "LA:{\"ok\":1,\"hoff\":%lu}\n", (unsigned long)hoff_next);
         sump_write_line(l);
         return 1;
     }
@@ -547,7 +563,10 @@ static void sump_cmd_parser(uint8_t cmdByte)
     case SUMP_RESET:
         logic_analyzer_abort_text_wait();
         if (!logic_analyzer_is_running())
+        {
+            hoff_next = 0;
             hold_next = 0; // "hold" ohne Arm verworfen: die nächste SUMP-Aufnahme (z. B. PulseView) bleibt ohne Kopfzeile
+        }
         break;
     case SUMP_SET_TEXT_BAUD:
         sump_getCmd4(cmd.u_cmd8);

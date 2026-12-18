@@ -28,6 +28,7 @@ Priority: **now** = version 1, **later** = afterwards.
 | F-AUF-003 | Start/stop button, progress in the status bar | The button reads “Stop” during a capture | D | now |
 | F-AUF-004 | Trigger on one channel: rising or falling edge, trigger time shown as a marker | SUMP mask and value are correct; marker visible | D | now |
 | F-AUF-005 | Rename channels, show and hide them | Name appears to the left of the trace | O | now |
+| F-AUF-006 | Hold-off as on an oscilloscope: do not trigger for this long after an edge (off, 100 µs … 1 s) | With packets, every screen starts at the start of a packet when packet < hold-off < gap between packets | V | now |
 
 ## View (ANS)
 

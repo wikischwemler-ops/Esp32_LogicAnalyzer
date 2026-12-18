@@ -29,6 +29,8 @@ public sealed class FakeSumpStream(int channels, Func<int, ushort> sample) : Str
     public int CorruptChunks { get; set; }
     public int RawRequests { get; private set; }
     public List<string> Lines { get; } = [];
+    /// <summary>Meldet „hoff“ in „cap“ (Firmware mit Hold-off).</summary>
+    public bool Holdoff { get; set; }
     private int _hold = -1, _held = -1, _heldN, _heldId;
 
     public override void Write(byte[] buffer, int offset, int count)
@@ -107,7 +109,8 @@ public sealed class FakeSumpStream(int channels, Func<int, ushort> sample) : Str
         switch (a[0])
         {
             case "usb": Line("{\"device\":\"ESP32 Logic Analyzer\",\"name\":\"ESP32-LA-TEST\",\"serial\":\"0\",\"version\":\"0.4.0\",\"wifi\":\"off\",\"ssid\":\"\",\"ip\":\"\",\"dev\":0}"); break;
-            case "cap": Line($"{{\"readout\":{Level},\"fast8\":{FastMax},\"fast16\":{FastMax / 2},\"deep\":1,\"deep8\":{DeepMax},\"deep16\":{DeepMax / 2},\"rate8\":32000000,\"rate16\":16000000,\"held\":{Math.Max(_held, 0)}{(DeepMaxRing > 0 ? $",\"deepmax8\":{DeepMaxRing},\"deepmax16\":{DeepMaxRing / 2}" : "")}}}"); break;
+            case "cap": Line($"{{\"readout\":{Level},\"fast8\":{FastMax},\"fast16\":{FastMax / 2},\"deep\":1,\"deep8\":{DeepMax},\"deep16\":{DeepMax / 2},\"rate8\":32000000,\"rate16\":16000000,\"held\":{Math.Max(_held, 0)}{(DeepMaxRing > 0 ? $",\"deepmax8\":{DeepMaxRing},\"deepmax16\":{DeepMaxRing / 2}" : "")}{(Holdoff ? ",\"hoff\":1" : "")}}}"); break;
+            case "hoff": Line($"{{\"ok\":1,\"hoff\":{a[1]}}}"); break;
             case "ring":
             {
                 int mb = int.Parse(a[1]);

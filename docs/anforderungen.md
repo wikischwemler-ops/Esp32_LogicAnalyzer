@@ -30,6 +30,7 @@ Priorität: **jetzt** = Version 1, **später** = danach.
 | F-AUF-003 | Start/Stopp-Knopf, Fortschritt in der Statuszeile | Während der Aufnahme ist der Knopf „Stopp“ | D | jetzt |
 | F-AUF-004 | Trigger auf einen Kanal: steigende oder fallende Flanke, Triggerzeitpunkt als Markierung | SUMP-Maske und -Wert stimmen; Markierung sichtbar | D | jetzt |
 | F-AUF-005 | Kanäle umbenennen und ein-/ausblenden | Name erscheint links an der Spur | O | jetzt |
+| F-AUF-006 | Hold-off wie am Oszilloskop: nach einer Flanke so lange nicht auslösen (aus, 100 µs … 1 s) | Bei Paketen beginnt jedes Bild am Paketanfang, wenn Paket < Hold-off < Abstand der Pakete | V | jetzt |
 
 ## Ansicht (ANS)
 

@@ -81,10 +81,13 @@ public partial class MainWindow : Window
         TriggerBox.SelectionChanged += (_, _) => SuggestEdge();
         TriggerText.Text = _appliedText = _settings.TriggerText;
         _fieldHex = _settings.TriggerHex;
+        foreach (ComboBoxItem it in HoldoffBox.Items)
+            if (double.Parse((string)it.Tag, System.Globalization.CultureInfo.InvariantCulture) == _settings.Holdoff) HoldoffBox.SelectedItem = it;
         EdgeBox.SelectionChanged += (_, _) =>
         {
             TextField.IsEnabled = TextMode;
             TextField.Opacity = TextMode ? 1 : 0.45;
+            UpdateHoldoffBox();
             if (TextMode) ConvertField(EdgeBox.SelectedIndex == 4);
         };
         TriggerText.LostKeyboardFocus += (_, _) => ApplyTriggerText();
@@ -93,7 +96,7 @@ public partial class MainWindow : Window
         AutoscaleToggle.Checked += (_, _) => { CenterTrigger(); View.ZoomActivity(); };
         View.TriggerMoved += (_, f) => MoveTrigger(f);
         View.AutoScaled += (_, perDiv) => AlignTimeBase(perDiv);
-        foreach (var box in new[] { TriggerBox, EdgeBox, PositionBox, TimeBox, SamplesBox })
+        foreach (var box in new[] { TriggerBox, EdgeBox, PositionBox, HoldoffBox, TimeBox, SamplesBox })
             box.SelectionChanged += (_, _) => _changed.TrySetResult();
         foreach (var mode in new[] { ModeAuto, ModeNormal, ModeSingle })
             mode.Checked += (_, _) => _changed.TrySetResult();
@@ -360,6 +363,7 @@ public partial class MainWindow : Window
             var info = await dev.ConnectAsync(ct);
             _device = dev; _deviceKey = key;
             FillLists(dev);
+            UpdateHoldoffBox();
             DeviceIdentity? ident = dev is FirstChannels { Inner: SumpDevice sd } ? sd.Identity
                 : _wifiFound.Values.Where(v => "ws:" + v.Ip == key).Select(v => v.Id).FirstOrDefault();
             if (ident != null && dev is FirstChannels { Inner: SumpDevice }) _portIds[key] = ident;
@@ -396,6 +400,9 @@ public partial class MainWindow : Window
 
     private int Memory => SamplesBox.SelectedItem is ComboBoxItem { Tag: int c } ? c : 20_000;
     private double TimePerDiv => TimeBox.SelectedItem is ComboBoxItem { Tag: double t } ? t : 2e-3;
+    /// <summary>Hold-off in Sekunden aus der Leiste (0 = aus).</summary>
+    private double Holdoff => HoldoffBox.SelectedItem is ComboBoxItem { Tag: string h }
+        ? double.Parse(h, System.Globalization.CultureInfo.InvariantCulture) : 0;
 
     /// <summary>Höchste Abtastrate und Sampleanzahl für diese Zeitbasis (Tief-Modus nur bis zu seiner Grenzrate).</summary>
     private (double Rate, int Count)? Choose(double perDiv, int memory) =>
@@ -862,8 +869,11 @@ public partial class MainWindow : Window
         // Über WLAN (Firmware 0.3) nur kurz auf den Trigger warten: so reagiert das Bild spätestens nach etwa 0,1 s.
         // Die Wartezeit muss die Aufnahme selbst (Vorlauf füllen, Nachlauf) mit abdecken.
         int waitMs = (int)Math.Max(100, count / rate * 1000 * 1.5 + 50);
+        double holdoff = TextMode ? 0 : Holdoff;
+        if (holdoff > 0) waitMs += (int)(holdoff * 2000) + 1000; // Sperrzeit und eine Wiederholung des Signals
         return new CaptureSettings(count, rate, trig, EdgeBox.SelectedIndex == 0, trig >= 0 ? 1 : 20,
-            PreTriggerSamples: (int)((long)count * percent / 100), TimeoutMs: waitMs, TriggerBoth: EdgeBox.SelectedIndex == 2)
+            PreTriggerSamples: (int)((long)count * percent / 100), TimeoutMs: waitMs, TriggerBoth: EdgeBox.SelectedIndex == 2,
+            HoldoffSeconds: holdoff)
         {
             // lange Aufnahme: die Übersicht sofort zeigen, während die Daten nachkommen
             Preview = c => { _window = null; Dispatcher.BeginInvoke(() => ShowPreview(c)); },
@@ -1161,6 +1171,31 @@ public partial class MainWindow : Window
         Status(TrF($"Gezeigt: {string.Join(", ", keep.Order().Select(c => $"D{c}"))} – alle wieder über „Kanäle ▾“"));
     }
 
+    /// <summary>Startoption --trigger: Flanken-Trigger auf einen Kanal.</summary>
+    public void SetEdgeTrigger(int ch, bool rising) => SetTrigger(Math.Clamp(ch, 0, TriggerBox.Items.Count - 2), rising);
+
+    /// <summary>
+    /// Hold-off nur, wo er wirkt: nicht beim Text-Trigger (der findet den Paketanfang selbst) und nicht an einem Gerät
+    /// ohne Hold-off (WLAN, ältere Firmware). Das Feld bleibt an seinem Platz, es wird nur gesperrt.
+    /// </summary>
+    private void UpdateHoldoffBox()
+    {
+        bool can = _device?.Info is not { Holdoff: false };
+        HoldoffBox.IsEnabled = !TextMode && can;
+        HoldoffBox.ToolTip = can ? Tr(HoldoffTip) : Tr("Dieses Gerät kann keinen Hold-off (erst ab Firmware mit Befehl „hoff“, nur über USB).");
+    }
+
+    private const string HoldoffTip = "Hold-off wie am Oszilloskop: Nach einer Flanke löst der Trigger so lange nicht aus. Etwas länger als ein Paket und kürzer als der Abstand bis zum nächsten wählen – dann beginnt jedes Bild am Paketanfang.";
+
+    /// <summary>Startoption --mode: Betriebsart auto, normal oder single.</summary>
+    public void SetMode(string mode) =>
+        (mode == "normal" ? ModeNormal : mode == "single" ? ModeSingle : ModeAuto).IsChecked = true;
+
+    /// <summary>Startoption --holdoff: der nächste Wert der Liste (Sekunden, 0 = aus).</summary>
+    public void SetHoldoff(double seconds) =>
+        HoldoffBox.SelectedItem = HoldoffBox.Items.Cast<ComboBoxItem>()
+            .MinBy(it => Math.Abs(double.Parse((string)it.Tag, System.Globalization.CultureInfo.InvariantCulture) - seconds));
+
     /// <summary>Trigger auf einen Kanal setzen; der Kanal bleibt sichtbar.</summary>
     private void SetTrigger(int ch, bool rising)
     {
@@ -1384,6 +1419,7 @@ public partial class MainWindow : Window
         if (SamplesBox.SelectedItem is ComboBoxItem { Tag: int c }) _settings.Samples = c;
         if (PositionBox.SelectedItem is ComboBoxItem { Tag: string pos }) _settings.TriggerPosition = int.Parse(pos);
         _settings.DotCrossingMs = RepeatMs;
+        _settings.Holdoff = Holdoff;
         _settings.TimePerDiv = TimePerDiv;
         _settings.TriggerText = TriggerText.Text;
         _settings.TriggerHex = _fieldHex;

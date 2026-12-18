@@ -14,6 +14,7 @@
 | F-AUF-001/002/004 | erfüllt (nachgebildetes Gerät) | Test `Aufnahme_kommt_in_richtiger_Reihenfolge` (Teiler 9 bei 10 MHz, Triggermaske D3, fallend) |
 | F-AUF-003 | erfüllt | Knopf wechselt auf „Stopp“ während der Aufnahme (App) |
 | F-AUF-005 | erfüllt | Kanalnamen im Demo, Umbenennen per Doppelklick/Rechtsklick |
+| F-AUF-006 | erfüllt | Test `Holdoff_geht_vor_dem_Start_ans_Geraet`; am ESP32-S3 UART-Paket an D0, fallende Flanke, 20 k Samples, 50 % Vorlauf: mit 50 und 200 ms Hold-off 24 von 24 Aufnahmen am Paketanfang, mit 1 ms (kürzer als das Paket) wie erwartet mitten im Paket |
 | F-ANS-001/002 | erfüllt | Bilder `images/*.png` |
 | F-ANS-003/004 | teilweise | Zoom-Bereich über `--view` geprüft (`images/i2c.png`); Mausrad und Ziehen noch von Hand prüfen |
 | F-ANS-005 | erfüllt | `images/uart-cursor.png`: Δt 87 µs, 1/Δt 11,494 kHz (eine UART-Bitzeit bei 115200 Baud = 8,68 µs × 10) |

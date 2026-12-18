@@ -13,6 +13,7 @@
 #include "hal/uart_ll.h"
 #include "soc/uart_periph.h"
 #include "esp_timer.h"
+#include "hal/gpio_ll.h"
 
 #define LA_TEXT_UART UART_NUM_2 // UART0 spricht mit dem PC, UART1 sendet das Testsignal
 #define LA_RING_TEXT_MAX 32
@@ -302,9 +303,13 @@ typedef struct
     int last_cnt;
     volatile int64_t eof_us;      // Zeitpunkt des letzten fertigen Deskriptors
     volatile uint32_t trig_us;    // Trigger so viele µs nach diesem Zeitpunkt
+    uint32_t holdoff_us;          // Hold-off: Sperrzeit nach der ersten Flanke (0 = aus)
+    volatile int hold_phase;      // 1 = auf die erste Flanke warten, 2 = Sperrzeit läuft, 0 = scharf
+    uint32_t hold_end_cnt;        // Zählerstand am Ende der Sperrzeit
 } la_ring_state_t;
 
 static la_ring_state_t ring;
+static esp_timer_handle_t hold_timer; // Hold-off: Ende der Sperrzeit
 static intr_handle_t text_isr_handle;
 static portMUX_TYPE ring_mux = portMUX_INITIALIZER_UNLOCKED;
 
@@ -340,6 +345,17 @@ static void IRAM_ATTR la_ll_ring_trigger_isr(void *arg)
 {
     if (!ring.armed || ring.triggered)
         return;
+    if (ring.hold_phase)
+    {
+        // Hold-off: die erste Flanke startet die Sperrzeit; bis zu ihrem Ende schweigt der Interrupt
+        if (ring.hold_phase == 1)
+        {
+            ring.hold_phase = 2;
+            gpio_intr_disable(ring.pin);
+            esp_timer_start_once(hold_timer, ring.holdoff_us);
+        }
+        return;
+    }
     ring.trig_cnt = ring.eof_cnt;
     ring.stop_at = ring.trig_cnt + 1 + ring.post_desc;
     ring.triggered = 1;
@@ -487,6 +503,9 @@ esp_err_t logic_analyzer_ll_init_ring_isr(TaskHandle_t task, int pin_trigger, in
 
 void logic_analyzer_ll_deinit_ring_isr(void)
 {
+    ring.hold_phase = 0;
+    if (hold_timer)
+        esp_timer_stop(hold_timer);
     I2S_ISR_DISABLE(in_done);
     la_ll_text_stop();
     gpio_intr_disable(ring.pin);
@@ -494,6 +513,39 @@ void logic_analyzer_ll_deinit_ring_isr(void)
     gpio_set_intr_type(ring.pin, GPIO_INTR_DISABLE);
     gpio_uninstall_isr_service(); // damit der schnelle Trigger (Hi-Level-Interrupt) wieder frei ist
     esp_intr_free(isr_handle);
+}
+
+// Hold-off: Ende der Sperrzeit (Task des esp_timer). Flanken währenddessen sind im GPIO gemerkt: löschen, dann scharf.
+static void la_ll_hold_end(void *arg)
+{
+    if (ring.hold_phase != 2 || !ring.armed || ring.triggered || ring.pin < 0)
+        return;
+    portENTER_CRITICAL(&ring_mux);
+    ring.hold_end_cnt = ring.eof_cnt;
+    portEXIT_CRITICAL(&ring_mux);
+    ring.hold_phase = 0;
+    if (ring.pin < 32)
+        gpio_ll_clear_intr_status(&GPIO, 1UL << ring.pin);
+    else
+        gpio_ll_clear_intr_status_high(&GPIO, 1UL << (ring.pin - 32));
+    gpio_intr_enable(ring.pin);
+}
+
+uint32_t logic_analyzer_ll_ring_hold_end(void)
+{
+    return ring.hold_end_cnt;
+}
+
+void logic_analyzer_ll_ring_holdoff(uint32_t us)
+{
+    if (us > 0 && hold_timer == NULL)
+    {
+        const esp_timer_create_args_t a = {.callback = la_ll_hold_end, .name = "la_hold"};
+        if (esp_timer_create(&a, &hold_timer) != ESP_OK)
+            hold_timer = NULL;
+    }
+    ring.holdoff_us = hold_timer ? us : 0;
+    ring.hold_phase = ring.holdoff_us > 0 && ring.text_len == 0 && ring.pin >= 0 ? 1 : 0;
 }
 
 const char *logic_analyzer_ll_ring_debug(void)

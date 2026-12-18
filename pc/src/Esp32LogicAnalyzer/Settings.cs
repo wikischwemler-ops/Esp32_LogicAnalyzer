@@ -13,6 +13,7 @@ internal sealed class Settings
     public int Samples { get; set; } = 100_000;
     public string? Folder { get; set; }
     public int TriggerPosition { get; set; } = 10; // Vorlauf in Prozent
+    public double Holdoff { get; set; } // Hold-off in Sekunden, 0 = aus
     public string TriggerText { get; set; } = ""; // Zeichenfolge für den Text-Trigger
     public bool TriggerHex { get; set; } // die Zeichenfolge ist als Hex geschrieben
     public int DotCrossingMs { get; set; } = 100_000; // so lange braucht der Punkt einmal übers Bild, gleich bei jeder Zeitbasis

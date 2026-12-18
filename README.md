@@ -41,7 +41,7 @@ Written in C# (WPF, .NET 10) in `pc/`, modelled on the well-known open-source lo
 *Two cursors measure one UART character: 86.8 µs = 10 bits at 115200 baud. Their times are in the ruler too.*
 
 ![Whole sentence from the ESP32-S3](docs/images/esp32-satz.png)
-*Live capture from the ESP32-S3 (UART test signal GPIO47 wired to D0, 1 kHz test clock on D7), trigger on the falling edge with 50 % pre-trigger: 8 signals, each with a dotted reference line at low, and the UART data (115200 baud) directly below D0.*
+*Live capture from the ESP32-S3 (UART test signal GPIO47 wired to D0, 1 kHz test clock on D7), trigger on the falling edge with 50 % pre-trigger and 50 ms hold-off, so every screen starts with the “H” of the packet: 8 signals, each with a dotted reference line at low, and the UART data (115200 baud) directly below D0.*
 
 ![Trigger on a character sequence](docs/images/esp32-board.png)
 *The same signal with the trigger set to “Text” and “packet 7”: only this packet is shown, and the trigger line marks the start of the sequence.*
@@ -61,6 +61,7 @@ Written in C# (WPF, .NET 10) in `pc/`, modelled on the well-known open-source lo
 
 ### Triggering
 - **Edge:** rising or falling, on one channel. The **trigger position** puts 0–90 % of the capture before the trigger. The time axis counts from the trigger (red line marked “T”).
+- **Hold-off:** as on an oscilloscope: after an edge the trigger does not fire for this long. For packets (UART, I²C, SPI) choose a little longer than one packet and shorter than the gap to the next one; then every screen starts at the beginning of a packet. Example: the UART test packet takes 2.7 ms and comes every 500 ms, so 10–250 ms works, e.g. 50 ms. Too short: the trigger lands inside a packet and the picture jumps. Too long: packets are skipped.
 - **Text or hex:** choose “Text” or “Hex” in the trigger menu, type the sequence and press Enter (32 characters at most).
   - Text: `rld`, also `\r`, `\n` and `\x41`; case matters.
   - Hex: `72 6C 64`. Switching between the two converts the input.
@@ -149,7 +150,7 @@ The result is `artifacts\installer\Esp32LogicAnalyzer-Setup-<version>.exe`. It i
 | `packaging/`, `tools/` | Installer and build scripts |
 | `docs/en/` | [Requirements](docs/en/requirements.md), [test evidence](docs/en/evidence.md), [open questions](docs/en/open-questions.md), [status](docs/en/status.md), [memory architecture](docs/en/memory-architecture.md) |
 
-Our changes in `logic_analyzer/`, to watch for conflicts when updating: samples before the trigger and the text trigger for the ESP32 (`logic_analyzer_hal/esp32/logic_analyzer_ll.c`, `logic_analyzer_hal/logic_analyzer_hal.c`), pre-trigger ring and deep mode for the ESP32-S3 (`logic_analyzer_hal/esp32s3/logic_analyzer_ll.c`, `logic_analyzer_hal/logic_analyzer_hal.c`, `include/logic_analyzer_hal.h`), and the additional SUMP commands with the firmware ID `0.04-text-pre` plus the read-out commands `cap`, `hold`, `ovw`, `raw` (`logic_analyzer_sump/logic_analyzer_sump.c`).
+Our changes in `logic_analyzer/`, to watch for conflicts when updating: samples before the trigger and the text trigger for the ESP32 (`logic_analyzer_hal/esp32/logic_analyzer_ll.c`, `logic_analyzer_hal/logic_analyzer_hal.c`), pre-trigger ring and deep mode for the ESP32-S3 (`logic_analyzer_hal/esp32s3/logic_analyzer_ll.c`, `logic_analyzer_hal/logic_analyzer_hal.c`, `include/logic_analyzer_hal.h`), and the additional SUMP commands with the firmware ID `0.04-text-pre` plus the read-out commands `cap`, `hold`, `ovw`, `raw`, `ring` and the hold-off `hoff` (`logic_analyzer_sump/logic_analyzer_sump.c`).
 ```
 git remote add upstream-okhome https://github.com/ok-home/logic_analyzer.git
 git subtree pull --prefix=logic_analyzer upstream-okhome master --squash

@@ -5,7 +5,7 @@
 Stand: PC-Programm 0.1.1 (letztes Release), Firmware 0.4.0.
 
 ## Fertig
-- Projektmappe `pc/Esp32LogicAnalyzer.slnx`: Kern (`LogicAnalyzer.Core`), App (`Esp32LogicAnalyzer`, WPF), Tests (xUnit, 94 grün)
+- Projektmappe `pc/Esp32LogicAnalyzer.slnx`: Kern (`LogicAnalyzer.Core`), App (`Esp32LogicAnalyzer`, WPF), Tests (xUnit, 95 grün)
 - Geräte: Demo, SUMP über COM, Websocket über WLAN
 - Ansicht mit Lineal, Zoom, Verschieben, Cursor (Zeiten auch im Lineal), Trigger-Markierung, Dekoderzeilen
 - Dekoder UART, I²C, SPI; Kanäle werden beim Hinzufügen nach Namen vorgeschlagen
@@ -30,6 +30,8 @@ Stand: PC-Programm 0.1.1 (letztes Release), Firmware 0.4.0.
 - Verstümmelte erste Zeichen nach getriggerter Aufnahme: in 78 Aufnahmen am S3 (fallende/steigende Flanke, Vorlauf 0–50 %, 1–10 MHz, Tief-Modus 2 M, Text-Trigger) nicht mehr aufgetreten, jedes Zeichen richtig
 - ESP32-S3: Tief-Modus bis 5 Mio. Samples: die App vergrößert den PSRAM-Ring bei Bedarf auf bis zu 5 MB
 - ESP32-S3: Testsignale I²C/SPI/PWM/UART auf freien Pins im Entwicklermodus (im Gerät gespeichert, `dev 0|1`)
+- Hold-off wie am Oszilloskop (Feld „Hold-off“ neben der Trigger-Position, Befehl `hoff`): die erste Flanke nach dem Scharfschalten startet die Sperrzeit, ausgelöst wird auf die erste Flanke danach. Am S3 mit dem UART-Paket (2,7 ms, alle 500 ms) bei 50 und 200 ms Hold-off 24 von 24 Aufnahmen am Paketanfang; ohne Hold-off meist mitten im Paket. Dabei behoben: der schnelle Ring war bei 50 % Vorlauf um einen Block zu knapp
+- Startoptionen `--trigger <kanal> rise|fall`, `--holdoff <s>` und `--mode auto|normal|single`; Auto mit 0,2 und 0,5 s und Normal mit 50 ms Hold-off am S3 geprüft, jedes Bild am Paketanfang. Kann das Gerät keinen Hold-off (WLAN, ältere Firmware), ist das Feld gesperrt
 
 ## Offen
 Reihenfolge: erst Oberfläche und USB, danach WLAN.

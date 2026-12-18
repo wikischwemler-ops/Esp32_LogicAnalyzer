@@ -120,6 +120,7 @@ public sealed class SumpDevice : ILogicDevice
                 DeepSamples = c.Deep, DeepMaxRate = c.DeepRate, Readout = true,
             };
         if (cap != null && ParseCap(cap, channels) is { } now) _deepNow = now.DeepNow;
+        if (cap != null && ParseHoldoff(cap)) Info = Info with { Holdoff = true };
         // ab Auslesen Stufe 2: Lauflänge und schnellere Leitung beim Auslesen (nur über einen echten COM-Port)
         if (Info.Readout && cap != null && ParseLevel(cap) is { } lv)
         {
@@ -194,6 +195,26 @@ public sealed class SumpDevice : ILogicDevice
         catch (Exception e) when (e is System.Text.Json.JsonException or InvalidOperationException or FormatException) { return null; }
     }
 
+    /// <summary>Kann das Gerät Hold-off („hoff“ in der Antwort auf „cap“)?</summary>
+    public static bool ParseHoldoff(string json)
+    {
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(json);
+            return doc.RootElement.TryGetProperty("hoff", out var h) && h.GetInt32() == 1;
+        }
+        catch (Exception e) when (e is System.Text.Json.JsonException or InvalidOperationException or FormatException) { return false; }
+    }
+
+    /// <summary>Hold-off in µs, den das Gerät für diese Aufnahme bekommt (0 = keiner). Nur beim Flanken-Trigger;
+    /// die Firmware hält ihn höchstens 10 s.</summary>
+    public static int HoldoffUs(CaptureSettings s, DeviceInfo info) =>
+        info.Holdoff && s.TriggerChannel >= 0 && s.Text == null && s.HoldoffSeconds > 0
+            ? (int)Math.Clamp(Math.Round(s.HoldoffSeconds * 1e6), 1, 10_000_000) : 0;
+
+    /// <summary>Zusätzliche Wartezeit für den Hold-off: die Sperrzeit und dazu eine Wiederholung des Signals.</summary>
+    private static int HoldoffWaitMs(int us) => us > 0 ? 2 * (us / 1000) + 1000 : 0;
+
     /// <summary>Stufe des Auslesens (1 = roh, 2 = Lauflänge und Baudrate umschaltbar) und höchste Baudrate.</summary>
     public static (int Level, int BaudMax)? ParseLevel(string json)
     {
@@ -243,13 +264,18 @@ public sealed class SumpDevice : ILogicDevice
         if (info.Readout) return CaptureHeld(s, info, progress, ct);
         int count = SumpProtocol.AlignCount(s.SampleCount);
         if (!info.PreTrigger) s = s with { PreTriggerSamples = 0 }; // ältere Firmware: Trigger immer am Anfang
+        int hoff = HoldoffUs(s, info);
+        if (hoff > 0 && s.PreTriggerSamples < 4) s = s with { PreTriggerSamples = 4 }; // Hold-off geht nur mit Vorlauf
         foreach (var cmd in SumpProtocol.CaptureCommands(s with { SampleCount = count }, info.Channels, info.TextTrigger))
+        {
+            if (hoff > 0 && cmd is [SumpProtocol.Arm]) ExtLine($"hoff {hoff}", TimeSpan.FromSeconds(1), ct);
             Write(cmd);
+        }
         progress?.Report(s.TriggerChannel >= 0 ? Tr("Warte auf Trigger …") : Tr("Nehme auf …"));
 
         int bps = info.Channels > 8 ? 2 : 1;
         // Wartezeit auf den Trigger + Übertragung (10 Bit je Byte)
-        var budget = TimeSpan.FromSeconds(s.TimeoutSeconds + 0.5 + count * bps * 10.0 / DefaultBaud * 2);
+        var budget = TimeSpan.FromSeconds(s.TimeoutSeconds + 0.5 + count * bps * 10.0 / DefaultBaud * 2 + HoldoffWaitMs(hoff) / 1000.0);
         var raw = ReadExact(count * bps, budget, ct, n => progress?.Report(TrF($"Empfange {n * 100L / (count * bps)} %")));
         var samples = SumpProtocol.UnpackReversed(raw, info.Channels, count);
         double rate = SumpProtocol.RateFromDivider(SumpProtocol.Divider(s.SampleRate));
@@ -265,16 +291,19 @@ public sealed class SumpDevice : ILogicDevice
     private Capture CaptureHeld(CaptureSettings s, DeviceInfo info, IProgress<string>? progress, CancellationToken ct)
     {
         int count = SumpProtocol.AlignCount(s.SampleCount);
+        int hoff = HoldoffUs(s, info);
+        if (hoff > 0 && s.PreTriggerSamples < 4) s = s with { PreTriggerSamples = 4 }; // Hold-off geht nur mit Vorlauf
         int pre = s.TriggerChannel >= 0 ? SumpProtocol.PreTrigger(count, s.PreTriggerSamples) : 0;
         var cmds = SumpProtocol.CaptureCommands(s with { SampleCount = count }, info.Channels, info.TextTrigger);
         foreach (var cmd in cmds.Take(cmds.Count - 1)) Write(cmd); // alles bis vor „Arm“
         double rate = SumpProtocol.RateFromDivider(SumpProtocol.Divider(s.SampleRate));
         double duration = count / rate;
         // Die Firmware wartet auf den Trigger und auf die ganze Aufnahme
-        int waitMs = (int)Math.Min(int.MaxValue / 2, (s.TriggerChannel >= 0 ? s.TimeoutSeconds * 1000.0 : 1000) + duration * 1200 + 300);
+        int waitMs = (int)Math.Min(int.MaxValue / 2, (s.TriggerChannel >= 0 ? s.TimeoutSeconds * 1000.0 : 1000) + duration * 1200 + 300 + HoldoffWaitMs(hoff));
         EnsureRing(count, info, ct);
         var ok = ExtLine($"hold {count} {pre} {waitMs}", TimeSpan.FromSeconds(2), ct);
         if (!ok.TryGetProperty("ok", out var okv) || okv.GetInt32() != 1) throw new DeviceException(Tr("Das Gerät nimmt die Aufnahme nicht an"));
+        if (hoff > 0) ExtLine($"hoff {hoff}", TimeSpan.FromSeconds(1), ct); // gilt nur für diese Aufnahme
         Write([SumpProtocol.Arm]);
         progress?.Report(s.TriggerChannel >= 0 ? Tr("Warte auf Trigger …") : Tr("Nehme auf …"));
         // Text-Trigger: die Firmware wartet ohne Grenze, der PC bricht ab

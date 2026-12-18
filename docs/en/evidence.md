@@ -16,6 +16,7 @@ The test names are German because they are named that way in the source code.
 | F-AUF-001/002/004 | met (simulated device) | Test `Aufnahme_kommt_in_richtiger_Reihenfolge` (divider 9 at 10 MHz, trigger mask D3, falling) |
 | F-AUF-003 | met | Button changes to “Stop” during a capture (app) |
 | F-AUF-005 | met | Channel names in the demo, renaming by double-click/right-click |
+| F-AUF-006 | met | Test `Holdoff_geht_vor_dem_Start_ans_Geraet`; on the ESP32-S3, UART packet on D0, falling edge, 20 k samples, 50 % pre-trigger: with 50 and 200 ms hold-off 24 of 24 captures at the start of the packet, with 1 ms (shorter than the packet) in the middle of the packet as expected |
 | F-ANS-001/002 | met | Images `images/*.png` |
 | F-ANS-003/004 | partly | Zoom range checked with `--view` (`images/i2c.png`); mouse wheel and dragging still to be checked by hand |
 | F-ANS-005 | met | `images/uart-cursor.png`: Δt 87 µs, 1/Δt 11.494 kHz (one UART character at 115200 baud = 8.68 µs × 10) |

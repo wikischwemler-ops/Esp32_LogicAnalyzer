@@ -37,6 +37,7 @@ extern "C"
         int trigger_text_len;                  // Text-Trigger: Länge der Zeichenfolge, 0 = Trigger auf Flanke (nur mit Vorlauf)
         int trigger_text_baud;                 // Baudrate der UART-Leitung pin_trigger (8N1, Ruhepegel high)
         uint8_t trigger_text[LA_TRIGGER_TEXT_MAX];
+        uint32_t trigger_holdoff_us;           // Hold-off: nach einer Flanke so lange nicht auslösen (0 = aus; nur mit Vorlauf oder Tief-Modus)
     } logic_analyzer_config_t;
 
     /**
