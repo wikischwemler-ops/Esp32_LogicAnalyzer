@@ -709,4 +709,12 @@ public class SprachTests
         Assert.Equal("Waiting for trigger on D10 …", Loc.TrF($"Warte auf Trigger an D{10} …"));
         Assert.Equal("1.5 ms", Units.Time(1.5e-3));
     }
+
+    [Fact] // ab 0.04 bricht Reset das Warten auf den Trigger ab, das Programm startet dann sofort neu
+    public void FirmwareVersionAusKennung()
+    {
+        Assert.Equal(0.04, SumpDevice.FirmwareVersion("0.04-text-pre"), 6);
+        Assert.Equal(0.02, SumpDevice.FirmwareVersion("0.02-text-pre"), 6);
+        Assert.Equal(0, SumpDevice.FirmwareVersion("unbekannt"));
+    }
 }

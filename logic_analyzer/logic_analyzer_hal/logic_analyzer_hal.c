@@ -30,6 +30,7 @@ static la_frame_t la_frame = {
     .dma = NULL};
 
 static TaskHandle_t logic_analyzer_task_handle = 0; // main task handle
+static volatile int la_abort = 0;                    // PC hat gestoppt: Warten beenden
 static volatile int logic_analyzer_started = 0;              // flag start dma
 
 #include <stdio.h>
@@ -344,7 +345,15 @@ static void logic_analyzer_task(void *arg)
 
     while (1)
     {
-        noTimeout = ulTaskNotifyTake(pdFALSE, cfg->meashure_timeout); // portMAX_DELAY
+        // in kurzen Stücken warten, damit ein Stopp vom PC (la_abort) schnell wirkt
+        TickType_t waited = 0;
+        const TickType_t slice = pdMS_TO_TICKS(20) > 0 ? pdMS_TO_TICKS(20) : 1;
+        while (!(noTimeout = ulTaskNotifyTake(pdFALSE, slice)))
+        {
+            waited += slice;
+            if (la_abort || (cfg->meashure_timeout != portMAX_DELAY && waited >= cfg->meashure_timeout))
+                break;
+        }
         if (noTimeout)                                                // dma data ready
         {
             // dma data ready
@@ -413,12 +422,11 @@ void logic_analyzer_warmup(void)
     logic_analyzer_ll_warmup();
 #endif
 }
+// SUMP-Reset vom PC (Stopp): das Warten auf Trigger, Zeichenfolge oder Daten endet beim nächsten Nachsehen
+// (alle 20 ms) wie bei einer Zeitüberschreitung, ohne zu senden. Werden die Daten schon gesendet, laufen sie fertig.
 void logic_analyzer_abort_text_wait(void)
 {
-#ifdef LA_RING
-    if (logic_analyzer_started && la_ring.active && la_ring.text && !logic_analyzer_ll_ring_triggered())
-        xTaskAbortDelay(logic_analyzer_task_handle); // die Task räumt selbst auf wie bei Timeout
-#endif
+    la_abort = 1;
 }
 /**
  * @brief Start logic analyzer
@@ -467,6 +475,7 @@ esp_err_t start_logic_analyzer(logic_analyzer_config_t *config)
         return ESP_ERR_INVALID_STATE;
     }
     logic_analyzer_started = 1;
+    la_abort = 0;
     // check cb pointer
     if (config->logic_analyzer_cb == NULL)
     {

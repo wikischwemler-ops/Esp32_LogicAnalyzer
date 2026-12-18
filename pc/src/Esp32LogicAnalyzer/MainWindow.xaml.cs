@@ -425,9 +425,24 @@ public partial class MainWindow : Window
 
     // ---------- Aufnahme ----------
 
+    private bool _restartAfterStop; // während des Stoppens wieder „Start“ gedrückt: gleich danach neu starten
+
     private async void Run_Click(object sender, RoutedEventArgs e)
     {
-        if (_runCts != null) { _runCts.Cancel(); return; }
+        if (_runCts != null)
+        {
+            if (!_runCts.IsCancellationRequested)
+            {
+                // Stopp wirkt sofort sichtbar; der Lauf endet im Hintergrund (höchstens ein paar 100 ms)
+                _runCts.Cancel();
+                _restartAfterStop = false;
+            }
+            else _restartAfterStop = !_restartAfterStop; // Start vorgemerkt, nochmal Drücken nimmt es zurück
+            RunButton.Tag = _restartAfterStop ? "run" : null;
+            RunButton.Content = _restartAfterStop ? Tr("■ Stopp") : Tr("▶ Start");
+            return;
+        }
+        _restartAfterStop = false;
         _runCts = new CancellationTokenSource();
         var ct = _runCts.Token;
         RunButton.Content = Tr("■ Stopp");
@@ -492,6 +507,11 @@ public partial class MainWindow : Window
             _runCts?.Dispose(); _runCts = null;
             RunButton.Tag = null;
             RunButton.Content = Tr("▶ Start");
+            if (_restartAfterStop)
+            {
+                _restartAfterStop = false;
+                _ = Dispatcher.BeginInvoke(StartRun);
+            }
         }
     }
 

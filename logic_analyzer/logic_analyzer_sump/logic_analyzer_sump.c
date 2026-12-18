@@ -314,7 +314,7 @@ static void sump_get_metadata()
     /* firmware version */
     sump_writeByte((uint8_t)0x02);
 #if defined(CONFIG_IDF_TARGET_ESP32) || defined(CONFIG_IDF_TARGET_ESP32S3)
-    sump_write_data((uint8_t *)"0.03-text-pre", 14); // "-pre": kann Vorlauf (delayCount < readCount), "-text": Text-Trigger
+    sump_write_data((uint8_t *)"0.04-text-pre", 14); // "-pre": kann Vorlauf (delayCount < readCount), "-text": Text-Trigger; ab 0.04 bricht Reset jedes Warten ab
 #else
     sump_write_data((uint8_t *)"0.00", 5);
 #endif
