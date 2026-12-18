@@ -55,6 +55,9 @@ public partial class App : Application
             if (a[i] == "--demo") w.LoadDemoSession();
             else if (a[i] == "--trigger-text" && i + 1 < a.Length) w.SetTriggerText(a[++i], hex: false);
             else if (a[i] == "--trigger-hex" && i + 1 < a.Length) w.SetTriggerText(a[++i], hex: true);
+            else if (a[i] == "--trigger" && i + 2 < a.Length) w.SetEdgeTrigger((int)Num(a[++i]), a[++i] != "fall");
+            else if (a[i] == "--holdoff" && i + 1 < a.Length) w.SetHoldoff(Num(a[++i]));
+            else if (a[i] == "--mode" && i + 1 < a.Length) w.SetMode(a[++i]);
             else if (a[i] == "--select" && i + 2 < a.Length) select = (Num(a[++i]), Num(a[++i]));
             else if (a[i] == "--snapshot" && i + 1 < a.Length) snapshot = a[++i];
             else if (a[i] == "--wait" && i + 1 < a.Length) wait = Num(a[++i]);

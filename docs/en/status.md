@@ -5,7 +5,7 @@
 As of PC app 0.1.1 (latest release), firmware 0.4.0.
 
 ## Done
-- Solution `pc/Esp32LogicAnalyzer.slnx`: core (`LogicAnalyzer.Core`), app (`Esp32LogicAnalyzer`, WPF), tests (xUnit, 94 passing)
+- Solution `pc/Esp32LogicAnalyzer.slnx`: core (`LogicAnalyzer.Core`), app (`Esp32LogicAnalyzer`, WPF), tests (xUnit, 95 passing)
 - Devices: demo, SUMP over COM, websocket over Wi-Fi
 - View with ruler, zoom, panning, cursors (times also in the ruler), trigger marker, decoder rows
 - UART, I²C and SPI decoders; channels are suggested by name when adding one
@@ -30,6 +30,8 @@ As of PC app 0.1.1 (latest release), firmware 0.4.0.
 - Garbled first characters after a triggered capture: did not occur again in 78 captures on the S3 (falling/rising edge, pre-trigger 0–50 %, 1–10 MHz, deep mode 2 M, text trigger), every character correct
 - ESP32-S3: deep mode up to 5 million samples: the app enlarges the PSRAM ring to up to 5 MB when needed
 - ESP32-S3: test signals I²C/SPI/PWM/UART on free pins in developer mode (stored in the device, `dev 0|1`)
+- Hold-off as on an oscilloscope (“Hold-off” box next to the trigger position, command `hoff`): the first edge after arming starts the hold-off time, the trigger fires on the first edge after it. On the S3 with the UART packet (2.7 ms, every 500 ms), 50 and 200 ms hold-off gave 24 of 24 captures at the start of the packet; without hold-off mostly in the middle of a packet. Fixed along the way: the fast ring was one block too small at 50 % pre-trigger
+- Start options `--trigger <channel> rise|fall`, `--holdoff <s>` and `--mode auto|normal|single`; Auto with 0.2 and 0.5 s and Normal with 50 ms hold-off tested on the S3, every screen at the start of a packet. If the device has no hold-off (Wi-Fi, older firmware), the box is disabled
 
 ## Open
 Order: interface and USB first, Wi-Fi afterwards.

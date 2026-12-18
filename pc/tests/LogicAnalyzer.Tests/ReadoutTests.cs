@@ -233,4 +233,25 @@ public class ReadoutTests
         await dev.CaptureAsync(new CaptureSettings(3_000_000, 10e6), null, CancellationToken.None);
         Assert.Single(fake.RingRequests); // großer Ring bleibt
     }
+
+    [Fact]
+    public async Task Holdoff_geht_vor_dem_Start_ans_Geraet()
+    {
+        var fake = new FakeSumpStream(8, Signal) { Readout = true, Level = 2, Holdoff = true };
+        await using var dev = new SumpDevice(fake, "Test");
+        var info = await dev.ConnectAsync(CancellationToken.None);
+        Assert.True(info.Holdoff);
+        // Flanken-Trigger mit 50 ms Hold-off und ohne Vorlauf: „hoff“ kommt nach „hold“, der Vorlauf wird mindestens 4
+        await dev.CaptureAsync(new CaptureSettings(100_000, 1e6, TriggerChannel: 0, HoldoffSeconds: 0.05), null, CancellationToken.None);
+        int hold = fake.Lines.FindLastIndex(l => l.StartsWith("hold "));
+        Assert.Equal("hoff 50000", fake.Lines[hold + 1]);
+        Assert.Equal("4", fake.Lines[hold].Split(' ')[2]);
+        // ohne Trigger, beim Text-Trigger und ohne Hold-off geht nichts ans Gerät
+        fake.Lines.Clear();
+        await dev.CaptureAsync(new CaptureSettings(100_000, 1e6, HoldoffSeconds: 0.05), null, CancellationToken.None);
+        await dev.CaptureAsync(new CaptureSettings(100_000, 1e6, TriggerChannel: 0), null, CancellationToken.None);
+        Assert.DoesNotContain(fake.Lines, l => l.StartsWith("hoff"));
+        Assert.Equal(0, SumpDevice.HoldoffUs(new CaptureSettings(1, 1, 0, Text: new TextTrigger(0, 115200, [0x48]), HoldoffSeconds: 0.05), info));
+        Assert.Equal(10_000_000, SumpDevice.HoldoffUs(new CaptureSettings(1, 1, 0, HoldoffSeconds: 60), info));
+    }
 }

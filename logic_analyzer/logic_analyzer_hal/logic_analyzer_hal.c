@@ -63,8 +63,15 @@ typedef struct
     int bps;          // Bytes je Sample (8 Kanäle = 1, 16 Kanäle = 2)
     int any;          // 1 = beide Flanken
     int immediate;    // 1 = ohne Trigger (nur Tief-Modus): Aufnahme beginnt beim Start
+    int hold;         // 1 = Hold-off an: die Flanke erst nach dem Ende der Sperrzeit suchen
 } la_ring_t;
 static la_ring_t la_ring = {0};
+
+// Hold-off an (nicht beim Text-Trigger und nicht ohne Trigger)
+static int hold_on(const logic_analyzer_config_t *c, int off)
+{
+    return !off && c->pin_trigger >= 0 && c->trigger_holdoff_us > 0;
+}
 
 static void reverse8(uint8_t *a, int i, int j)
 {
@@ -124,6 +131,7 @@ static int ring_extract(uint8_t *buf, uint32_t *win)
         to = from; // keine Flanke suchen
     }
     int found = 0;
+    uint32_t he = 0; // Ende der Sperrzeit (Hold-off), 0 = keine
     if (!la_ring.text && !la_ring.immediate)
     {
         // Der Interrupt kann im WLAN-Betrieb spät kommen. Darum nicht nur um die gemeldete Stelle suchen, sondern
@@ -136,6 +144,14 @@ static int ring_extract(uint8_t *buf, uint32_t *win)
             lo = 1;
         uint32_t post = la_ring.count - la_ring.pre;
         uint32_t hi = valid_hi >= post ? valid_hi - post : 0;
+        // Hold-off: gesucht wird erst ab dem Ende der Sperrzeit (Stand beim Wieder-Scharfschalten im Interrupt). Die
+        // Sperrzeit kann länger sein als der Ring, darum nicht aus den Daten nachrechnen.
+        if (la_ring.hold)
+        {
+            he = RING_POS(logic_analyzer_ll_ring_hold_end());
+            if (lo < he)
+                lo = he;
+        }
         for (uint32_t a = lo; a <= hi; a++)
         {
             int prev = ring_bit(buf, (a - 1) % n, la_ring.trig_bit), cur = ring_bit(buf, a % n, la_ring.trig_bit);
@@ -154,9 +170,9 @@ static int ring_extract(uint8_t *buf, uint32_t *win)
         w = valid_lo;
     if (w + la_ring.count > valid_hi)
         w = valid_hi - la_ring.count;
-    snprintf(la_ring_dbg, sizeof(la_ring_dbg), "ring m=%lu ds=%lu arm=%lu trig=%lu stop=%lu t=%lu found=%d w=%lu lo=%lu hi=%lu %s",
+    snprintf(la_ring_dbg, sizeof(la_ring_dbg), "ring m=%lu ds=%lu arm=%lu trig=%lu stop=%lu t=%lu found=%d w=%lu lo=%lu hi=%lu he=%lu %s",
              (unsigned long)m, (unsigned long)ds, (unsigned long)arm, (unsigned long)trig, (unsigned long)stop, (unsigned long)t, found,
-             (unsigned long)w, (unsigned long)valid_lo, (unsigned long)valid_hi, logic_analyzer_ll_ring_debug());
+             (unsigned long)w, (unsigned long)valid_lo, (unsigned long)valid_hi, (unsigned long)he, logic_analyzer_ll_ring_debug());
     ESP_LOGD("LA", "%s", la_ring_dbg);
     *win = w;
 #undef RING_POS
@@ -406,6 +422,7 @@ static esp_err_t deep_start(logic_analyzer_config_t *c)
     la_ring.immediate = c->pin_trigger < 0;
     la_ring.rate = logic_analyzer_ll_get_sample_rate(c->sample_rate);
     la_ring.bps = bps;
+    la_ring.hold = hold_on(c, la_ring.text || la_ring.immediate);
     int post = c->number_of_samples - c->pretrigger_samples;
     uint32_t arm_at = (c->pretrigger_samples + ds - 1) / ds + 2; // genug Vorlauf im PSRAM-Ring
     uint32_t post_desc = (post + ds - 1) / ds + 1; // +1: die letzten RING_UNFINISHED gezählten sind noch nicht fertig
@@ -424,6 +441,7 @@ static esp_err_t deep_start(logic_analyzer_config_t *c)
         vTaskDelete(logic_analyzer_task_handle);
         goto fail;
     }
+    logic_analyzer_ll_ring_holdoff(la_ring.hold ? c->trigger_holdoff_us : 0);
     logic_analyzer_ll_ring_set_copier(deep.task);
     logic_analyzer_ll_start(); // sofort aufnehmen, der Trigger wird später scharf
     return ESP_OK;
@@ -1010,7 +1028,10 @@ esp_err_t start_logic_analyzer(logic_analyzer_config_t *config)
             }
         int bps = config->number_channels / 8;
         int ds = DMA_FRAME / bps; // Samples je Deskriptor
-        int m = (config->number_of_samples + ds - 1) / ds + RING_SPARE_DESC;
+        // Die Flanke liegt irgendwo im Deskriptor, den die GDMA beim Trigger schreibt: Vorlauf und Nachlauf getrennt
+        // aufrunden, sonst fehlt bei einer Flanke am Anfang des Deskriptors ein Stück Vorlauf
+        int pre_d = (config->pretrigger_samples + ds - 1) / ds, post_d = (config->number_of_samples - config->pretrigger_samples + ds - 1) / ds;
+        int m = pre_d + post_d + RING_SPARE_DESC;
         uint32_t bytes = (uint32_t)m * DMA_FRAME;
         if (trig_bit >= 0 && heap_caps_get_largest_free_block(MALLOC_CAP_DMA) > bytes + (m + 2) * sizeof(dmadesc_t))
         {
@@ -1038,6 +1059,7 @@ esp_err_t start_logic_analyzer(logic_analyzer_config_t *config)
                 la_ring.text = config->trigger_text_len > 0 && config->trigger_text_len <= LA_TRIGGER_TEXT_MAX;
                 la_ring.rate = logic_analyzer_ll_get_sample_rate(config->sample_rate);
                 la_ring.bps = bps;
+                la_ring.hold = hold_on(config, la_ring.text);
                 int post = config->number_of_samples - config->pretrigger_samples;
                 uint32_t arm_at = (config->pretrigger_samples + ds - 1) / ds + 2; // genug Vorlauf im Ring
                 uint32_t post_desc = (post + ds - 1) / ds + 1; // +1: die letzten RING_UNFINISHED gezählten sind noch nicht fertig
@@ -1055,6 +1077,7 @@ esp_err_t start_logic_analyzer(logic_analyzer_config_t *config)
                     la_ring.active = 0;
                     goto _freetask_ret;
                 }
+                logic_analyzer_ll_ring_holdoff(la_ring.hold ? config->trigger_holdoff_us : 0);
                 logic_analyzer_ll_start(); // sofort aufnehmen, der Trigger wird später scharf
                 return ESP_OK;
             }
