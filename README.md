@@ -38,7 +38,7 @@ Written in C# (WPF, .NET 10) in `pc/`, modelled on the well-known open-source lo
 *Zoomed in: I²C write access to address 0x3C with ACKs.*
 
 ![Measuring cursors](docs/images/uart-cursor.png)
-*Two cursors measure one UART character: 86.8 µs = 10 bits at 115200 baud.*
+*Two cursors measure one UART character: 86.8 µs = 10 bits at 115200 baud. Their times are in the ruler too.*
 
 ![Whole sentence from the ESP32-S3](docs/images/esp32-satz.png)
 *Live capture from the ESP32-S3 (UART test signal GPIO47 wired to D0, 1 kHz test clock on D7), trigger on the falling edge with 50 % pre-trigger: 8 signals, each with a dotted reference line at low, and the UART data (115200 baud) directly below D0.*
@@ -70,7 +70,7 @@ Written in C# (WPF, .NET 10) in `pc/`, modelled on the well-known open-source lo
 ### Decoding and viewing
 - **Detect** finds UART, I²C and SPI in the capture, including pins, baud rate and SPI mode (up to 8 decoders). In a continuous run this happens by itself. If a line sends only now and then, the app listens on all channels for half a second and sets the trigger to the line it found. Pins can be fixed by double-clicking the decoder header.
 - **Decoders:** UART (baud rate automatic or fixed, data bits, parity, stop bits, idle level), I²C (start, stop, address, ACK/NACK), SPI (mode automatic or 0–3, MSB/LSB first, word size, CS).
-- **View:** zoom with the mouse wheel, drag to move, two cursors with Δt and 1/Δt. **Autoscale** shows every capture in full; zooming switches it off. Zooming out beyond the capture makes the next capture longer, as long as the sample rate is still sufficient for the decoders.
+- **View:** zoom with the mouse wheel, drag to move, two cursors with Δt and 1/Δt; the times of A and B are also in the time ruler, Δt between them when there is room. **Autoscale** shows every capture in full; zooming switches it off. Zooming out beyond the capture makes the next capture longer, as long as the sample rate is still sufficient for the decoders.
 - **Channels:** D0 to D7. Double-click a name to rename it, right-click to hide it or set the trigger.
 - **Files:** own format `.lacap` with channel names and decoders, export as VCD and CSV (signals, one row per change, or the decoded data of all decoders; time in seconds as on the time axis).
 - **Language:** English (default) or German, switchable at the top right at any time.

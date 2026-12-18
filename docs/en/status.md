@@ -7,7 +7,7 @@ As of PC app 0.1.1 (latest release), firmware 0.4.0.
 ## Done
 - Solution `pc/Esp32LogicAnalyzer.slnx`: core (`LogicAnalyzer.Core`), app (`Esp32LogicAnalyzer`, WPF), tests (xUnit, 94 passing)
 - Devices: demo, SUMP over COM, websocket over Wi-Fi
-- View with ruler, zoom, panning, cursors, trigger marker, decoder rows
+- View with ruler, zoom, panning, cursors (times also in the ruler), trigger marker, decoder rows
 - UART, I²C and SPI decoders; channels are suggested by name when adding one
 - Save/load `.lacap`, VCD and CSV export (signals or decoded data)
 - Start options for demos and images: `--demo`, `--view from to`, `--cursor a b`, `--snapshot image.png` (seconds), `--run --wait s` (image from a live run after s seconds), `--select a b`, `--trigger-text`/`--trigger-hex`, `--export-vcd file.vcd`, `--export-csv file.csv` (signals), `--export-decoded file.csv` (decoded data)
@@ -48,7 +48,7 @@ Order: interface and USB first, Wi-Fi afterwards.
 7. Manufacture the carrier board.
 
 **Later**
-8. More decoders, bit and transfer rows (F-DEK-007), Quad SPI, cursor times in the ruler (F-ANS-007), `.sr` import.
+8. More decoders, bit and transfer rows (F-DEK-007), Quad SPI, `.sr` import.
 
 Done and therefore removed here: comparison with the original ([evidence.md](evidence.md)), installer (`tools/build_installer.ps1`), first tests of the ESP32-S3 over USB and Wi-Fi.
 
