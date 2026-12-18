@@ -811,17 +811,24 @@ public sealed class WaveformView : FrameworkElement
         if (_capture == null) return;
         double rate = _capture.SampleRate;
         double perDiv = TimePerDiv, divPx = perDiv * rate / _spp; // Abstand der Feldlinien in Pixeln (Autoscale zoomt stufenlos)
+        var marks = CursorTimeMarks(w);
+        void Label(string s, double x)
+        {
+            var t = Text(s, Theme.TextDim, 11);
+            var r = new Rect(x - 3, 0, t.Width + 6, 16);
+            if (!marks.Any(m => m.R.IntersectsWith(r))) dc.DrawText(t, new Point(x, 3));
+        }
         foreach (var (x, n) in DivisionLines())
         {
             dc.DrawLine(Theme.Tick, new Point(x, RulerHeight - 10), new Point(x, RulerHeight));
-            DrawText(dc, Units.Time(n * perDiv), x + 3, 3, Theme.TextDim, 11);
+            Label(Units.Time(n * perDiv), x + 3);
             int parts = HalfStep ? 4 : 5; // kleine Striche immer auf glatten Werten
             for (int m = 1; m < parts; m++)
             {
                 double xm = x + divPx * m / parts;
                 bool middle = HalfStep && m == 2;
                 dc.DrawLine(Theme.Tick, new Point(xm, RulerHeight - (middle ? 10 : 4)), new Point(xm, RulerHeight));
-                if (middle && divPx >= 110) DrawText(dc, Units.Time((n + 0.5) * perDiv), xm + 3, 3, Theme.TextDim, 11);
+                if (middle && divPx >= 110) Label(Units.Time((n + 0.5) * perDiv), xm + 3);
             }
         }
         if (_capture.TriggerIndex >= 0)
@@ -849,8 +856,54 @@ public sealed class WaveformView : FrameworkElement
         DrawText(dc, _capture.IsPreview ? Tr("Übersicht") : Units.Frequency(rate) + " · " + Units.Count(_capture.Length), 10, 14, Theme.TextDim, 10.5, maxWidth: NameWidth - 14);
         if (_cursorsOn)
         {
+            DrawCursorTimeMarks(dc, marks);
             DrawCursorFlag(dc, X(_cursorA), "A", Theme.CursorA.Brush);
             DrawCursorFlag(dc, X(_cursorB), "B", Theme.CursorB.Brush);
+        }
+    }
+
+    /// <summary>
+    /// Zeiten von A und B oben im Lineal (Schild in der Farbe des Cursors), dazwischen Δt, wenn Platz ist.
+    /// Liegen A und B dicht beieinander, weicht das linke Schild nach links und das rechte nach rechts aus.
+    /// Feldzahlen, die ein Schild berühren, lässt das Lineal weg.
+    /// </summary>
+    private List<(Rect R, FormattedText T, Brush? Bg)> CursorTimeMarks(double w)
+    {
+        var marks = new List<(Rect, FormattedText, Brush?)>();
+        if (!_cursorsOn || _capture == null) return marks;
+        double rate = _capture.SampleRate, origin = Origin;
+        const double top = 1, height = 14, pad = 4, size = 10.5;
+        var a = (X: X(_cursorA), T: Text(Units.Time((_cursorA - origin) / rate), Theme.TextOnColor, size), B: Theme.CursorA.Brush);
+        var b = (X: X(_cursorB), T: Text(Units.Time((_cursorB - origin) / rate), Theme.TextOnColor, size), B: Theme.CursorB.Brush);
+        var (l, r) = a.X <= b.X ? (a, b) : (b, a);
+        double lw = l.T.Width + 2 * pad, rw = r.T.Width + 2 * pad;
+        double lx = l.X - lw / 2, rx = r.X - rw / 2;
+        if (lx + lw + 2 > rx) // überlappen: auseinanderschieben, die Mitte zwischen den Cursorn bleibt die Grenze
+        {
+            double mid = (l.X + r.X) / 2;
+            lx = Math.Min(lx, mid - 1 - lw);
+            rx = Math.Max(rx, mid + 1);
+        }
+        bool lIn = l.X >= NameWidth && l.X <= w, rIn = r.X >= NameWidth && r.X <= w;
+        lx = Math.Clamp(lx, NameWidth, Math.Max(NameWidth, w - lw));
+        rx = Math.Clamp(rx, NameWidth, Math.Max(NameWidth, w - rw));
+        if (lIn) marks.Add((new Rect(lx, top, lw, height), l.T, l.B));
+        if (rIn) marks.Add((new Rect(rx, top, rw, height), r.T, r.B));
+        if (lIn && rIn)
+        {
+            var dt = Text("Δt " + Units.Time(Math.Abs(_cursorB - _cursorA) / rate), Theme.TextDim, size);
+            double dw = dt.Width + 2 * pad, dx = (l.X + r.X) / 2 - dw / 2;
+            if (dx >= lx + lw + 6 && dx + dw <= rx - 6) marks.Add((new Rect(dx, top, dw, height), dt, null));
+        }
+        return marks;
+    }
+
+    private static void DrawCursorTimeMarks(DrawingContext dc, List<(Rect R, FormattedText T, Brush? Bg)> marks)
+    {
+        foreach (var (r, t, bg) in marks)
+        {
+            if (bg != null) dc.DrawRoundedRectangle(bg, null, r, 3, 3);
+            dc.DrawText(t, new Point(r.X + (r.Width - t.Width) / 2, r.Y + (r.Height - t.Height) / 2));
         }
     }
 

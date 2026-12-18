@@ -39,7 +39,7 @@ Priority: **now** = version 1, **later** = afterwards.
 | F-ANS-004 | Pan by dragging and with the scroll bar | View follows the mouse | O | now |
 | F-ANS-005 | Two cursors with time difference and frequency | Δt and 1/Δt in the status bar | O | now |
 | F-ANS-006 | Smooth with 1 million samples and more | Redraw < 50 ms with 1M samples, 16 channels | I | now |
-| F-ANS-007 | Cursor times additionally as marks in the time ruler | Times of A and B can be read from the ruler | O | later |
+| F-ANS-007 | Cursor times additionally as marks in the time ruler | Times of A and B can be read from the ruler | O | now |
 
 ## Decoders (DEK)
 

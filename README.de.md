@@ -87,7 +87,7 @@ Open-Source-Oberflächen für Logic Analyzer. Kein fremder Code, eigene Gestaltu
 *Vergrößert: I²C-Schreibzugriff auf Adresse 0x3C mit ACKs.*
 
 ![Messcursor](docs/images/uart-cursor.png)
-*Zwei Cursor messen ein UART-Zeichen: 86,8 µs = 10 Bit bei 115200 Baud.*
+*Zwei Cursor messen ein UART-Zeichen: 86,8 µs = 10 Bit bei 115200 Baud. Ihre Zeiten stehen auch im Lineal.*
 
 ![Ganzer Satz vom ESP32-S3](docs/images/esp32-satz.png)
 *Laufende Aufnahme vom ESP32-S3 (UART-Testsignal GPIO47 per Draht auf D0, Testtakt 1 kHz auf D7), Trigger auf die fallende Flanke mit 50 % Vorlauf: 8 Signale mit je einer punktierten Bezugslinie auf Low, die UART-Daten (115200 Baud) direkt unter D0.*
@@ -106,7 +106,7 @@ Open-Source-Oberflächen für Logic Analyzer. Kein fremder Code, eigene Gestaltu
 - **Lauf-Anzeige:** Unter der gewählten Betriebsart (Auto, Normal, Einzel) dreht sich ein Ring, solange die Aufnahme läuft oder auf den Trigger wartet.
 - **Herauszoomen über die Aufnahme hinaus** verlängert im Lauf die Aufnahme um eine Stufe (bei Bedarf mit mehr Speicher), solange die Abtastrate für die Dekoder reicht.
 - **Erkennen:** sucht UART, I²C und SPI in der Aufnahme und legt die Dekoder an (höchstens 8) – Pins, UART-Baudrate und SPI-Modus werden aus dem Signal bestimmt. Im Dauerlauf ohne Dekoder geschieht das selbst. Wird nur ab und zu gesendet und ist im Bild gerade nichts, lauscht die App eine halbe Sekunde auf allen Kanälen, stellt den Trigger auf die gefundene Leitung (fallende Flanke) und zeigt das Paket. Einen selbst gewählten Trigger ändert nur der Knopf „Erkennen“. Pins lassen sich festlegen (Doppelklick auf die Kopfzeile des Dekoders, je Pin „Auto“ oder ein Kanal); der Rest wird weiter gesucht.
-- **Ansicht:** Zoom mit Mausrad an der Mausposition, Ziehen zum Verschieben, Shift+Mausrad, Knöpfe ＋/－/Alles, zwei Cursor mit Δt und 1/Δt
+- **Ansicht:** Zoom mit Mausrad an der Mausposition, Ziehen zum Verschieben, Shift+Mausrad, Knöpfe ＋/－/Alles, zwei Cursor mit Δt und 1/Δt; die Zeiten von A und B stehen auch im Zeitlineal, dazwischen Δt, wenn Platz ist
 - **Dekoder:** UART (Baudrate auto oder fest, Datenbits, Parität, Stoppbits, Ruhepegel), I²C (Start, Stopp, Adresse, ACK/NACK), SPI (Modus auto oder 0–3, MSB/LSB, Wortbreite, CS)
 - **Kanäle:** gezeigt werden die 8 Signale D0 bis D7; jede Zeile hat unter der Bezugslinie einen festen Platz, dort steht das dekodierte Datenpaket direkt unter seinem Signal (UART unter RX, I²C unter SDA, SPI unter MOSI und MISO). Ist die Leitung noch nicht gefunden, ausgeblendet oder schon belegt, steht der Dekoder als Block unter den Signalen (sendet die Firmware 16 Kanäle, bleiben D8 bis D15 weg); Doppelklick auf den Namen zum Umbenennen, Rechtsklick für Ausblenden und Trigger
 - **Dateien:** eigenes Format `.lacap` mit Kanalnamen und Dekodern, Export als VCD und CSV (Signale, eine Zeile je Änderung, oder die dekodierten Daten aller Dekoder; Zeit in Sekunden wie auf der Zeitachse; Komma als Trenner und Punkt als Dezimalzeichen – in einem deutschen Excel über *Daten → Aus Text/CSV* öffnen, nicht per Doppelklick)

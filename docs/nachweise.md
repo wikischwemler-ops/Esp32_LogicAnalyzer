@@ -17,6 +17,7 @@
 | F-ANS-001/002 | erfüllt | Bilder `images/*.png` |
 | F-ANS-003/004 | teilweise | Zoom-Bereich über `--view` geprüft (`images/i2c.png`); Mausrad und Ziehen noch von Hand prüfen |
 | F-ANS-005 | erfüllt | `images/uart-cursor.png`: Δt 87 µs, 1/Δt 11,494 kHz (eine UART-Bitzeit bei 115200 Baud = 8,68 µs × 10) |
+| F-ANS-007 | erfüllt | `images/uart-cursor.png`: Schilder „−4,5 ms“ (A) und „−4,413 ms“ (B) im Lineal, dazwischen „Δt 86,8 µs“; dicht beieinander weichen die Schilder aus, verdeckte Feldzahlen fallen weg |
 | F-ANS-006 | teilweise | Flanken für 16 Kanäle × 1M Samples in < 1,5 s (Test); Zeichenzeit nicht gemessen |
 | F-DEK-002 | erfüllt | Tests `Uart_dekodiert_Text` (9600/115200/1M Baud), `Uart_meldet_Paritaetsfehler` |
 | F-DEK-003 | erfüllt | Test `I2c_dekodiert_Schreibzugriff`, Bild `images/i2c.png` |
@@ -39,7 +40,7 @@ hinzugefügt, gleiche Ausschnitte angesehen: ganze Aufnahme, 0,69–1,55 ms (UAR
 | UART | Bytes 6C 6C 6F 20 45 53 50 33 …, Zeile für Bits und Daten | gleiche Bytes, zusätzlich Zeichen ('l', 'o', …) | erfüllt |
 | I²C | S, Adresse 3C schreiben, ACK, Daten 00 / AF / 81 mit ACK, P | Adr. 0x3C W, Schreiben 0x00 / 0xAF / 0x81, ACK-Marken | erfüllt |
 | SPI | MOSI 9F 00 00, MISO FF EF 40 | gleich | erfüllt |
-| Cursor | zwei Cursor, Fläche dazwischen, Zeiten im Lineal, Mitte „5,695 kHz / 175,58 µs“ | Fläche, Marken A/B, Statuszeile „Δt 175 µs, 1/Δt 5,714 kHz“ | erfüllt (Unterschied: Zeiten nicht im Lineal → F-ANS-007) |
+| Cursor | zwei Cursor, Fläche dazwischen, Zeiten im Lineal, Mitte „5,695 kHz / 175,58 µs“ | Fläche, Marken A/B, Statuszeile „Δt 175 µs, 1/Δt 5,714 kHz“ | erfüllt (Zeiten im Lineal seit F-ANS-007; Δt im Lineal, 1/Δt in der Statuszeile) |
 | Zoom/Verschieben | Mausrad zoomt an der Mausposition, Ziehen verschiebt, auch vor den Anfang (negative Zeit) | Mausrad und Ziehen, begrenzt auf die Aufnahme | erfüllt; Begrenzung bewusst |
 | Dekoder hinzufügen | Auswahlliste mit Suche; Klick auf den Dekodernamen öffnet ein Feld mit Name, Farbe, Kanälen, Optionen | Menü „Dekoder ▾“, Dialog mit Kanälen und Optionen | erfüllt (andere Bedienung) |
 | Kanalzuordnung | ordnet nach Namen zu: UART TX, SCL/SDA, MOSI/MISO; „SCK“ und „CS“ blieben leer, SPI meldete fehlende Kanäle | jetzt ebenfalls nach Namen, einschließlich SCK → CLK und CS | erfüllt (F-DEK-006, hier etwas weiter) |

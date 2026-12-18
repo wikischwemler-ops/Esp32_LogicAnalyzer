@@ -7,7 +7,7 @@ Stand: PC-Programm 0.1.1 (letztes Release), Firmware 0.4.0.
 ## Fertig
 - Projektmappe `pc/Esp32LogicAnalyzer.slnx`: Kern (`LogicAnalyzer.Core`), App (`Esp32LogicAnalyzer`, WPF), Tests (xUnit, 94 grün)
 - Geräte: Demo, SUMP über COM, Websocket über WLAN
-- Ansicht mit Lineal, Zoom, Verschieben, Cursor, Trigger-Markierung, Dekoderzeilen
+- Ansicht mit Lineal, Zoom, Verschieben, Cursor (Zeiten auch im Lineal), Trigger-Markierung, Dekoderzeilen
 - Dekoder UART, I²C, SPI; Kanäle werden beim Hinzufügen nach Namen vorgeschlagen
 - Speichern/Laden `.lacap`, VCD- und CSV-Export (Signale oder dekodierte Daten)
 - Startoptionen für Vorführung und Bilder: `--demo`, `--view von bis`, `--cursor a b`, `--snapshot bild.png` (Sekunden), `--run --wait s` (Bild aus dem Lauf nach s Sekunden), `--select a b`, `--trigger-text`/`--trigger-hex`, `--export-vcd datei.vcd`, `--export-csv datei.csv` (Signale), `--export-decoded datei.csv` (dekodierte Daten)
@@ -48,7 +48,7 @@ Reihenfolge: erst Oberfläche und USB, danach WLAN.
 7. Trägerplatine fertigen.
 
 **Später**
-8. Weitere Dekoder, Bit- und Übertragungszeilen (F-DEK-007), Quad-SPI, Cursorzeiten im Lineal (F-ANS-007), `.sr`-Import.
+8. Weitere Dekoder, Bit- und Übertragungszeilen (F-DEK-007), Quad-SPI, `.sr`-Import.
 
 Erledigt und darum hier gestrichen: Vergleich mit dem Vorbild (`docs/nachweise.md`), Installer (`tools/build_installer.ps1`), erste Tests des ESP32-S3 über USB und WLAN.
 

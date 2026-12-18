@@ -41,7 +41,7 @@ Priorität: **jetzt** = Version 1, **später** = danach.
 | F-ANS-004 | Verschieben durch Ziehen und mit Bildlaufleiste | Ansicht folgt der Maus | O | jetzt |
 | F-ANS-005 | Zwei Cursor mit Zeitdifferenz und Frequenz | Δt und 1/Δt in der Statuszeile | O | jetzt |
 | F-ANS-006 | Flüssig bei 1 Mio. Samples und mehr | Neuzeichnen < 50 ms bei 1M Samples, 16 Kanälen | V | jetzt |
-| F-ANS-007 | Cursorzeiten zusätzlich als Marken im Zeitlineal | Zeit von A und B am Lineal ablesbar | O | später |
+| F-ANS-007 | Cursorzeiten zusätzlich als Marken im Zeitlineal | Zeit von A und B am Lineal ablesbar | O | jetzt |
 
 ## Dekoder (DEK)
 
