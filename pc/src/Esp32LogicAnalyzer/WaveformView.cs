@@ -112,7 +112,16 @@ public sealed class WaveformView : FrameworkElement
         long oldTrig = _capture?.TriggerIndex ?? -1, newTrig = capture?.TriggerIndex ?? -1;
         double shift = _capture != null && capture != null && (oldTrig >= 0) == (newTrig >= 0)
             ? OriginOf(capture) - OriginOf(_capture) : 0;
-        if (!fit)
+        if (!fit && _capture != null && capture != null && capture.SampleRate != _capture.SampleRate)
+        {
+            // andere Abtastrate (Übersicht ↔ volle Aufnahme): Ansicht und Cursor in Zeit umrechnen, nicht in Samples
+            double k = capture.SampleRate / _capture.SampleRate, o0 = OriginOf(_capture), o1 = OriginOf(capture);
+            _viewStart = o1 + (_viewStart - o0) * k; _cursorA = o1 + (_cursorA - o0) * k; _cursorB = o1 + (_cursorB - o0) * k;
+            _spp *= k;
+            _sel = null;
+            shift = 0;
+        }
+        else if (!fit)
         {
             _viewStart += shift; _cursorA += shift; _cursorB += shift; // auch die Cursor bleiben relativ zum Trigger
         }
@@ -399,7 +408,7 @@ public sealed class WaveformView : FrameworkElement
         var lanes = Lanes();
         foreach (int ch in VisibleChannels())
         {
-            if (p.Y >= y + DataTop && p.Y < y + DataTop + DecoderRowHeight && lanes.TryGetValue(ch, out var lane)
+            if (_capture?.IsPreview != true && p.Y >= y + DataTop && p.Y < y + DataTop + DecoderRowHeight && lanes.TryGetValue(ch, out var lane)
                 && _decoders[lane.Decoder].Result.FirstOrDefault(a => a.Value >= 0 && a.Start <= s && s < a.End) is { } hit)
                 return (hit.End - hit.Start) / _spp >= 6 ? (lane.Decoder, ch, hit) : null;
             y += TraceHeight;
@@ -573,7 +582,9 @@ public sealed class WaveformView : FrameworkElement
         if (dec.Summary.StartsWith($"D{ch} · ")) name += dec.Summary[$"D{ch}".Length..]; // "UART · 115200 Bd"
         DrawText(dc, name, 10, top + 4, Theme.Text, 11.5, maxWidth: NameWidth - 16);
         dc.PushClip(clip);
-        if (dec.Error != null) DrawText(dc, "⚠ " + dec.Error, NameWidth + 8, top + 4, Theme.ErrorText, 12);
+        // Übersicht einer langen Aufnahme: die Zeile bleibt stehen (nichts springt), dekodiert wird nach dem Laden
+        if (_capture?.IsPreview == true) DrawText(dc, Tr("wird nach dem Laden dekodiert …"), NameWidth + 8, top + 4, Theme.TextDim, 12);
+        else if (dec.Error != null) DrawText(dc, "⚠ " + dec.Error, NameWidth + 8, top + 4, Theme.ErrorText, 12);
         else if (dec.Result.Count == 0) DrawText(dc, Tr("keine Daten in diesem Bild – ein Trigger auf diese Leitung wartet darauf"), NameWidth + 8, top + 4, Theme.TextDim, 12);
         else DrawAnnotations(dc, dec, row, top);
         dc.Pop();
@@ -793,7 +804,7 @@ public sealed class WaveformView : FrameworkElement
         dc.DrawRectangle(Theme.Ruler, null, new Rect(0, 0, NameWidth, RulerHeight));
         dc.DrawLine(Theme.Separator, new Point(NameWidth - 0.5, 0), new Point(NameWidth - 0.5, RulerHeight));
         DrawText(dc, Units.Time(perDiv) + Tr("/Feld"), 10, 0, Theme.Text, 12, maxWidth: NameWidth - 14);
-        DrawText(dc, Units.Frequency(rate) + " · " + Units.Count(_capture.Length), 10, 14, Theme.TextDim, 10.5, maxWidth: NameWidth - 14);
+        DrawText(dc, _capture.IsPreview ? Tr("Übersicht") : Units.Frequency(rate) + " · " + Units.Count(_capture.Length), 10, 14, Theme.TextDim, 10.5, maxWidth: NameWidth - 14);
         if (_cursorsOn)
         {
             DrawCursorFlag(dc, X(_cursorA), "A", Theme.CursorA.Brush);

@@ -109,6 +109,16 @@ public sealed class SumpDevice : ILogicDevice
         var reply = DeviceCommands.Send(_stream, "usb", TimeSpan.FromMilliseconds(800));
         Identity = reply == null ? null : DeviceIdentity.Parse(reply);
         Drain();
+        // Firmware mit Auslesen auf Abruf: lange Aufnahmen im Tief-Modus (PSRAM), in Stücken mit Prüfsumme
+        // (nur mit Tief-Modus; ohne ihn bleibt alles wie bisher)
+        if (Identity != null && DeviceCommands.Send(_stream, "cap", TimeSpan.FromMilliseconds(800)) is { } cap && ParseCap(cap, channels) is { Deep: > 0 } c)
+            Info = Info with
+            {
+                // der schnelle Speicher schwankt etwas mit dem freien RAM: knapp darunter bleiben
+                MaxSamples = c.Fast > 0 ? Math.Min(Info.MaxSamples > 0 ? Info.MaxSamples : long.MaxValue, c.Fast * 95 / 100) : Info.MaxSamples,
+                DeepSamples = c.Deep, DeepMaxRate = c.DeepRate, Readout = true,
+            };
+        Drain();
         return Info;
     }, ct);
 
@@ -157,8 +167,28 @@ public sealed class SumpDevice : ILogicDevice
         }
     }, ct);
 
+    /// <summary>Antwort auf „cap“: schneller Speicher, Tief-Modus (Samples, höchste Rate) für diese Kanalzahl.</summary>
+    public static (long Fast, long Deep, double DeepRate)? ParseCap(string json, int channels)
+    {
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(json);
+            var r = doc.RootElement;
+            if (!r.TryGetProperty("readout", out var ro) || ro.GetInt32() != 1) return null;
+            string k = channels > 8 ? "16" : "8";
+            long Get(string name) => r.TryGetProperty(name, out var v) ? v.GetInt64() : 0;
+            bool deep = Get("deep") == 1;
+            return (Get("fast" + k), deep ? Get("deep" + k) : 0, deep ? Get("rate" + k) : 0);
+        }
+        catch (Exception e) when (e is System.Text.Json.JsonException or InvalidOperationException or FormatException) { return null; }
+    }
+
+    /// <summary>Samples je Stück beim Auslesen: ~0,4 s über USB, ein Stopp wirkt also schnell.</summary>
+    public const int ChunkBytes = 32 * 1024;
+
     private Capture CaptureCore(CaptureSettings s, DeviceInfo info, IProgress<string>? progress, CancellationToken ct)
     {
+        if (info.Readout) return CaptureHeld(s, info, progress, ct);
         int count = SumpProtocol.AlignCount(s.SampleCount);
         if (!info.PreTrigger) s = s with { PreTriggerSamples = 0 }; // ältere Firmware: Trigger immer am Anfang
         foreach (var cmd in SumpProtocol.CaptureCommands(s with { SampleCount = count }, info.Channels, info.TextTrigger))
@@ -173,6 +203,117 @@ public sealed class SumpDevice : ILogicDevice
         double rate = SumpProtocol.RateFromDivider(SumpProtocol.Divider(s.SampleRate));
         int pre = s.TriggerChannel >= 0 && count <= 0x40000 ? SumpProtocol.PreTrigger(count, s.PreTriggerSamples) : 0;
         return new Capture(samples, rate, Math.Min(info.Channels, 16), s.TriggerChannel >= 0 ? pre : -1);
+    }
+
+    /// <summary>
+    /// Aufnahme mit Kopfzeile („hold“): beliebig lang, Vorlauf auch über 262 k Samples. Liegt sie im Tief-Modus im
+    /// PSRAM, holt der PC erst die Übersicht (zum sofortigen Zeigen) und dann die Daten in Stücken mit Prüfsumme;
+    /// ein fehlerhaftes Stück wird einzeln neu geholt. Sonst folgen die Daten wie bei SUMP direkt.
+    /// </summary>
+    private Capture CaptureHeld(CaptureSettings s, DeviceInfo info, IProgress<string>? progress, CancellationToken ct)
+    {
+        int count = SumpProtocol.AlignCount(s.SampleCount);
+        int pre = s.TriggerChannel >= 0 ? SumpProtocol.PreTrigger(count, s.PreTriggerSamples) : 0;
+        var cmds = SumpProtocol.CaptureCommands(s with { SampleCount = count }, info.Channels, info.TextTrigger);
+        foreach (var cmd in cmds.Take(cmds.Count - 1)) Write(cmd); // alles bis vor „Arm“
+        double rate = SumpProtocol.RateFromDivider(SumpProtocol.Divider(s.SampleRate));
+        double duration = count / rate;
+        // Die Firmware wartet auf den Trigger und auf die ganze Aufnahme
+        int waitMs = (int)Math.Min(int.MaxValue / 2, (s.TriggerChannel >= 0 ? s.TimeoutSeconds * 1000.0 : 1000) + duration * 1200 + 300);
+        var ok = ExtLine($"hold {count} {pre} {waitMs}", TimeSpan.FromSeconds(2), ct);
+        if (!ok.TryGetProperty("ok", out var okv) || okv.GetInt32() != 1) throw new DeviceException(Tr("Das Gerät nimmt die Aufnahme nicht an"));
+        Write([SumpProtocol.Arm]);
+        progress?.Report(s.TriggerChannel >= 0 ? Tr("Warte auf Trigger …") : Tr("Nehme auf …"));
+        // Text-Trigger: die Firmware wartet ohne Grenze, der PC bricht ab
+        var budget = s.Text != null && pre > 0 ? TimeSpan.FromDays(1) : TimeSpan.FromMilliseconds(waitMs + 3000);
+        var head = ReadLine(budget, ct);
+        if (head.GetProperty("done").GetInt32() != 1)
+            throw head.TryGetProperty("err", out _)
+                // nicht gestartet (z. B. gerade zu wenig freier Speicher): neu verbinden holt die aktuellen Grenzen
+                ? new DeviceException(Tr("Das Gerät kann diese Aufnahme gerade nicht starten"))
+                : new NoDataException(Tr("Kein Trigger (Zeitüberschreitung)"));
+        int n = head.GetProperty("n").GetInt32();
+        double realRate = head.TryGetProperty("rate", out var rv) && rv.GetDouble() > 0 ? rv.GetDouble() : rate;
+        long trig = s.TriggerChannel >= 0 ? head.GetProperty("pre").GetInt32() : -1;
+        int bps = info.Channels > 8 ? 2 : 1;
+        int ch = Math.Min(info.Channels, 16);
+        if (head.GetProperty("held").GetInt32() != 1)
+        {
+            // schneller Speicher: Daten folgen wie bei SUMP (das letzte Sample zuerst)
+            var raw = ReadExact(count * bps, TimeSpan.FromSeconds(1 + count * bps * 10.0 / DefaultBaud * 2), ct,
+                g => progress?.Report(TrF($"Empfange {g * 100L / (count * bps)} %")));
+            return new Capture(SumpProtocol.UnpackReversed(raw, info.Channels, count), realRate, ch, trig);
+        }
+        uint id = head.GetProperty("id").GetUInt32();
+        if (s.Preview != null)
+        {
+            int cols = Math.Min(4096, n / 2);
+            var ov = ExtLine($"ovw {id} 0 {n} {cols}", TimeSpan.FromSeconds(3), ct);
+            var data = ReadChecked(ov, ct);
+            if (data != null) s.Preview(SumpProtocol.OverviewCapture(data, cols, info.Channels, n, realRate, trig));
+        }
+        var all = new byte[(long)n * bps];
+        int per = ChunkBytes / bps;
+        for (int from = 0; from < n; from += per)
+        {
+            int cnt = Math.Min(per, n - from);
+            byte[]? part = null;
+            for (int attempt = 0; part == null; attempt++)
+            {
+                if (attempt == 3) throw new IncompleteException(Tr("Übertragung gestört: ein Stück kam dreimal falsch an"));
+                if (attempt > 0) DrainUntilQuiet(TimeSpan.FromMilliseconds(60), TimeSpan.FromSeconds(2), force: true);
+                try { part = ReadChecked(ExtLine($"raw {id} {from} {cnt}", TimeSpan.FromSeconds(3), ct), ct); }
+                catch (DeviceException) { } // Stück oder Kopfzeile verloren: einzeln neu holen
+                if (part == null && attempt == 0 && !HeldStillThere(id, ct)) throw new IncompleteException(Tr("Die Aufnahme ist im Gerät nicht mehr da"));
+            }
+            part.CopyTo(all, (long)from * bps);
+            progress?.Report(TrF($"Empfange {((long)from + cnt) * 100 / n} %"));
+        }
+        return new Capture(SamplePacking.Unpack(all, info.Channels, n), realRate, ch, trig);
+    }
+
+    private bool HeldStillThere(uint id, CancellationToken ct)
+    {
+        try { return ExtLine("cap", TimeSpan.FromSeconds(2), ct).TryGetProperty("held", out var h) && h.GetUInt32() == id; }
+        catch (DeviceException) { return false; }
+    }
+
+    /// <summary>Binärdaten nach einer Kopfzeile mit „len“ und „crc“; null bei falscher Prüfsumme oder Fehlermeldung.</summary>
+    private byte[]? ReadChecked(System.Text.Json.JsonElement head, CancellationToken ct)
+    {
+        if (!head.TryGetProperty("len", out var lenv) || !head.TryGetProperty("crc", out var crcv)) return null;
+        int len = lenv.GetInt32();
+        var data = ReadExact(len, TimeSpan.FromSeconds(2 + len * 10.0 / DefaultBaud * 2), ct);
+        return SumpProtocol.Crc32(data) == crcv.GetUInt32() ? data : null;
+    }
+
+    /// <summary>Erweiterte Befehlszeile schicken und die Antwortzeile lesen (danach können Binärdaten folgen).</summary>
+    private System.Text.Json.JsonElement ExtLine(string line, TimeSpan timeout, CancellationToken ct)
+    {
+        Write([DeviceCommands.ExtLine, .. Encoding.ASCII.GetBytes(line), (byte)'\n']);
+        return ReadLine(timeout, ct);
+    }
+
+    /// <summary>Liest bis zur nächsten Zeile „LA:{…}“ (andere Zeilen, z. B. Startmeldungen, werden überlesen).</summary>
+    private System.Text.Json.JsonElement ReadLine(TimeSpan timeout, CancellationToken ct)
+    {
+        var end = DateTime.UtcNow + timeout;
+        var line = new List<byte>();
+        while (true)
+        {
+            byte b = ReadExact(1, end - DateTime.UtcNow, ct)[0];
+            if (b != '\n')
+            {
+                if (line.Count < 1024) line.Add(b);
+                continue;
+            }
+            string text = Encoding.ASCII.GetString(line.ToArray());
+            line.Clear();
+            int i = text.IndexOf("LA:", StringComparison.Ordinal);
+            if (i < 0) continue;
+            try { return System.Text.Json.JsonDocument.Parse(text[(i + 3)..]).RootElement.Clone(); }
+            catch (System.Text.Json.JsonException) { throw new IncompleteException(TrF($"Gestörte Antwort: {text}")); }
+        }
     }
 
     /// <summary>Liest und verwirft, bis <paramref name="quiet"/> lang nichts mehr kommt (höchstens <paramref name="max"/>).</summary>

@@ -203,6 +203,7 @@ typedef struct
     uint32_t checked;             // geprüfte Kopien
     uint32_t queue[DEEP_QUEUE];   // Blocknummern der laufenden Kopien (in Reihenfolge)
     logic_analyzer_deep_info_t info;
+    volatile uint32_t gen;        // zählt jede Aufnahme im Tief-Modus (Daten im Ring gehören zu dieser Nummer)
 } la_deep_t;
 static la_deep_t deep = {0};
 
@@ -369,6 +370,7 @@ static esp_err_t deep_start(logic_analyzer_config_t *c)
     esp_cache_msync(deep.ring, deep.blocks * DMA_FRAME, ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_INVALIDATE);
     for (uint32_t i = 0; i < deep.blocks; i++)
         deep.tag[i] = DEEP_BAD;
+    deep.gen++; // ab hier gehören die Daten im Ring nicht mehr zur vorigen Aufnahme
     deep.sram_blocks = m;
     deep.next = deep.issued = deep.checked = 0;
     deep.completed = 0;
@@ -509,10 +511,28 @@ void logic_analyzer_deep_info(logic_analyzer_deep_info_t *info)
     info->max_samples_8 = deep_capacity(8);
     info->max_samples_16 = deep_capacity(16);
 }
+uint32_t logic_analyzer_deep_generation(void)
+{
+    return deep.gen;
+}
+int logic_analyzer_deep_owns(const void *p, uint32_t bytes)
+{
+    const uint8_t *b = (const uint8_t *)p;
+    return deep.ready && b >= deep.ring && b + bytes <= deep.ring + deep.blocks * DMA_FRAME;
+}
 #else
 void logic_analyzer_deep_info(logic_analyzer_deep_info_t *info)
 {
     memset(info, 0, sizeof(*info));
+}
+uint32_t logic_analyzer_deep_generation(void)
+{
+    return 0;
+}
+int logic_analyzer_deep_owns(const void *p, uint32_t bytes)
+{
+    (void)p; (void)bytes;
+    return 0;
 }
 #endif
 

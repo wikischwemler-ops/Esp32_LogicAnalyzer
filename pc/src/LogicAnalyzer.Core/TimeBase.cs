@@ -1,4 +1,4 @@
-namespace LogicAnalyzer.Core;
+﻿namespace LogicAnalyzer.Core;
 
 /// <summary>Zeitbasis wie am Oszilloskop: 10 Felder über die Bildbreite, Zeit je Feld in 1-2-5-Stufen.</summary>
 public static class TimeBase
@@ -25,10 +25,12 @@ public static class TimeBase
     /// Höchste Abtastrate, mit der 10 Felder in den Speicher passen, und die Sampleanzahl dafür.
     /// null, wenn selbst die kleinste Rate zu viele oder die größte zu wenige Samples liefert.
     /// </summary>
-    public static (double Rate, int Count)? Choose(double perDiv, int maxSamples, IEnumerable<double> rates, int minSamples = 200)
+    /// <param name="allowed">Gerät kann diese Rate mit dieser Sampleanzahl (z. B. Tief-Modus nur bis 25 MHz); null = jede.</param>
+    public static (double Rate, int Count)? Choose(double perDiv, int maxSamples, IEnumerable<double> rates, int minSamples = 200,
+        Func<double, long, bool>? allowed = null)
     {
         double window = perDiv * Divisions;
-        var fits = rates.Where(r => r * window <= maxSamples * 1.0001).ToList();
+        var fits = rates.Where(r => r * window <= maxSamples * 1.0001 && (allowed == null || allowed(r, (long)Math.Round(r * window)))).ToList();
         if (fits.Count == 0) return null;
         double rate = fits.Max();
         int count = (int)Math.Round(rate * window);
@@ -40,12 +42,12 @@ public static class TimeBase
     /// wenn die Abtastrate sonst unter <paramref name="needRate"/> fiele. null, wenn es nicht weiter geht.
     /// </summary>
     public static (double PerDiv, int Memory)? Longer(double perDiv, int memory, IEnumerable<double> steps, IEnumerable<int> memories,
-        IReadOnlyCollection<double> rates, double needRate)
+        IReadOnlyCollection<double> rates, double needRate, Func<double, long, bool>? allowed = null)
     {
         double next = steps.Where(s => s > perDiv * 1.01).DefaultIfEmpty(0).Min();
         if (next <= 0) return null;
         foreach (int m in memories.Where(m => m >= memory).Order())
-            if (Choose(next, m, rates) is { } c && c.Rate >= needRate) return (next, m);
+            if (Choose(next, m, rates, allowed: allowed) is { } c && c.Rate >= needRate) return (next, m);
         return null;
     }
 }

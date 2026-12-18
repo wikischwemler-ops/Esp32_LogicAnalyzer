@@ -14,6 +14,15 @@ public sealed class FakeSumpStream(int channels, Func<int, ushort> sample) : Str
     public uint Divider { get; private set; }
     public uint TriggerMask { get; private set; }
     public uint TriggerValues { get; private set; }
+    /// <summary>Firmware mit Auslesen auf Abruf („cap“, „hold“, „ovw“, „raw“); darüber hinaus Tief-Modus bis DeepMax.</summary>
+    public bool Readout { get; init; }
+    public int FastMax { get; init; } = 100_000;
+    public int DeepMax { get; init; } = 2_000_000;
+    /// <summary>So viele der nächsten Stücke („raw“) kommen verfälscht an.</summary>
+    public int CorruptChunks { get; set; }
+    public int RawRequests { get; private set; }
+    public List<string> Lines { get; } = [];
+    private int _hold = -1, _held = -1, _heldN, _heldId;
 
     public override void Write(byte[] buffer, int offset, int count)
     {
@@ -21,6 +30,15 @@ public sealed class FakeSumpStream(int channels, Func<int, ushort> sample) : Str
         while (_in.Count > 0)
         {
             byte cmd = _in[0];
+            if (Readout && cmd == 0xE0)
+            {
+                int nl = _in.IndexOf((byte)'\n');
+                if (nl < 0) return;
+                string line = System.Text.Encoding.ASCII.GetString(_in.GetRange(1, nl - 1).ToArray());
+                _in.RemoveRange(0, nl + 1);
+                Ext(line);
+                continue;
+            }
             bool isLong = cmd >= 0x80;
             if (isLong && _in.Count < 5) return;
             uint v = isLong ? (uint)(_in[1] | _in[2] << 8 | _in[3] << 16 | _in[4] << 24) : 0;
@@ -37,6 +55,19 @@ public sealed class FakeSumpStream(int channels, Func<int, ushort> sample) : Str
                 case 0x83: ReadCount = (int)((v + 1) * 4); break;
                 case 0xC0: TriggerMask = v; break;
                 case 0xC1: TriggerValues = v; break;
+                case 0x01 when _hold >= 0:
+                {
+                    int n = ReadCount;
+                    bool deep = n > FastMax;
+                    _held = -1;
+                    Line($"{{\"done\":1,\"held\":{(deep ? 1 : 0)},\"id\":{(deep ? ++_heldId : 0)},\"n\":{n},\"rate\":{100_000_000 / (Divider + 1)},\"ch\":{channels},\"pre\":{_hold}}}");
+                    _hold = -1;
+                    Captures++;
+                    if (deep) { _held = _heldId; _heldN = n; }
+                    else
+                        for (int i = n - 1; i >= 0; i--) Sample(i);
+                    break;
+                }
                 case 0x01:
                     for (int i = ReadCount - 1; i >= 0; i--)
                     {
@@ -52,6 +83,61 @@ public sealed class FakeSumpStream(int channels, Func<int, ushort> sample) : Str
     }
 
     private void Enqueue(byte[] b) { foreach (var x in b) _out.Enqueue(x); }
+    private void Line(string json) => Enqueue(System.Text.Encoding.ASCII.GetBytes("LA:" + json + "\n"));
+    private int Bps => channels > 8 ? 2 : 1;
+    private void Sample(int i, List<byte>? to = null)
+    {
+        ushort s = sample(i);
+        if (to != null) { to.Add((byte)s); if (channels > 8) to.Add((byte)(s >> 8)); return; }
+        _out.Enqueue((byte)s);
+        if (channels > 8) _out.Enqueue((byte)(s >> 8));
+    }
+
+    private void Ext(string line)
+    {
+        Lines.Add(line);
+        var a = line.Split(' ');
+        switch (a[0])
+        {
+            case "usb": Line("{\"device\":\"ESP32 Logic Analyzer\",\"name\":\"ESP32-LA-TEST\",\"serial\":\"0\",\"version\":\"0.4.0\",\"wifi\":\"off\",\"ssid\":\"\",\"ip\":\"\",\"dev\":0}"); break;
+            case "cap": Line($"{{\"readout\":1,\"fast8\":{FastMax},\"fast16\":{FastMax / 2},\"deep\":1,\"deep8\":{DeepMax},\"deep16\":{DeepMax / 2},\"rate8\":32000000,\"rate16\":16000000,\"held\":{Math.Max(_held, 0)}}}"); break;
+            case "hold":
+                ReadCount = int.Parse(a[1]);
+                _hold = int.Parse(a[2]);
+                Line("{\"ok\":1}");
+                break;
+            case "ovw" or "raw":
+            {
+                int id = int.Parse(a[1]), from = int.Parse(a[2]), cnt = int.Parse(a[3]);
+                if (id != _held || from < 0 || from + cnt > _heldN) { Line("{\"error\":\"range\"}"); break; }
+                var d = new List<byte>();
+                if (a[0] == "raw")
+                {
+                    RawRequests++;
+                    for (int i = from; i < from + cnt; i++) Sample(i, d);
+                }
+                else
+                {
+                    int cols = int.Parse(a[4]);
+                    for (int c = 0; c < cols; c++)
+                    {
+                        int x = from + (int)((long)cnt * c / cols), y = from + (int)((long)cnt * (c + 1) / cols);
+                        ushort f = sample(x), acc = 0;
+                        for (int i = x; i < y; i++) acc |= (ushort)(sample(i) ^ f);
+                        d.Add((byte)f); if (channels > 8) d.Add((byte)(f >> 8));
+                        d.Add((byte)acc); if (channels > 8) d.Add((byte)(acc >> 8));
+                    }
+                }
+                var bytes = d.ToArray();
+                uint crc = LogicAnalyzer.Core.Devices.SumpProtocol.Crc32(bytes);
+                if (a[0] == "raw" && CorruptChunks > 0) { CorruptChunks--; bytes[bytes.Length / 2] ^= 0x55; }
+                Line($"{{\"{a[0]}\":{cnt},\"len\":{bytes.Length},\"crc\":{crc}}}");
+                Enqueue(bytes);
+                break;
+            }
+            default: Line("{\"error\":\"unknown command\"}"); break;
+        }
+    }
 
     public override int Read(byte[] buffer, int offset, int count)
     {
