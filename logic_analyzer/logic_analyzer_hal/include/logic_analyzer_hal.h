@@ -100,6 +100,8 @@ extern "C"
         uint32_t ring_bytes;       // Größe des PSRAM-Rings
         uint32_t max_samples_8;    // größte Aufnahme mit 8 Kanälen
         uint32_t max_samples_16;   // größte Aufnahme mit 16 Kanälen
+        uint32_t ring_max_8;       // größte Aufnahme mit 8 Kanälen beim größten Ring (logic_analyzer_deep_set_ring)
+        uint32_t ring_max_16;      // dto. 16 Kanäle
         int max_rate_8;            // höchste Abtastrate im Tief-Modus, 8 Kanäle
         int max_rate_16;           // dto. 16 Kanäle
         // letzte Aufnahme im Tief-Modus
@@ -123,6 +125,9 @@ extern "C"
     void logic_analyzer_deep_info(logic_analyzer_deep_info_t *info);
     /** @brief Nummer der letzten Aufnahme im Tief-Modus; ändert sich, sobald eine neue den PSRAM-Ring beschreibt. */
     uint32_t logic_analyzer_deep_generation(void);
+    /** @brief PSRAM-Ring neu anlegen, 1–5 MB (Standard 2 MB), nur wenn gerade nichts aufnimmt. Die gehaltene Aufnahme
+     *         gilt danach nicht mehr. Klappt das Anlegen nicht, bleibt der Standard. Rückgabe: Größe in Byte, 0 = Fehler. */
+    uint32_t logic_analyzer_deep_set_ring(uint32_t bytes);
     /** @brief 1, wenn der Bereich ganz im PSRAM-Ring liegt (die Daten bleiben dann bis zur nächsten Tief-Aufnahme). */
     int logic_analyzer_deep_owns(const void *p, uint32_t bytes);
     /** @brief Fehlersuche: Zählerstände und Ergebnis der letzten Trigger-Suche im Ring als Text. */

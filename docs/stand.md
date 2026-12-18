@@ -5,7 +5,7 @@
 Stand: PC-Programm 0.1.1 (letztes Release), Firmware 0.4.0.
 
 ## Fertig
-- Projektmappe `pc/Esp32LogicAnalyzer.slnx`: Kern (`LogicAnalyzer.Core`), App (`Esp32LogicAnalyzer`, WPF), Tests (xUnit, 91 grün)
+- Projektmappe `pc/Esp32LogicAnalyzer.slnx`: Kern (`LogicAnalyzer.Core`), App (`Esp32LogicAnalyzer`, WPF), Tests (xUnit, 92 grün)
 - Geräte: Demo, SUMP über COM, Websocket über WLAN
 - Ansicht mit Lineal, Zoom, Verschieben, Cursor, Trigger-Markierung, Dekoderzeilen
 - Dekoder UART, I²C, SPI; Kanäle werden beim Hinzufügen nach Namen vorgeschlagen
@@ -27,28 +27,28 @@ Stand: PC-Programm 0.1.1 (letztes Release), Firmware 0.4.0.
 - ESP32-S3: schnelleres Auslesen (Schritt 4): Lauflänge je Stück, nur wenn kleiner, und 2 Mbaud mit Handschlag während des Auslesens; 2 Mio. Samples in 0,6–2,6 s statt 24 s; am Board geprüft
 - ESP32-S3: sichtbarer Ausschnitt zuerst: beim Zoomen während des Ladens kommt der gezeigte Teil fein in 0,03–0,07 s, der Rest danach
 - ESP32-S3: Entwicklermodus in der App umschalten: fünfmal auf die Gerätezeile klicken oder Strg+Umschalt+D; die Zeile zeigt „· Dev“
+- ESP32-S3: Tief-Modus bis 5 Mio. Samples: die App vergrößert den PSRAM-Ring bei Bedarf auf bis zu 5 MB
 - ESP32-S3: Testsignale I²C/SPI/PWM/UART auf freien Pins im Entwicklermodus (im Gerät gespeichert, `dev 0|1`)
 
 ## Offen
 Reihenfolge: erst Oberfläche und USB, danach WLAN.
 
 **Oberfläche und USB**
-1. Ringgröße des Tief-Modus einstellbar (1–5 MB statt fest 2 MB).
-2. Von Hand durchgehen: Bedienung mit der Maus (Mausrad-Zoom, Dekoder-Dialog, Zeichen markieren, Rechtsklick-Menü) und die Seiten des Installers.
-3. Bekannt, noch nicht untersucht: Bei einer getriggerten Aufnahme waren die ersten Zeichen einmal verstümmelt.
-4. Normaler ESP32: Firmware mit den neuen Befehlen baut, ist am Gerät aber nicht erneut getestet.
+1. Von Hand durchgehen: Bedienung mit der Maus (Mausrad-Zoom, Dekoder-Dialog, Zeichen markieren, Rechtsklick-Menü) und die Seiten des Installers.
+2. Bekannt, noch nicht untersucht: Bei einer getriggerten Aufnahme waren die ersten Zeichen einmal verstümmelt.
+3. Normaler ESP32: Firmware mit den neuen Befehlen baut, ist am Gerät aber nicht erneut getestet.
 
 **Danach WLAN**
-5. WLAN unter Last, während der Kopierer des Tief-Modus läuft.
-6. Lange Aufnahmen auch über WLAN auslesen (heute nur über USB).
-7. Betrieb an der Powerbank, WLAN-Dialog von Hand.
+4. WLAN unter Last, während der Kopierer des Tief-Modus läuft.
+5. Lange Aufnahmen auch über WLAN auslesen (heute nur über USB).
+6. Betrieb an der Powerbank, WLAN-Dialog von Hand.
 
 **Hardware**
-8. Gehäuse: Sitzhöhe des ESP32-S3-Boards in den Buchsen messen (erwartet 8,4 mm), dann drucken.
-9. Trägerplatine fertigen.
+7. Gehäuse: Sitzhöhe des ESP32-S3-Boards in den Buchsen messen (erwartet 8,4 mm), dann drucken.
+8. Trägerplatine fertigen.
 
 **Später**
-10. Weitere Dekoder, Bit- und Übertragungszeilen (F-DEK-007), Quad-SPI, Cursorzeiten im Lineal (F-ANS-007), CSV-Export, `.sr`-Import.
+9. Weitere Dekoder, Bit- und Übertragungszeilen (F-DEK-007), Quad-SPI, Cursorzeiten im Lineal (F-ANS-007), CSV-Export, `.sr`-Import.
 
 Erledigt und darum hier gestrichen: Vergleich mit dem Vorbild (`docs/nachweise.md`), Installer (`tools/build_installer.ps1`), erste Tests des ESP32-S3 über USB und WLAN.
 

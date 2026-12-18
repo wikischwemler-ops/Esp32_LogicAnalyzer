@@ -119,6 +119,7 @@ public sealed class SumpDevice : ILogicDevice
                 MaxSamples = c.Fast > 0 ? Math.Min(Info.MaxSamples > 0 ? Info.MaxSamples : long.MaxValue, c.Fast * 95 / 100) : Info.MaxSamples,
                 DeepSamples = c.Deep, DeepMaxRate = c.DeepRate, Readout = true,
             };
+        if (cap != null && ParseCap(cap, channels) is { } now) _deepNow = now.DeepNow;
         // ab Auslesen Stufe 2: Lauflänge und schnellere Leitung beim Auslesen (nur über einen echten COM-Port)
         if (Info.Readout && cap != null && ParseLevel(cap) is { } lv)
         {
@@ -175,7 +176,9 @@ public sealed class SumpDevice : ILogicDevice
     }, ct);
 
     /// <summary>Antwort auf „cap“: schneller Speicher, Tief-Modus (Samples, höchste Rate) für diese Kanalzahl.</summary>
-    public static (long Fast, long Deep, double DeepRate)? ParseCap(string json, int channels)
+    /// <returns>Fast: schneller Speicher; Deep: größte Aufnahme im Tief-Modus (mit dem größten Ring, den die Firmware
+    /// anlegen kann); DeepNow: mit dem Ring, der gerade angelegt ist.</returns>
+    public static (long Fast, long Deep, double DeepRate, long DeepNow)? ParseCap(string json, int channels)
     {
         try
         {
@@ -185,7 +188,8 @@ public sealed class SumpDevice : ILogicDevice
             string k = channels > 8 ? "16" : "8";
             long Get(string name) => r.TryGetProperty(name, out var v) ? v.GetInt64() : 0;
             bool deep = Get("deep") == 1;
-            return (Get("fast" + k), deep ? Get("deep" + k) : 0, deep ? Get("rate" + k) : 0);
+            long now = deep ? Get("deep" + k) : 0;
+            return (Get("fast" + k), deep ? Math.Max(now, Get("deepmax" + k)) : 0, deep ? Get("rate" + k) : 0, now);
         }
         catch (Exception e) when (e is System.Text.Json.JsonException or InvalidOperationException or FormatException) { return null; }
     }
@@ -210,6 +214,26 @@ public sealed class SumpDevice : ILogicDevice
     /// 3 Mbaud verstümmelt längere Daten.</summary>
     public const int FastBaud = 2_000_000;
     private bool _rle;
+    /// <summary>So viele Samples passen in den PSRAM-Ring, der gerade angelegt ist.</summary>
+    private long _deepNow;
+    /// <summary>Byte je Block im PSRAM-Ring der Firmware (DMA_FRAME) und Reserve-Blöcke (DEEP_SPARE).</summary>
+    private const int RingBlock = 3968, RingSpare = 4;
+
+    /// <summary>
+    /// Passt die Aufnahme nicht in den schnellen Speicher und nicht in den Ring, der gerade angelegt ist, den Ring
+    /// vergrößern (1–5 MB; Firmware ab „deepmax“ in „cap“). Die gehaltene Aufnahme gilt danach nicht mehr.
+    /// </summary>
+    private void EnsureRing(int count, DeviceInfo info, CancellationToken ct)
+    {
+        if (count <= info.MaxSamples || count <= _deepNow || count > info.DeepSamples) return;
+        int bps = info.Channels > 8 ? 2 : 1;
+        long blocks = ((long)count * bps + RingBlock - 1) / RingBlock + RingSpare;
+        int mb = (int)Math.Clamp((blocks * RingBlock + (1 << 20) - 1) >> 20, 1, 5);
+        var r = ExtLine($"ring {mb}", TimeSpan.FromSeconds(3), ct);
+        string k = info.Channels > 8 ? "deep16" : "deep8";
+        if (r.TryGetProperty(k, out var v)) _deepNow = v.GetInt64();
+        if (count > _deepNow) throw new DeviceException(Tr("Das Gerät kann den Speicher für diese Aufnahme gerade nicht anlegen"));
+    }
     private int _fastBaud;
     /// <summary>Auf welcher Baudrate gerade gelesen wird (für die Zeitgrenzen).</summary>
     private int _baudNow = DefaultBaud;
@@ -248,6 +272,7 @@ public sealed class SumpDevice : ILogicDevice
         double duration = count / rate;
         // Die Firmware wartet auf den Trigger und auf die ganze Aufnahme
         int waitMs = (int)Math.Min(int.MaxValue / 2, (s.TriggerChannel >= 0 ? s.TimeoutSeconds * 1000.0 : 1000) + duration * 1200 + 300);
+        EnsureRing(count, info, ct);
         var ok = ExtLine($"hold {count} {pre} {waitMs}", TimeSpan.FromSeconds(2), ct);
         if (!ok.TryGetProperty("ok", out var okv) || okv.GetInt32() != 1) throw new DeviceException(Tr("Das Gerät nimmt die Aufnahme nicht an"));
         Write([SumpProtocol.Arm]);
