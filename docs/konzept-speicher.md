@@ -259,4 +259,31 @@ Gilt bei 25 MHz: Der S3 tastet in Wahrheit mit 26,67 MHz ab (160 MHz / 6), darum
 Periode; das Gerät meldet die echte Rate.
 
 Grenze: Ein Signal, das sich bei fast jedem Sample ändert, wird nicht kleiner; es geht roh mit 190 KB/s
-(2 M Samples ≈ 11 s). Noch offen: Nachladen nur des sichtbaren Ausschnitts beim Zoomen, Auslesen über WLAN.
+(2 M Samples ≈ 11 s). Noch offen: Auslesen über WLAN. Den sichtbaren Ausschnitt zuerst laden: Abschnitt 17.
+
+## 17. Sichtbarer Ausschnitt zuerst
+
+Solange eine lange Aufnahme lädt, steht die grobe Übersicht (4096 Spalten). Zoomt man hinein, reicht sie nicht mehr:
+Pulse erscheinen zu breit oder an falscher Stelle. Darum fragt der PC vor jedem Stück, was gerade zu sehen ist
+(Anteil der Aufnahme und Spalten = doppelte Bildbreite in Pixeln), und holt genau diesen Teil zuerst:
+
+- bis zu so vielen Samples wie Spalten: roh (`raw`),
+- sonst als Übersicht nur dieses Ausschnitts (`ovw <id> <von> <anzahl> <spalten>`, höchstens 8192 Spalten, etwa
+  5 KB). Sie sieht gleich aus wie die Rohdaten, weil jede Spalte Wert und Wechselmaske trägt.
+
+Die Ansicht legt den feinen Ausschnitt über die Übersicht; außerhalb bleibt die Übersicht. Danach kommen die Stücke
+ab dem sichtbaren Teil, erst nach rechts, dann nach links. Am Ende ist die Aufnahme trotzdem ganz da, denn Dekoder,
+Speichern und Export brauchen alles. Die Firmware bleibt unverändert. Ohne Zoom (die Übersicht reicht) und im
+Dauerlauf nach dem ersten Bild ändert sich nichts.
+
+Gemessen am ESP32-S3, 2 M bei 1 MHz (Übersicht nach 2,25 s):
+
+| sichtbar | Ausschnitt da | Prüfung |
+|---|---|---|
+| 0,2 ms | 2,28 s | roh, 200 Samples, 0 falsch |
+| 4 ms | 2,30 s | fein, D7-Flanken 7 von 7 |
+| 100 ms | 2,32 s | fein, D7-Flanken 199 von 199 |
+| 8 µs bei 25 MHz | 0,33 s (Übersicht 0,30 s) | roh, 0 falsch |
+
+Mit dem ruhigen Prüfsignal ist die ganze Aufnahme 0,4 s nach der Übersicht da; spürbar wird der Vorrang bei
+dichten Signalen (roh bis etwa 11 s). Ein dichtes Signal war beim Messen nicht angeschlossen.

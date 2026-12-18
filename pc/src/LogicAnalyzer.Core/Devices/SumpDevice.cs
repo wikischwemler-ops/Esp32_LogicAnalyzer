@@ -285,13 +285,23 @@ public sealed class SumpDevice : ILogicDevice
         int wireChunk = ChunkBytes * Math.Max(1, _fastBaud / DefaultBaud);
         int per = Math.Max(1024, wireChunk / bps);
         bool fast = false;
+        var todo = new LoadOrder(n);
+        ViewWindow? served = null;
+        long loaded = 0;
         try
         {
             ct.ThrowIfCancellationRequested();
             fast = n * bps > 4 * wireChunk && SwitchBaud(true); // lohnt sich erst bei größeren Mengen
-            for (int from = 0, cnt; from < n; from += cnt) // weiter um das geholte Stück (per ändert sich unterwegs)
+            while (todo.Any)
             {
-                cnt = Math.Min(per, n - from);
+                // Was gerade zu sehen ist, kommt vor allem anderen: erst fein für das Bild, dann die Stücke von dort aus
+                var win = s.Preview != null ? s.Window?.Invoke() : null;
+                if (win != null && win != served && s.Detail != null && s.Preview != null) // nur solange eine Übersicht steht
+                {
+                    served = win;
+                    ServeWindow(id, win, n, info.Channels, realRate, s.Detail, ct);
+                }
+                var (from, cnt) = todo.Next(per, win == null ? null : (long)(win.From * n));
                 byte[]? part = null;
                 int wire = cnt * bps;
                 for (int attempt = 0; part == null; attempt++)
@@ -307,7 +317,9 @@ public sealed class SumpDevice : ILogicDevice
                     if (part == null && attempt == 0 && !HeldStillThere(id, ct)) throw new IncompleteException(Tr("Die Aufnahme ist im Gerät nicht mehr da"));
                 }
                 part.CopyTo(all, (long)from * bps);
-                progress?.Report(TrF($"Empfange {((long)from + cnt) * 100 / n} %"));
+                todo.Done(from, cnt);
+                loaded += cnt;
+                progress?.Report(TrF($"Empfange {loaded * 100 / n} %"));
                 // nächstes Stück so groß, dass wieder etwa wireChunk Bytes über die Leitung gehen
                 double ratio = Math.Max(1e-3, wire / (double)(cnt * bps));
                 per = (int)Math.Clamp(wireChunk / ratio / bps, 1024, 1024 * 1024 / bps);
@@ -318,6 +330,35 @@ public sealed class SumpDevice : ILogicDevice
             if (fast) SwitchBaud(false);
         }
         return new Capture(SamplePacking.Unpack(all, info.Channels, n), realRate, ch, trig);
+    }
+
+    /// <summary>
+    /// Sichtbaren Teil fein holen: kleine Bereiche roh, größere als Übersicht mit so vielen Spalten, wie das Bild
+    /// braucht (sieht gleich aus, jeder Puls bleibt sichtbar, kostet höchstens 16 KB). Ein Fehler hier stört das
+    /// Laden nicht: dann bleibt eben die grobe Übersicht stehen, bis alles da ist.
+    /// </summary>
+    private void ServeWindow(uint id, ViewWindow w, int n, int channels, double rate, Action<Capture, double, double> detail, CancellationToken ct)
+    {
+        long a = Math.Clamp((long)Math.Floor(w.From * n), 0, n - 1), b = Math.Clamp((long)Math.Ceiling(w.To * n), a + 1, n);
+        int count = (int)(b - a), cols = Math.Clamp(w.Columns, 16, 8192);
+        int bps = channels > 8 ? 2 : 1, ch = Math.Min(channels, 16);
+        try
+        {
+            Capture? seg = null;
+            if (count <= cols)
+            {
+                var (data, _) = ReadSamples(ExtLine($"raw {id} {a} {count}", TimeSpan.FromSeconds(3), ct), count * bps, bps, ct);
+                if (data != null) seg = new Capture(SamplePacking.Unpack(data, channels, count), rate, ch);
+            }
+            else
+            {
+                var data = ReadChecked(ExtLine($"ovw {id} {a} {count} {cols}", TimeSpan.FromSeconds(3), ct), ct);
+                if (data != null) seg = SumpProtocol.OverviewCapture(data, cols, channels, count, rate, -1);
+            }
+            if (seg != null) detail(seg, a / (double)n, b / (double)n);
+            else DrainUntilQuiet(TimeSpan.FromMilliseconds(60), TimeSpan.FromSeconds(2), force: true);
+        }
+        catch (DeviceException) { DrainUntilQuiet(TimeSpan.FromMilliseconds(60), TimeSpan.FromSeconds(2), force: true); }
     }
 
     /// <summary>

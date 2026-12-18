@@ -5,6 +5,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using LogicAnalyzer.Core;
 using LogicAnalyzer.Core.Decoders;
+using LogicAnalyzer.Core.Devices;
 
 namespace Esp32LogicAnalyzer;
 
@@ -104,6 +105,31 @@ public sealed class WaveformView : FrameworkElement
     public double CursorA => _cursorA;
     public double CursorB => _cursorB;
 
+    /// <summary>Fein aufgelöster Ausschnitt über der Übersicht: Aufnahme, Beginn und Faktor in Samples der Übersicht.</summary>
+    private (Capture Seg, double Off, double K)? _detail;
+
+    /// <summary>
+    /// Feinen Ausschnitt einer langen Aufnahme über die grobe Übersicht legen, solange sie lädt
+    /// (<paramref name="from"/> und <paramref name="to"/> als Anteil 0..1 der Aufnahme). Gilt bis zum nächsten SetData.
+    /// </summary>
+    public void SetDetail(Capture seg, double from, double to)
+    {
+        if (_capture is not { IsPreview: true } p || seg.Length == 0 || to <= from) return;
+        _detail = (seg, from * p.Length, (to - from) * p.Length / seg.Length);
+        InvalidateVisual();
+    }
+
+    /// <summary>Sichtbarer Teil als Anteil der Aufnahme, wenn die Übersicht dafür zu grob ist (weniger als ein
+    /// Übersichtspunkt je Bildpunkt); sonst null.</summary>
+    public ViewWindow? PreviewWindow()
+    {
+        if (_capture is not { IsPreview: true } p || p.Length == 0) return null;
+        double vs = _viewStart, ve = _viewStart + VisibleSamples;
+        double a = Math.Clamp(vs / p.Length, 0, 1), b = Math.Clamp(ve / p.Length, 0, 1);
+        if (b <= a || VisibleSamples >= TraceWidth) return null;
+        return new ViewWindow(a, b, (int)Math.Ceiling(2 * TraceWidth));
+    }
+
     public void SetData(Capture? capture, string[] names, bool[] visible, IReadOnlyList<DecoderInstance> decoders, bool fit)
     {
         // Ohne Einpassen: Ansicht relativ zum Trigger halten (wie die Horizontalposition am Oszilloskop).
@@ -126,6 +152,7 @@ public sealed class WaveformView : FrameworkElement
             _viewStart += shift; _cursorA += shift; _cursorB += shift; // auch die Cursor bleiben relativ zum Trigger
         }
         _capture = capture; _names = names; _visible = visible; _decoders = decoders;
+        _detail = null;
         if (_sel is { } s)
         {
             // Markierung bleibt, solange im neuen Bild an derselben Stelle dasselbe steht
@@ -612,19 +639,34 @@ public sealed class WaveformView : FrameworkElement
 
     private void DrawChannel(DrawingContext dc, int ch, double top)
     {
-        var cap = _capture!;
+        double vs = _viewStart, ve = _viewStart + VisibleSamples;
+        if (_detail is not { } d) { DrawTrace(dc, ch, top, _capture!, 0, 1, vs, ve); return; }
+        // feiner Ausschnitt, daneben die grobe Übersicht
+        double d0 = d.Off, d1 = d.Off + d.Seg.Length * d.K;
+        if (vs < d0) DrawTrace(dc, ch, top, _capture!, 0, 1, vs, Math.Min(ve, d0));
+        if (ve > d1) DrawTrace(dc, ch, top, _capture!, 0, 1, Math.Max(vs, d1), ve);
+        if (ve > d0 && vs < d1) DrawTrace(dc, ch, top, d.Seg, d.Off, d.K, Math.Max(vs, d0), Math.Min(ve, d1));
+    }
+
+    /// <summary>Kennlinie von <paramref name="cap"/> zwischen <paramref name="from"/> und <paramref name="to"/>
+    /// (in Samples der angezeigten Aufnahme); Sample i von cap liegt bei off + i·scale.</summary>
+    private void DrawTrace(DrawingContext dc, int ch, double top, Capture cap, double off, double scale, double from, double to)
+    {
+        double X(double i) => this.X(off + i * scale);
+        double SampleAt(double x) => (this.SampleAt(x) - off) / scale;
         double yHigh = top + TracePad, yLow = yHigh + SignalHeight;
         var color = Theme.Channel[ch % 16];
         var pen = new Pen(new SolidColorBrush(color), 1.5); pen.Freeze();
         var dense = new SolidColorBrush(Color.FromArgb(0x90, color.R, color.G, color.B)); dense.Freeze();
         var highs = new List<Rect>(); // Fläche unter High-Pegel
 
-        long s0 = Math.Max(0, (long)Math.Floor(_viewStart));
-        long s1 = Math.Min(cap.Length, (long)Math.Ceiling(_viewStart + VisibleSamples) + 1);
+        long s0 = Math.Max(0, (long)Math.Floor((from - off) / scale));
+        long s1 = Math.Min(cap.Length, (long)Math.Ceiling((to - off) / scale) + 1);
         if (s0 >= s1) return;
         var edges = cap.Edges(ch);
         bool lev = cap.Bit(ch, (int)s0);
-        double left = Math.Max(NameWidth, X(s0)), right = Math.Min(ActualWidth, X(s1));
+        double left = Math.Max(Math.Max(NameWidth, this.X(from)), X(s0)), right = Math.Min(Math.Min(ActualWidth, this.X(to)), X(s1));
+        if (right <= left) return;
 
         var geo = new StreamGeometry();
         var blocks = new List<Rect>();
@@ -637,7 +679,7 @@ public sealed class WaveformView : FrameworkElement
             int k = Capture.FirstEdgeAtOrAfter(edges, s0 + 1);
             while (k < edges.Length && edges[k] < s1)
             {
-                double x = X(edges[k]);
+                double x = Math.Clamp(X(edges[k]), left, right);
                 int px = (int)Math.Floor(x);
                 // alle Flanken bis zum Ende dieses Pixels überspringen
                 long nextPixelSample = (long)Math.Ceiling(SampleAt(px + 1));
