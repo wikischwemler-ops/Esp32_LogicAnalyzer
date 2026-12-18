@@ -165,25 +165,6 @@ int la_ext_command(const char *line, char *reply, int max)
         cJSON_AddNumberToObject(o, "spi_err", st[3]);
         return out(o, reply, max);
     }
-    if (strncmp(line, "probe ", 6) == 0) { // Fehlersuche: Pegelwechsel an einem GPIO zählen (liest nur)
-        int pin = atoi(line + 6), toggles = 0, high = 0;
-        cJSON *o = cJSON_CreateObject();
-        if (pin >= 0 && pin <= 48) {
-            gpio_input_enable(pin);
-            int prev = gpio_get_level(pin);
-            for (int i = 0; i < 20000; i++) {
-                int v = gpio_get_level(pin);
-                high += v;
-                if (v != prev) toggles++;
-                prev = v;
-                esp_rom_delay_us(5);
-            }
-        }
-        cJSON_AddNumberToObject(o, "pin", pin);
-        cJSON_AddNumberToObject(o, "toggles", toggles);
-        cJSON_AddNumberToObject(o, "high", high);
-        return out(o, reply, max);
-    }
     if (strcmp(line, "usb") == 0) {
         if (!la_wifi_radio_off) { la_wifi_radio_off = true; esp_wifi_stop(); ESP_LOGI(TAG, "USB-Betrieb: WLAN aus"); }
         return out(info_json(), reply, max);
