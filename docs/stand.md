@@ -27,6 +27,7 @@ Stand: PC-Programm 0.1.1 (letztes Release), Firmware 0.4.0.
 - ESP32-S3: schnelleres Auslesen (Schritt 4): Lauflänge je Stück, nur wenn kleiner, und 2 Mbaud mit Handschlag während des Auslesens; 2 Mio. Samples in 0,6–2,6 s statt 24 s; am Board geprüft
 - ESP32-S3: sichtbarer Ausschnitt zuerst: beim Zoomen während des Ladens kommt der gezeigte Teil fein in 0,03–0,07 s, der Rest danach
 - ESP32-S3: Entwicklermodus in der App umschalten: fünfmal auf die Gerätezeile klicken oder Strg+Umschalt+D; die Zeile zeigt „· Dev“
+- Verstümmelte erste Zeichen nach getriggerter Aufnahme: in 78 Aufnahmen am S3 (fallende/steigende Flanke, Vorlauf 0–50 %, 1–10 MHz, Tief-Modus 2 M, Text-Trigger) nicht mehr aufgetreten, jedes Zeichen richtig
 - ESP32-S3: Tief-Modus bis 5 Mio. Samples: die App vergrößert den PSRAM-Ring bei Bedarf auf bis zu 5 MB
 - ESP32-S3: Testsignale I²C/SPI/PWM/UART auf freien Pins im Entwicklermodus (im Gerät gespeichert, `dev 0|1`)
 
@@ -35,20 +36,19 @@ Reihenfolge: erst Oberfläche und USB, danach WLAN.
 
 **Oberfläche und USB**
 1. Von Hand durchgehen: Bedienung mit der Maus (Mausrad-Zoom, Dekoder-Dialog, Zeichen markieren, Rechtsklick-Menü) und die Seiten des Installers.
-2. Bekannt, noch nicht untersucht: Bei einer getriggerten Aufnahme waren die ersten Zeichen einmal verstümmelt.
-3. Normaler ESP32: Firmware mit den neuen Befehlen baut, ist am Gerät aber nicht erneut getestet.
+2. Normaler ESP32: Firmware mit den neuen Befehlen baut, ist am Gerät aber nicht erneut getestet.
 
 **Danach WLAN**
-4. WLAN unter Last, während der Kopierer des Tief-Modus läuft.
-5. Lange Aufnahmen auch über WLAN auslesen (heute nur über USB).
-6. Betrieb an der Powerbank, WLAN-Dialog von Hand.
+3. WLAN unter Last, während der Kopierer des Tief-Modus läuft.
+4. Lange Aufnahmen auch über WLAN auslesen (heute nur über USB).
+5. Betrieb an der Powerbank, WLAN-Dialog von Hand.
 
 **Hardware**
-7. Gehäuse: Sitzhöhe des ESP32-S3-Boards in den Buchsen messen (erwartet 8,4 mm), dann drucken.
-8. Trägerplatine fertigen.
+6. Gehäuse: Sitzhöhe des ESP32-S3-Boards in den Buchsen messen (erwartet 8,4 mm), dann drucken.
+7. Trägerplatine fertigen.
 
 **Später**
-9. Weitere Dekoder, Bit- und Übertragungszeilen (F-DEK-007), Quad-SPI, Cursorzeiten im Lineal (F-ANS-007), CSV-Export, `.sr`-Import.
+8. Weitere Dekoder, Bit- und Übertragungszeilen (F-DEK-007), Quad-SPI, Cursorzeiten im Lineal (F-ANS-007), CSV-Export, `.sr`-Import.
 
 Erledigt und darum hier gestrichen: Vergleich mit dem Vorbild (`docs/nachweise.md`), Installer (`tools/build_installer.ps1`), erste Tests des ESP32-S3 über USB und WLAN.
 

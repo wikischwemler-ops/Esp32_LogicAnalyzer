@@ -27,6 +27,7 @@ As of PC app 0.1.1 (latest release), firmware 0.4.0.
 - ESP32-S3: faster read-out (step 4): run-length encoding per block, only when smaller, and 2 Mbaud with a handshake during the read-out; 2 million samples in 0.6–2.6 s instead of 24 s; tested on the board
 - ESP32-S3: visible window first: when zooming while loading, the part shown arrives in full detail in 0.03–0.07 s, the rest afterwards
 - ESP32-S3: switch developer mode in the app: click five times on the device line or press Ctrl+Shift+D; the line shows “· Dev”
+- Garbled first characters after a triggered capture: did not occur again in 78 captures on the S3 (falling/rising edge, pre-trigger 0–50 %, 1–10 MHz, deep mode 2 M, text trigger), every character correct
 - ESP32-S3: deep mode up to 5 million samples: the app enlarges the PSRAM ring to up to 5 MB when needed
 - ESP32-S3: test signals I²C/SPI/PWM/UART on free pins in developer mode (stored in the device, `dev 0|1`)
 
@@ -35,20 +36,19 @@ Order: interface and USB first, Wi-Fi afterwards.
 
 **Interface and USB**
 1. Go through by hand: operation with the mouse (mouse wheel zoom, decoder dialog, marking characters, right-click menu) and the installer pages.
-2. Known, not investigated yet: in one triggered capture the first characters were garbled.
-3. Ordinary ESP32: the firmware with the new commands builds, but has not been tested on the board again.
+2. Ordinary ESP32: the firmware with the new commands builds, but has not been tested on the board again.
 
 **Wi-Fi afterwards**
-4. Wi-Fi under load while the deep-mode copier runs.
-5. Read out long captures over Wi-Fi too (today USB only).
-6. Running on a power bank, Wi-Fi dialog by hand.
+3. Wi-Fi under load while the deep-mode copier runs.
+4. Read out long captures over Wi-Fi too (today USB only).
+5. Running on a power bank, Wi-Fi dialog by hand.
 
 **Hardware**
-7. Enclosure: measure the seat height of the ESP32-S3 board in its sockets (expected 8.4 mm), then print.
-8. Manufacture the carrier board.
+6. Enclosure: measure the seat height of the ESP32-S3 board in its sockets (expected 8.4 mm), then print.
+7. Manufacture the carrier board.
 
 **Later**
-9. More decoders, bit and transfer rows (F-DEK-007), Quad SPI, cursor times in the ruler (F-ANS-007), CSV export, `.sr` import.
+8. More decoders, bit and transfer rows (F-DEK-007), Quad SPI, cursor times in the ruler (F-ANS-007), CSV export, `.sr` import.
 
 Done and therefore removed here: comparison with the original ([evidence.md](evidence.md)), installer (`tools/build_installer.ps1`), first tests of the ESP32-S3 over USB and Wi-Fi.
 
