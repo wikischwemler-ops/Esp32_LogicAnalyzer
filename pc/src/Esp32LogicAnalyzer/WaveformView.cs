@@ -86,8 +86,16 @@ public sealed class WaveformView : FrameworkElement
 
     /// <summary>Rand links und rechts, um den die Ansicht über Anfang und Ende hinaus verschoben werden kann.</summary>
     private double Margin => VisibleSamples * 0.04;
-    public double MinViewStart => _capture == null ? 0 : Math.Min(-Margin, FitStart);
-    public double MaxViewStart => _capture == null ? 0 : Math.Max(-Margin, _capture.Length - VisibleSamples + Margin);
+    public double MinViewStart => _capture == null ? 0 : Math.Min(Math.Min(-Margin, FitStart), LiveRange?.Min ?? double.MaxValue);
+    public double MaxViewStart => _capture == null ? 0 : Math.Max(Math.Max(-Margin, _capture.Length - VisibleSamples + Margin), LiveRange?.Max ?? double.MinValue);
+
+    /// <summary>Lauf mit Trigger (vom Hauptfenster gesetzt): ganz herausgezoomt darf das Bild wie am Oszilloskop
+    /// verschoben werden, bis die Triggerlinie bei 5 % bzw. 95 % steht; die nächste Aufnahme füllt es dann neu.</summary>
+    public bool Live { get; set; }
+    private bool WholeShown => _capture != null && VisibleSamples >= _capture.Length * 0.98;
+    private (double Min, double Max)? LiveRange =>
+        Live && WholeShown && _capture is { TriggerIndex: >= 0 } c
+            ? (c.TriggerIndex - 0.95 * VisibleSamples, c.TriggerIndex - 0.05 * VisibleSamples) : null;
     /// <summary>Zeit je Feld (10 Felder über die Breite).</summary>
     public double TimePerDiv => _capture == null ? 0 : TimeBase.Nearest(VisibleSamples / TimeBase.Divisions / _capture.SampleRate);
     private void SetTimePerDiv(double t) => _spp = t * TimeBase.Divisions * _capture!.SampleRate / TraceWidth;
@@ -264,12 +272,15 @@ public sealed class WaveformView : FrameworkElement
         UserNavigated?.Invoke(this, EventArgs.Empty);
     }
 
-    public void Zoom(bool finer)
+    public void Zoom(bool finer) => ZoomAt(finer, ZoomAnchor(NameWidth + TraceWidth / 2));
+
+    /// <summary>Wie am Oszilloskop: Zeit 0 (Trigger, ohne Trigger die Mitte der Aufnahme) bleibt beim Zoomen stehen,
+    /// solange sie im Bild ist; sonst die Stelle unter der Maus.</summary>
+    private double ZoomAnchor(double fallback)
     {
-        double x = NameWidth + TraceWidth / 2;
-        if (_capture is { TriggerIndex: >= 0 } c && X(c.TriggerIndex) is var tx && tx >= NameWidth && tx <= NameWidth + TraceWidth)
-            x = tx; // Trigger bleibt beim Zoomen stehen
-        ZoomAt(finer, x);
+        if (_capture == null) return fallback;
+        double x = X(Origin);
+        return x >= NameWidth && x <= NameWidth + TraceWidth ? x : fallback;
     }
 
     /// <summary>Ansicht auf einen Sample-Bereich setzen.</summary>
@@ -817,7 +828,7 @@ public sealed class WaveformView : FrameworkElement
         if (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))
             ScrollTo(_viewStart - e.Delta / 120.0 * VisibleSamples / 10);
         else
-            ZoomAt(e.Delta > 0, Math.Max(p.X, NameWidth));
+            ZoomAt(e.Delta > 0, ZoomAnchor(Math.Max(p.X, NameWidth)));
         e.Handled = true;
     }
 
@@ -895,6 +906,9 @@ public sealed class WaveformView : FrameworkElement
     protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
     {
         if (_dragCursor == 3 && TriggerFraction is double f) TriggerMoved?.Invoke(this, Math.Clamp(f, 0, 1));
+        // im Lauf ganz herausgezoomt verschoben: neue Trigger-Lage, die nächste Aufnahme holt den Bereich
+        else if (_dragCursor == 0 && _dragFrom != null && !_selecting && LiveRange != null && TriggerFraction is double g)
+            TriggerMoved?.Invoke(this, Math.Clamp(g, 0.05, 0.95));
         _dragFrom = null; _dragCursor = 0; _selecting = false;
         if (IsMouseCaptured) ReleaseMouseCapture();
     }

@@ -364,6 +364,12 @@ public partial class MainWindow : Window
         if (e.AddedItems.Count > 0 && e.RemovedItems.Count > 0 && AutoscaleToggle?.IsChecked != true) _showWholeNext = true;
     }
 
+    /// <summary>Neue Trigger-Position: die nächste Aufnahme ganz zeigen, dann steht T an der gewählten Stelle im Bild.</summary>
+    private void PositionBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (e.AddedItems.Count > 0 && e.RemovedItems.Count > 0) _showWholeNext = true;
+    }
+
     /// <summary>
     /// Autoscale richtet die Zeitbasis nach: so kurz aufnehmen, wie das Geschehen braucht (schnellere Übertragung),
     /// oder eine Stufe länger, wenn es am Ende abgeschnitten ist. perDiv &lt; 0 = länger.
@@ -447,6 +453,7 @@ public partial class MainWindow : Window
         _restartAfterStop = false;
         _runCts = new CancellationTokenSource();
         var ct = _runCts.Token;
+        View.Live = Running;
         RunButton.Content = Tr("■ Stopp");
         RunButton.Tag = "run";
         try
@@ -477,6 +484,7 @@ public partial class MainWindow : Window
                                 cap.LooksLike(_capture, Enumerable.Range(0, cap.ChannelCount).Where(ch => _visible[ch]));
                     bool whole = _showWholeNext; _showWholeNext = false;
                     SetCapture(cap, keepNames: true, fit: View.Capture == null || AutoscaleToggle.IsChecked == true);
+                    // die Aufnahme ist schon mit der neuen Einstellung (eine laufende wird bei Änderungen abgebrochen)
                     if (whole && AutoscaleToggle.IsChecked != true) View.ZoomFit();
                     if (Running) NewRound(same);
                     if (detect && !_decoders.Any(d => d.Error == null)) DetectProtocols(quiet: true);
@@ -508,6 +516,7 @@ public partial class MainWindow : Window
         finally
         {
             StopRunIndicator();
+            View.Live = false;
             _runCts?.Dispose(); _runCts = null;
             RunButton.Tag = null;
             RunButton.Content = Tr("▶ Start");
@@ -536,19 +545,27 @@ public partial class MainWindow : Window
             try { return await wait; }
             catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return null; }
         }
-        while (true)
+        // Stellt der Nutzer während des Wartens etwas um (Trigger, Flanke, Zeitbasis …), wird das Warten sofort
+        // abgebrochen und mit der neuen Einstellung neu begonnen (null an den Aufrufer).
+        using var stopOnChange = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        _ = _changed.Task.ContinueWith(_ => { try { stopOnChange.Cancel(); } catch (ObjectDisposedException) { } }, TaskScheduler.Default);
+        try
         {
-            try { return await dev.CaptureAsync(settings, progress, ct); }
-            catch (NoDataException) when (settings.TriggerChannel >= 0)
+            while (true)
             {
-                if (auto)
+                try { return await dev.CaptureAsync(settings, progress, stopOnChange.Token); }
+                catch (NoDataException) when (settings.TriggerChannel >= 0)
                 {
-                    Status(Tr("Kein Trigger – Auto-Aufnahme …"));
-                    return await dev.CaptureAsync(settings with { TriggerChannel = -1 }, progress, ct);
+                    if (auto)
+                    {
+                        Status(Tr("Kein Trigger – Auto-Aufnahme …"));
+                        return await dev.CaptureAsync(settings with { TriggerChannel = -1 }, progress, stopOnChange.Token);
+                    }
+                    Status(TrF($"Warte auf Trigger an D{settings.TriggerChannel} …"));
                 }
-                Status(TrF($"Warte auf Trigger an D{settings.TriggerChannel} …"));
             }
         }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return null; }
     }
 
     // ---------- Trigger auf Zeichenfolge ----------
@@ -781,6 +798,7 @@ public partial class MainWindow : Window
     {
         if (_device?.Info is { PreTrigger: false }) { Status(Tr("Dieses Gerät kann keine Vorgeschichte vor dem Trigger aufnehmen.")); return; }
         SetTriggerPosition((int)Math.Round(Math.Clamp(fraction, 0, 0.95) * 100));
+        _changed.TrySetResult(); // gleich neu aufnehmen
     }
 
     /// <summary>Vorlauf in Prozent setzen; fehlt der Wert in der Liste, kommt er an der passenden Stelle dazu.</summary>

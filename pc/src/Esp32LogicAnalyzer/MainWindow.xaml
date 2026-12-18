@@ -205,10 +205,11 @@
                         <TextBox x:Name="TriggerText" Style="{StaticResource PlainBox}" MaxLength="80"
                                  ToolTip="Zeichenfolge für den Trigger: Er löst aus, sobald sie auf der UART-Leitung kommt. Eingabetaste übernimmt. „Text“: World, auch \r \n, groß und klein zählt. „Hex“: 72 6C 64. Oder unten im Datenpaket Zeichen markieren und rechts klicken."/>
                     </Border>
-                    <ComboBox x:Name="PositionBox" Width="62"
+                    <ComboBox x:Name="PositionBox" Width="62" SelectionChanged="PositionBox_SelectionChanged"
                               ToolTip="Trigger-Position im Bild (Vorlauf): so viel der Aufnahme liegt vor dem Trigger – wie die Trigger-Position am Oszilloskop.">
                         <ComboBoxItem Content="0 %" Tag="0"/>
-                        <ComboBoxItem Content="10 %" Tag="10" IsSelected="True"/>
+                        <ComboBoxItem Content="10 %" Tag="10"/>
+                        <ComboBoxItem Content="20 %" Tag="20" IsSelected="True"/>
                         <ComboBoxItem Content="25 %" Tag="25"/>
                         <ComboBoxItem Content="50 %" Tag="50"/>
                         <ComboBoxItem Content="75 %" Tag="75"/>
