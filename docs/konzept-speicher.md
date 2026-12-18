@@ -26,7 +26,10 @@ Oszilloskops. Kurze, schnelle Aufnahmen bleiben genau so schnell wie heute.
 | **Schnell** | Aufnahme passt in Stufe 1 (bis ~127 k Samples) | nur SRAM | bis 80 MHz | ✔ wie heute |
 | **Tief** | mehr Samples, Rate ≤ gemessene Grenze (erwartet 20–40 MHz) | SRAM + PSRAM | bis zur Grenze | ✔ aus dem PSRAM-Ring |
 
-Der PC wählt nur Speichertiefe und Zeitbasis; die Firmware entscheidet die Art. Was nicht geht (z. B. 2 M Samples
+Wie am Oszilloskop folgt die Speichertiefe der Zeitbasis: **Tiefe = 10 Felder × Zeit/Feld × Abtastrate**.
+Standard ist „Speicher: Auto“ – zur gewählten Zeitbasis nimmt der PC die höchste Abtastrate, für die die Tiefe noch
+in den Speicher passt (erst SRAM, dann PSRAM). Wer will, begrenzt die Tiefe von Hand (z. B. für schnellere
+Übertragung). Die Firmware entscheidet daraus die Art. Was nicht geht (z. B. 2 M Samples
 bei 80 MHz), bietet der PC gar nicht erst an: Die Firmware meldet eine Tabelle „Rate → größte Tiefe“.
 
 ## 3. Erfassung (Stufe 1)
