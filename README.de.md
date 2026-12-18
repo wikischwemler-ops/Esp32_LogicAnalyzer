@@ -109,7 +109,7 @@ Open-Source-Oberflächen für Logic Analyzer. Kein fremder Code, eigene Gestaltu
 - **Ansicht:** Zoom mit Mausrad an der Mausposition, Ziehen zum Verschieben, Shift+Mausrad, Knöpfe ＋/－/Alles, zwei Cursor mit Δt und 1/Δt; die Zeiten von A und B stehen auch im Zeitlineal, dazwischen Δt, wenn Platz ist
 - **Dekoder:** UART (Baudrate auto oder fest, Datenbits, Parität, Stoppbits, Ruhepegel), I²C (Start, Stopp, Adresse, ACK/NACK), SPI (Modus auto oder 0–3, MSB/LSB, Wortbreite, CS)
 - **Kanäle:** gezeigt werden die 8 Signale D0 bis D7; jede Zeile hat unter der Bezugslinie einen festen Platz, dort steht das dekodierte Datenpaket direkt unter seinem Signal (UART unter RX, I²C unter SDA, SPI unter MOSI und MISO). Ist die Leitung noch nicht gefunden, ausgeblendet oder schon belegt, steht der Dekoder als Block unter den Signalen (sendet die Firmware 16 Kanäle, bleiben D8 bis D15 weg); Doppelklick auf den Namen zum Umbenennen, Rechtsklick für Ausblenden und Trigger
-- **Dateien:** eigenes Format `.lacap` mit Kanalnamen und Dekodern, Export als VCD und CSV (Signale, eine Zeile je Änderung, oder die dekodierten Daten aller Dekoder; Zeit in Sekunden wie auf der Zeitachse)
+- **Dateien:** eigenes Format `.lacap` mit Kanalnamen und Dekodern, Export als VCD und CSV (Signale, eine Zeile je Änderung, oder die dekodierten Daten aller Dekoder; Zeit in Sekunden wie auf der Zeitachse; Komma als Trenner und Punkt als Dezimalzeichen – in einem deutschen Excel über *Daten → Aus Text/CSV* öffnen, nicht per Doppelklick)
 - **Tasten:** Leertaste Start/Stopp, Strg+O/S/E, Strg+Umschalt+E = CSV, +/−, Pos1 = alles, C = Cursor
 
 Bauen und testen (PowerShell, .NET-10-SDK):
