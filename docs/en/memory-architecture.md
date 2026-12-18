@@ -175,3 +175,66 @@ What this means:
 - Free PSRAM with the full firmware is 6.28 MB (largest block 6.16 MB), so the ring is limited to 5 MB to keep
   at least 1 MB in reserve.
 - Still to measure in step 2: Wi-Fi under heavy traffic while copying (the measurement had Wi-Fi idle).
+
+## 13. Step 2: implemented and measured
+
+Stage 2 runs on the board (`logic_analyzer_hal.c`, block "Deep mode"). The PC does not offer deep captures yet
+(SUMP metadata and the PC sample counts are unchanged); that comes with step 3.
+
+How it works:
+
+- The camera DMA writes into a small circular SRAM ring (28 blocks of 3,968 bytes on the board, at most 32).
+- Each block end wakes the copier task (core 1, notification only, it never sleeps on the 10 ms tick). It copies
+  finished blocks with `esp_async_memcpy` (GDMA, burst 64, up to 8 in flight) into a 2 MB PSRAM ring of 528 blocks.
+- Every PSRAM slot has a tag with the sequence number of the block it holds. A block that would be overwritten in
+  SRAM before it is copied is not copied and counts as a gap; the capture then fails instead of returning wrong data.
+- The trigger is armed after the history is in the ring; the edge is searched in the PSRAM ring exactly as in
+  fast mode, then the window is rotated in place if it wraps (CPU writes, followed by `esp_cache_msync`).
+- `stop` (abort) halts the copier first, then the camera; tested 10 × in a row with no bytes after the abort and
+  free DMA/PSRAM memory unchanged.
+
+The important finding – the block counter is two blocks ahead. The GDMA register used to count finished
+descriptors (`dscr_bf0`) already points past the descriptor being written, and the next descriptor is often
+prefetched. Data of the last **two** counted blocks are not finished yet. Treating only one as unfinished gave
+rare wrong samples (old data from the previous lap) in both modes: about 1,000 bad edges per 2 M samples in deep
+mode, and about 1 of 3 short captures at 50 MHz in fast mode failed to find the trigger. With `RING_UNFINISHED = 2`
+(valid range `stop − m … stop − 3`, one more block of post-trigger) every test below is clean.
+
+Test: `0xE0 deep <rate> <samples> <pre> [ch] [chk] [trig] [pin] [wire] [text]` (`firmware/main/la_deeptest.c`).
+The PWM test pin (GPIO 38) is routed internally to the checked channel, or over a wire (`wire = 1`); every edge
+interval is checked against the expected period, and the trigger must be at exactly sample `pre`.
+
+| Case | Mode | Result |
+|---|---|---|
+| 8 ch, 1 / 10 / 20 / 32 MHz, up to 2,070,000 samples, pre 5–97 % | deep | 0 bad edges, trigger sample-exact, 0 gaps, copier lag 1–2 blocks |
+| 16 ch, 16 MHz, 1,035,000 samples, pre 10 / 50 / 90 % | deep | 0 bad, sample-exact |
+| over the wire GPIO 38 → D7, 10 / 32 MHz, 2 M samples | deep | 0 bad, sample-exact |
+| no trigger (immediate), 4 MHz, 1.5 M samples | deep | 0 bad |
+| text trigger "packet 3" from the UART test pin, 4 / 20 MHz | deep | found; string end 23 / 62 samples after the marked point (the PC searches it in the data) |
+| ring wraps (window rotated in place) | deep | 0 bad, next capture clean too |
+| 50 MHz, 5,000 samples, 30 captures in a row | fast | 30 / 30 |
+| 1 / 32 / 80 MHz, 100,000 samples | fast | 0 bad, sample-exact |
+| SUMP `0x81`, 10 MHz 262,144 samples / 20 MHz 200,000 samples, with pre | fast via SUMP | correct, trigger at `pre` |
+| PC library, 50 MHz, 5,000 samples, captures in 3 s | fast | 37–38 (before step 2: 34–37) |
+
+Limits: deep mode is chosen when the count does not fit the fast ring and the rate is at most 32 MHz (8 ch) or
+16 MHz (16 ch); the count must fit 2,080,512 (8 ch) or 1,040,256 (16 ch) samples. Anything else is refused with
+`ESP_ERR_INVALID_ARG`.
+
+Still open: Wi-Fi under heavy traffic while copying; ring size 1–5 MB configurable; step 3 (readout).
+
+## 14. Test signals and developer mode (ESP32-S3)
+
+With `CONFIG_LA_TESTSIGNAL` the firmware drives free pins that are not channel inputs. D0–D7 are never driven.
+
+| Signal | GPIO | Content |
+|---|---|---|
+| I²C SDA / SCL | 1 / 2 | 100 kHz, address 0x3C, 2 bytes every 50 ms (internal pull-ups, nobody acknowledges) |
+| SPI SCLK / MOSI / CS | 42 / 41 / 39 | 1 MHz, mode 0, 4 bytes every 50 ms, CS active low |
+| PWM | 38 | 1 kHz, 50 % (the deep test changes the frequency for its run) |
+| UART TX | 47 | "Hello World, this is packet n", 115200 baud, every 500 ms |
+
+GPIO 40 (PCLK) is skipped. The carrier board does not route these pins; connect them with a wire to a channel.
+The signals run only in **developer mode**, stored in NVS (namespace `la_dev`, key `on`; default from
+`CONFIG_LA_DEV_MODE_DEFAULT`, currently on). `0xE0 dev` shows it, `0xE0 dev 0|1` stores it and restarts the device.
+Later the PC app will switch it by clicking several times on the firmware version.

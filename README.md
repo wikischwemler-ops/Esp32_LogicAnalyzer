@@ -119,6 +119,7 @@ The firmware captures 16 channels; the app shows the first 8.
 | GPIO | 4 | 5 | 6 | 7 | 15 | 16 | 17 | 18 |
 
 - Leave GPIO40 unconnected (internal sampling clock PCLK).
+- **Test signals (developer mode):** I²C on GPIO1 (SDA) / GPIO2 (SCL), SPI on GPIO42 (SCLK) / GPIO41 (MOSI) / GPIO39 (CS), a 1 kHz clock on GPIO38 and “Hello World, this is packet n” at 115200 baud on GPIO47. Connect one of them to a channel with a wire. The channel pins D0–D7 are never driven. Developer mode is stored in the device; switch it with the extension command `dev 0` / `dev 1` (see [memory architecture](docs/en/memory-architecture.md), section 14).
 - “COM” socket (UART0, GPIO43/44, 921600 baud): SUMP for this app or Sigrok PulseView (driver “Openbench Logic Sniffer & SUMP”)
 - “USB” socket (USB-Serial-JTAG): log messages of the ESP32
 - The firmware also provides a web interface for capturing in the browser over Wi-Fi.

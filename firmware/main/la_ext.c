@@ -6,6 +6,8 @@
 //   wifi {"ssid":"..","pass":".."}   WLAN im ESP speichern, danach Neustart und Verbinden
 //   forget            gespeichertes WLAN löschen, danach Neustart
 //   membench          Messversuch: GDMA-Kopie SRAM → PSRAM mit und ohne laufende Erfassung
+//   deep? / deep ...  Tief-Modus: Zustand bzw. Prüfaufnahme mit Prüfsignal (la_deeptest.c)
+//   dev [0|1]         Entwicklermodus (Testsignale) abfragen bzw. dauerhaft setzen, danach Neustart
 //   usb               PC arbeitet über USB: WLAN aus (spart Strom, stört nicht). Gilt bis zum nächsten Start.
 // WLAN: UDP-Rundruf "LA-DISCOVER" an Port 48890, der ESP antwortet mit derselben Info wie "info".
 #include <string.h>
@@ -23,12 +25,15 @@
 #include "nvs_flash.h"
 #include "nvs.h"
 #include "cJSON.h"
+#include "driver/gpio.h"
+#include "esp_rom_sys.h"
 #include "lwip/sockets.h"
 #include "logic_analyzer_hal.h"
 #include "la_ext.h"
 
 #define DISCOVER_PORT 48890
 static const char *TAG = "la_ext";
+static int la_dev_mode_now = -1; // Zustand beim Start (Testsignale laufen oder nicht)
 #ifdef CONFIG_ANALYZER_USE_WS
 extern bool la_wifi_radio_off; // logic_analyzer_wifi_connect.c
 #else
@@ -85,6 +90,7 @@ static cJSON *info_json(void)
     cJSON_AddStringToObject(o, "serial", serial);
     cJSON_AddStringToObject(o, "version", esp_app_get_description()->version);
     add_wifi(o);
+    cJSON_AddNumberToObject(o, "dev", la_dev_mode());
     return o;
 }
 
@@ -137,9 +143,47 @@ static int scan(char *reply, int max)
 int la_ext_command(const char *line, char *reply, int max)
 {
     nvs_flash_init(); // schon erledigt, falls das WLAN lief; sonst hier
+    if (la_dev_mode_now < 0) la_dev_mode_now = la_dev_mode();
     if (strcmp(line, "info") == 0) return out(info_json(), reply, max);
     if (strcmp(line, "scan") == 0) return scan(reply, max);
     if (strncmp(line, "membench", 8) == 0) return la_membench(line[8] == ' ' ? atoi(line + 9) : 32, reply, max); // Messversuch PSRAM-Ring
+    if (strncmp(line, "deep", 4) == 0) return la_deeptest(line[4] == ' ' ? line + 5 : line + 4, reply, max); // Tief-Modus prüfen
+    if (strncmp(line, "dev", 3) == 0 && (line[3] == 0 || line[3] == ' ')) {
+        cJSON *o = cJSON_CreateObject();
+        if (line[3] == ' ') {
+            int on = atoi(line + 4) != 0;
+            bool ok = on == la_dev_mode() || la_dev_mode_set(on);
+            cJSON_AddBoolToObject(o, "ok", ok);
+            if (ok && on != la_dev_mode_now) xTaskCreate(restart_later, "restart", 2048, NULL, 5, NULL); // Testsignale an/aus beim Start
+        }
+        cJSON_AddNumberToObject(o, "dev", la_dev_mode());
+        int st[4];
+        la_testsig_status(st);
+        cJSON_AddNumberToObject(o, "stage", st[0]);
+        cJSON_AddNumberToObject(o, "loops", st[1]);
+        cJSON_AddNumberToObject(o, "i2c_err", st[2]);
+        cJSON_AddNumberToObject(o, "spi_err", st[3]);
+        return out(o, reply, max);
+    }
+    if (strncmp(line, "probe ", 6) == 0) { // Fehlersuche: Pegelwechsel an einem GPIO zählen (liest nur)
+        int pin = atoi(line + 6), toggles = 0, high = 0;
+        cJSON *o = cJSON_CreateObject();
+        if (pin >= 0 && pin <= 48) {
+            gpio_input_enable(pin);
+            int prev = gpio_get_level(pin);
+            for (int i = 0; i < 20000; i++) {
+                int v = gpio_get_level(pin);
+                high += v;
+                if (v != prev) toggles++;
+                prev = v;
+                esp_rom_delay_us(5);
+            }
+        }
+        cJSON_AddNumberToObject(o, "pin", pin);
+        cJSON_AddNumberToObject(o, "toggles", toggles);
+        cJSON_AddNumberToObject(o, "high", high);
+        return out(o, reply, max);
+    }
     if (strcmp(line, "usb") == 0) {
         if (!la_wifi_radio_off) { la_wifi_radio_off = true; esp_wifi_stop(); ESP_LOGI(TAG, "USB-Betrieb: WLAN aus"); }
         return out(info_json(), reply, max);

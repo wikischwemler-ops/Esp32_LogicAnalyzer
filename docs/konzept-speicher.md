@@ -150,3 +150,35 @@ vom SRAM in einen 2-MB-PSRAM-Ring, im Leerlauf und bei laufender Erfassung (8 Ka
 Folgerung: Tief-Modus bis **32 MHz bei 8 Kanälen**, bis **16 MHz bei 16 Kanälen** (30 % Reserve). Die laufende
 Erfassung bremst den Kopierer nicht; die CPU kopiert nicht (langsamer und blockiert einen Kern). Noch zu messen:
 WLAN unter Last während des Kopierens. Ausführlich: [en/memory-architecture.md](en/memory-architecture.md).
+
+## 13. Schritt 2: gebaut und gemessen
+
+Stufe 2 läuft am Board: kleiner SRAM-Ring (28 Blöcke), Kopierer per GDMA in einen 2-MB-PSRAM-Ring (528 Blöcke),
+Folgenummer je Block, Lücken werden gezählt und lassen die Aufnahme scheitern statt falsche Daten zu liefern.
+Trigger mit Vorgeschichte aus dem PSRAM, auf das Sample genau. Das PC-Programm bietet die großen Tiefen noch
+nicht an (Schritt 3).
+
+Wichtigster Befund: Der Blockzähler der GDMA läuft **zwei** Blöcke voraus. Die Daten der letzten zwei gezählten
+Blöcke sind noch nicht fertig. Mit nur einem Block Abstand gab es seltene falsche Samples (alte Daten der vorigen
+Runde), auch in der Schnell-Art: bei 50 MHz fand jede dritte kurze Aufnahme den Trigger nicht.
+
+Messung mit `0xE0 deep …` (`firmware/main/la_deeptest.c`): 8 Kanäle bei 1/10/20/32 MHz bis 2.070.000 Samples und
+16 Kanäle bei 16 MHz bis 1.035.000 Samples, Vorlauf 5–97 %, intern und über Draht: 0 Fehler, Trigger genau, keine
+Lücke. Schnell-Art: 30 von 30 Aufnahmen bei 50 MHz, über die PC-Bibliothek 37–38 Bilder in 3 s (vorher 34–37).
+Abbrechen: 10 × ohne Restdaten, Speicher unverändert. Einzelheiten: [en/memory-architecture.md](en/memory-architecture.md),
+Abschnitt 13.
+
+## 14. Testsignale und Entwicklermodus (ESP32-S3)
+
+Nur im Entwicklermodus (gespeichert im NVS, `0xE0 dev 0|1`, startet neu; Grundwert jetzt an) gibt die Firmware
+Testsignale auf freien Pins aus. D0–D7 bleiben reine Eingänge.
+
+| Signal | GPIO |
+|---|---|
+| I²C SDA / SCL | 1 / 2 |
+| SPI SCLK / MOSI / CS | 42 / 41 / 39 |
+| PWM 1 kHz | 38 |
+| UART TX 115200 | 47 |
+
+Die Trägerplatine führt diese Pins nicht heraus; mit einem Draht auf einen Kanal legen. Später schaltet das
+PC-Programm den Modus durch mehrmaliges Klicken auf die Firmware-Version.

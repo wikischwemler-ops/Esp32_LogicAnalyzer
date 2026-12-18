@@ -39,7 +39,14 @@ const char *logic_analyzer_ring_debug(void) { return la_ring_dbg; }
 #if defined(CONFIG_IDF_TARGET_ESP32) || defined(CONFIG_IDF_TARGET_ESP32S3)
 #define LA_RING 1
 #endif
+#if defined(CONFIG_IDF_TARGET_ESP32S3) && defined(LA_HW_PSRAM)
+#define LA_DEEP 1 // Tief-Modus: SRAM-Ring + GDMA-Kopierer in einen PSRAM-Ring (docs/en/memory-architecture.md)
+#endif
 #ifdef LA_RING
+// Der Zähler der fertigen Deskriptoren (GDMA-Register dscr_bf0) schließt den Deskriptor ein, in den die GDMA gerade
+// schreibt, und den schon vorgeladenen danach (am Board gemessen: deren Daten sind noch alt). Wirklich fertig sind
+// nur die Deskriptoren bis Zähler − RING_UNFINISHED.
+#define RING_UNFINISHED 2
 // Vorlauf (Pre-Trigger): die DMA schreibt im Kreis, danach wird das Fenster um den Trigger ausgeschnitten
 #define RING_SPARE_DESC 4 // Reserve-Deskriptoren: Interrupt-Laufzeit, angebrochener Deskriptor beim Anhalten
 typedef struct
@@ -55,6 +62,7 @@ typedef struct
     int rate;         // wirkliche Abtastrate
     int bps;          // Bytes je Sample (8 Kanäle = 1, 16 Kanäle = 2)
     int any;          // 1 = beide Flanken
+    int immediate;    // 1 = ohne Trigger (nur Tief-Modus): Aufnahme beginnt beim Start
 } la_ring_t;
 static la_ring_t la_ring = {0};
 
@@ -82,17 +90,19 @@ static inline int ring_bit(const uint8_t *buf, uint32_t i, int bit)
         return (((const uint16_t *)buf)[i] >> bit) & 1;
     return (buf[i] >> bit) & 1;
 }
-// Nach dem Anhalten: Trigger-Flanke in den Daten suchen und den Ring so drehen,
-// dass ab Index 0 genau count Samples mit pre Samples vor dem Trigger stehen.
-static int ring_extract(uint8_t *buf)
+// Nach dem Anhalten: Trigger-Flanke in den Daten suchen. *win = absolute Samplenummer, ab der count Samples
+// mit pre Samples vor dem Trigger stehen (Index im Ring: *win % ring_samples).
+static int ring_extract(uint8_t *buf, uint32_t *win)
 {
     uint32_t arm, trig, stop;
     logic_analyzer_ll_ring_result(&arm, &trig, &stop);
     const uint32_t n = la_ring.ring_samples, ds = la_ring.desc_samples;
     const uint32_t m = n / ds;
-    // gültig: die letzten m-1 Deskriptoren (der älteste kann beim Anhalten angebrochen sein)
-    uint32_t valid_hi = stop * ds;
-    uint32_t valid_lo = stop >= m - 1 ? (stop - (m - 1)) * ds : 0;
+    // Beim Anhalten schreibt die GDMA in Deskriptor stop−1 oder stop−2 (je nachdem, ob der nächste schon vorgeladen ist);
+    // dessen Platz im Ring hielt den Deskriptor eine Runde davor. Sicher gültig sind darum stop−m … stop−3.
+    // Damit der Nachlauf reicht, hält die Aufnahme entsprechend später an (post_desc).
+    uint32_t valid_hi = stop >= RING_UNFINISHED ? (stop - RING_UNFINISHED) * ds : 0;
+    uint32_t valid_lo = stop >= m ? (stop - m) * ds : 0;
     // Die Flanke liegt nach dem Scharfschalten und frühestens im Deskriptor vor dem gemeldeten
     uint32_t from = arm * ds;
     if (trig >= 1 && (trig - 1) * ds > from)
@@ -102,22 +112,24 @@ static int ring_extract(uint8_t *buf)
     uint32_t to = (trig + 2) * ds;
     if (to > valid_hi)
         to = valid_hi;
-    uint32_t t = trig * ds; // Ersatz, falls der Impuls kürzer als ein Sample war
-    if (la_ring.text)
+    // Zählerstand → Sample: beim Stand c schreibt die GDMA gerade Deskriptor c − RING_UNFINISHED (ab dessen Anfang)
+#define RING_POS(c) ((c) >= RING_UNFINISHED ? ((c) - RING_UNFINISHED) * ds : 0)
+    uint32_t t = RING_POS(trig); // Ersatz, falls der Impuls kürzer als ein Sample war
+    if (la_ring.text || la_ring.immediate)
     {
-        // Ende der Zeichenfolge, auf wenige µs genau; den Anfang sucht die PC-App in den Daten
+        // Ende der Zeichenfolge, auf wenige µs genau (Zeit seit dem Zählerstand trig); den Anfang sucht die PC-App
         t += (uint32_t)((uint64_t)logic_analyzer_ll_ring_trigger_us() * la_ring.rate / 1000000);
         if (t > valid_hi)
             t = valid_hi;
         to = from; // keine Flanke suchen
     }
     int found = 0;
-    if (!la_ring.text)
+    if (!la_ring.text && !la_ring.immediate)
     {
         // Der Interrupt kann im WLAN-Betrieb spät kommen. Darum nicht nur um die gemeldete Stelle suchen, sondern
         // die erste steigende/fallende Flanke nach dem Scharfschalten nehmen, vor der der volle Vorlauf und nach der der
         // volle Nachlauf noch gültig im Speicher stehen. Das ist immer eine echte Flanke, auf das Sample genau.
-        uint32_t lo = arm * ds;
+        uint32_t lo = RING_POS(arm); // tatsächlich scharf ab hier
         if (lo < valid_lo + (uint32_t)la_ring.pre)
             lo = valid_lo + la_ring.pre;
         if (lo < 1)
@@ -146,8 +158,361 @@ static int ring_extract(uint8_t *buf)
              (unsigned long)m, (unsigned long)ds, (unsigned long)arm, (unsigned long)trig, (unsigned long)stop, (unsigned long)t, found,
              (unsigned long)w, (unsigned long)valid_lo, (unsigned long)valid_hi, logic_analyzer_ll_ring_debug());
     ESP_LOGD("LA", "%s", la_ring_dbg);
-    rotate_left8(buf, n * la_ring.bps, (w % n) * la_ring.bps);
-    return found || la_ring.text;
+    *win = w;
+#undef RING_POS
+    return found || la_ring.text || la_ring.immediate;
+}
+#endif
+
+#ifdef LA_DEEP
+// ---------------------------------------------------------------------------------------------
+// Tief-Modus (Stufe 2 des Speicherkonzepts, docs/en/memory-architecture.md):
+// Die Kamera-DMA schreibt wie beim Vorlauf im Kreis in einen kleinen SRAM-Ring (Stufe 1). Nach jedem fertigen Block
+// weckt der Interrupt den Kopierer; der kopiert den Block per GDMA (esp_async_memcpy, ohne CPU) in den großen
+// PSRAM-Ring (Stufe 2). Jeder Block hat eine fortlaufende Nummer (Zähler der fertigen Deskriptoren); im PSRAM-Ring
+// steht zu jedem Platz, welche Nummer dort gültig liegt. Kommt der Kopierer nicht mit, wird der Block als Lücke
+// markiert statt stillschweigend falsch. Trigger, Scharfschalten und Anhalten bleiben wie beim Vorlauf.
+#include "esp_async_memcpy.h"
+#include "esp_timer.h"
+
+#define DEEP_RING_BYTES (2 * 1024 * 1024) // Standard 2 MB (einstellbar 1–5 MB: späterer Schritt)
+#define DEEP_SRAM_BLOCKS 32               // Stufe 1: 32 × 3968 Byte ≈ 124 KB, bei 32 MHz ≈ 4 ms Puffer
+#define DEEP_SRAM_MIN_BLOCKS 12
+#define DEEP_INFLIGHT 8                   // gleichzeitig laufende Kopien (gemessen: 44–48 MB/s)
+#define DEEP_QUEUE 16
+#define DEEP_BAD 0xFFFFFFFFu
+#define DEEP_MAX_RATE_8 32000000          // gemessen 44–48 MB/s, 30 % Reserve
+#define DEEP_MAX_RATE_16 16000000
+#define DEEP_SPARE 4                      // Blöcke Reserve im PSRAM-Ring (Anhalten, Suche über Blockgrenzen)
+
+typedef struct
+{
+    uint8_t *ring;                // PSRAM-Ring (Stufe 2)
+    uint32_t blocks;              // Plätze im PSRAM-Ring
+    uint32_t *tag;                // je Platz: Nummer des gültigen Blocks oder DEEP_BAD
+    async_memcpy_handle_t mcp;
+    TaskHandle_t task;
+    int ready;
+    volatile int active;          // eine Aufnahme läuft im Tief-Modus
+    volatile int run;             // Kopierer soll kopieren
+    volatile int busy;            // Kopierer hat noch Kopien unterwegs oder kopiert
+    uint32_t sram_blocks;         // Blöcke im SRAM-Ring dieser Aufnahme
+    uint32_t next;                // nächster zu kopierender Block
+    uint32_t issued;              // gestartete Kopien
+    volatile uint32_t completed;  // fertige Kopien (Interrupt)
+    uint32_t checked;             // geprüfte Kopien
+    uint32_t queue[DEEP_QUEUE];   // Blocknummern der laufenden Kopien (in Reihenfolge)
+    logic_analyzer_deep_info_t info;
+} la_deep_t;
+static la_deep_t deep = {0};
+
+static void logic_analyzer_task(void *arg);
+static void logic_analyzer_stop(void);
+
+static bool IRAM_ATTR deep_copy_done(async_memcpy_handle_t h, async_memcpy_event_t *e, void *arg)
+{
+    BaseType_t woken = pdFALSE;
+    deep.completed++;
+    vTaskNotifyGiveFromISR(deep.task, &woken);
+    return woken == pdTRUE;
+}
+
+// Ist der SRAM-Platz von Block s schon (oder gleich) wieder beschrieben? Die Kamera schreibt gerade Block cnt.
+static inline int deep_overrun(uint32_t s, uint32_t cnt)
+{
+    return cnt + 2 >= s + deep.sram_blocks;
+}
+
+// Fertige Kopien prüfen: Wurde die Quelle während der Kopie schon überschrieben, ist der Block eine Lücke.
+static void deep_check_done(void)
+{
+    uint32_t done = deep.completed;
+    while (deep.checked != done)
+    {
+        uint32_t s = deep.queue[deep.checked % DEEP_QUEUE];
+        if (deep_overrun(s, logic_analyzer_ll_ring_count()))
+            deep.info.gaps++;
+        else
+            deep.tag[s % deep.blocks] = s;
+        deep.checked++;
+    }
+}
+
+static void deep_issue(void)
+{
+    // Der Zähler schließt den Block ein, den die Kamera gerade schreibt: fertig sind nur die Blöcke davor
+    uint32_t cnt = logic_analyzer_ll_ring_count();
+    uint32_t ready = cnt >= RING_UNFINISHED ? cnt - RING_UNFINISHED : 0;
+    if (ready - deep.next > deep.info.lag_max && ready >= deep.next)
+        deep.info.lag_max = ready - deep.next;
+    while (deep.next < ready && deep.issued - deep.completed < DEEP_INFLIGHT)
+    {
+        uint32_t s = deep.next;
+        deep.tag[s % deep.blocks] = DEEP_BAD; // der Platz wird neu beschrieben
+        if (deep_overrun(s, cnt))
+        {
+            deep.info.gaps++; // zu spät, die Quelle ist schon überschrieben: Lücke, weiter mit dem nächsten Block
+            deep.next++;
+            continue;
+        }
+        deep.queue[deep.issued % DEEP_QUEUE] = s;
+        esp_err_t err = esp_async_memcpy(deep.mcp, deep.ring + (s % deep.blocks) * DMA_FRAME,
+                                         la_frame.fb.buf + (s % deep.sram_blocks) * DMA_FRAME, DMA_FRAME, deep_copy_done, NULL);
+        if (err == ESP_ERR_INVALID_STATE)
+            break; // Warteschlange des Treibers voll: weiter, sobald eine Kopie fertig ist
+        if (err != ESP_OK)
+        {
+            deep.info.err = err;
+            deep.run = 0;
+            break;
+        }
+        deep.issued++;
+        deep.next++;
+        deep.info.copies++;
+    }
+}
+
+// Kopierer auf Kern 1: wird nur durch Interrupts geweckt (neuer Block, Kopie fertig), schläft nie in Ticks
+static void deep_task(void *arg)
+{
+    while (1)
+    {
+        ulTaskNotifyTake(pdTRUE, deep.run ? 1 : portMAX_DELAY);
+        deep_check_done();
+        if (deep.run)
+            deep_issue();
+        deep.busy = deep.run || deep.issued != deep.completed || deep.checked != deep.completed;
+    }
+}
+
+static void deep_init(void)
+{
+    if (deep.ready || !esp_psram_is_initialized())
+        return;
+    deep.blocks = DEEP_RING_BYTES / DMA_FRAME;
+    deep.ring = heap_caps_aligned_alloc(64, deep.blocks * DMA_FRAME, MALLOC_CAP_SPIRAM);
+    deep.tag = heap_caps_malloc(deep.blocks * sizeof(uint32_t), MALLOC_CAP_INTERNAL);
+    async_memcpy_config_t mc = ASYNC_MEMCPY_DEFAULT_CONFIG();
+    mc.backlog = DEEP_QUEUE;
+    mc.dma_burst_size = 64; // gemessen: 64-Byte-Bursts schaffen 44–48 MB/s, 16 Byte nur 32 MB/s
+    if (!deep.ring || !deep.tag || esp_async_memcpy_install(&mc, &deep.mcp) != ESP_OK ||
+        xTaskCreatePinnedToCore(deep_task, "la_deep", 3072, NULL, configMAX_PRIORITIES - 2, &deep.task, 1) != pdPASS)
+    {
+        ESP_LOGW("LA", "Tief-Modus nicht verfuegbar (PSRAM-Ring %lu Byte)", (unsigned long)(deep.blocks * DMA_FRAME));
+        if (deep.mcp)
+            esp_async_memcpy_uninstall(deep.mcp);
+        free(deep.ring);
+        free(deep.tag);
+        memset(&deep, 0, sizeof(deep));
+        return;
+    }
+    deep.ready = 1;
+    deep.info.ready = 1;
+    deep.info.ring_bytes = deep.blocks * DMA_FRAME;
+    deep.info.max_rate_8 = DEEP_MAX_RATE_8;
+    deep.info.max_rate_16 = DEEP_MAX_RATE_16;
+}
+
+static uint32_t deep_capacity(int channels)
+{
+    return deep.ready ? (deep.blocks - DEEP_SPARE) * (DMA_FRAME / (channels / 8)) : 0;
+}
+
+static int deep_possible(const logic_analyzer_config_t *c)
+{
+    if (!deep.ready || c->samples_to_psram || (c->number_channels != 8 && c->number_channels != 16))
+        return 0;
+    if (logic_analyzer_ll_get_sample_rate(c->sample_rate) > (c->number_channels == 8 ? DEEP_MAX_RATE_8 : DEEP_MAX_RATE_16))
+        return 0;
+    if ((uint32_t)c->number_of_samples > deep_capacity(c->number_channels) || c->pretrigger_samples >= c->number_of_samples)
+        return 0;
+    if (c->pin_trigger >= 0)
+    {
+        for (int i = 0; i < c->number_channels; i++)
+            if (c->pin[i] == c->pin_trigger)
+                return 1;
+        return 0; // Trigger muss unter den Kanälen sein (Flanke wird in den Daten gesucht)
+    }
+    return c->pretrigger_samples == 0;
+}
+
+static esp_err_t deep_start(logic_analyzer_config_t *c)
+{
+    int bps = c->number_channels / 8;
+    int ds = DMA_FRAME / bps;
+    // Stufe 1: SRAM-Ring, so groß wie möglich bis DEEP_SRAM_BLOCKS
+    int m = DEEP_SRAM_BLOCKS;
+    while (m >= DEEP_SRAM_MIN_BLOCKS && heap_caps_get_largest_free_block(MALLOC_CAP_DMA) < (size_t)m * DMA_FRAME + (m + 2) * sizeof(dmadesc_t) + 4096)
+        m--;
+    if (m < DEEP_SRAM_MIN_BLOCKS)
+        return ESP_ERR_NO_MEM;
+    la_frame.fb.len = (uint32_t)m * DMA_FRAME;
+    la_frame.fb.buf = heap_caps_aligned_alloc(DMA_ALIGN, la_frame.fb.len, MALLOC_CAP_DMA);
+    la_frame.dma = la_frame.fb.buf ? (dmadesc_t *)heap_caps_calloc(m, sizeof(dmadesc_t), MALLOC_CAP_DMA) : NULL;
+    if (!la_frame.dma)
+    {
+        free(la_frame.fb.buf);
+        la_frame.fb.buf = NULL;
+        la_frame.fb.len = 0;
+        return ESP_ERR_NO_MEM;
+    }
+    for (int x = 0; x < m; x++)
+    {
+        la_frame.dma[x].dw0.size = DMA_FRAME;
+        la_frame.dma[x].dw0.length = DMA_FRAME;
+        la_frame.dma[x].dw0.owner = 1;
+        la_frame.dma[x].buffer = la_frame.fb.buf + DMA_FRAME * x;
+        la_frame.dma[x].next = &la_frame.dma[(x + 1) % m]; // im Kreis
+    }
+    // Hat die CPU nach der letzten Aufnahme in den PSRAM-Ring geschrieben (Drehen), stehen dort schmutzige
+    // Cache-Zeilen: zurückschreiben und verwerfen, sonst überschreiben sie später die neuen GDMA-Daten.
+    esp_cache_msync(deep.ring, deep.blocks * DMA_FRAME, ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_INVALIDATE);
+    for (uint32_t i = 0; i < deep.blocks; i++)
+        deep.tag[i] = DEEP_BAD;
+    deep.sram_blocks = m;
+    deep.next = deep.issued = deep.checked = 0;
+    deep.completed = 0;
+    logic_analyzer_deep_info_t keep = deep.info;
+    memset(&deep.info, 0, sizeof(deep.info));
+    deep.info.ready = keep.ready;
+    deep.info.ring_bytes = keep.ring_bytes;
+    deep.info.max_rate_8 = keep.max_rate_8;
+    deep.info.max_rate_16 = keep.max_rate_16;
+    deep.info.used = 1;
+    deep.info.sram_blocks = m;
+    deep.info.window_ok = -1;
+    deep.info.t_start_us = esp_timer_get_time();
+
+    int trig_bit = -1;
+    for (int i = 0; c->pin_trigger >= 0 && i < c->number_channels; i++)
+        if (c->pin[i] == c->pin_trigger)
+        {
+            trig_bit = i;
+            break;
+        }
+    la_ring.active = 1;
+    la_ring.ring_samples = deep.blocks * ds; // gesucht und ausgeschnitten wird im PSRAM-Ring
+    la_ring.desc_samples = ds;
+    la_ring.pre = c->pretrigger_samples;
+    la_ring.count = c->number_of_samples;
+    la_ring.trig_bit = trig_bit < 0 ? 0 : trig_bit;
+    la_ring.rising = c->trigger_edge == GPIO_INTR_POSEDGE;
+    la_ring.any = c->trigger_edge == GPIO_INTR_ANYEDGE;
+    la_ring.text = c->pin_trigger >= 0 && c->trigger_text_len > 0 && c->trigger_text_len <= LA_TRIGGER_TEXT_MAX;
+    la_ring.immediate = c->pin_trigger < 0;
+    la_ring.rate = logic_analyzer_ll_get_sample_rate(c->sample_rate);
+    la_ring.bps = bps;
+    int post = c->number_of_samples - c->pretrigger_samples;
+    uint32_t arm_at = (c->pretrigger_samples + ds - 1) / ds + 2; // genug Vorlauf im PSRAM-Ring
+    uint32_t post_desc = (post + ds - 1) / ds + 1; // +1: die letzten RING_UNFINISHED gezählten sind noch nicht fertig
+    deep.active = 1;
+    deep.busy = 1;
+    deep.run = 1;
+    logic_analyzer_ll_config_ring(c->pin, c->sample_rate, c->number_channels, &la_frame, DMA_FRAME);
+    deep.info.dma_cam = logic_analyzer_ll_dma_channel();
+    esp_err_t ret = ESP_ERR_NO_MEM;
+    if (pdPASS != xTaskCreate(logic_analyzer_task, "la_task", LA_TASK_STACK * 4, c, uxTaskPriorityGet(NULL), &logic_analyzer_task_handle))
+        goto fail;
+    ret = logic_analyzer_ll_init_ring_isr(logic_analyzer_task_handle, c->pin_trigger, c->trigger_edge, arm_at, post_desc,
+                                          c->trigger_text, la_ring.text ? c->trigger_text_len : 0, c->trigger_text_baud);
+    if (ret != ESP_OK)
+    {
+        vTaskDelete(logic_analyzer_task_handle);
+        goto fail;
+    }
+    logic_analyzer_ll_ring_set_copier(deep.task);
+    logic_analyzer_ll_start(); // sofort aufnehmen, der Trigger wird später scharf
+    return ESP_OK;
+fail:
+    logic_analyzer_ll_stop();
+    deep.run = 0;
+    deep.active = 0;
+    la_ring.active = 0;
+    la_ring.immediate = 0;
+    free(la_frame.dma);
+    la_frame.dma = NULL;
+    free(la_frame.fb.buf);
+    la_frame.fb.buf = NULL;
+    la_frame.fb.len = 0;
+    return ret;
+}
+
+// Kopierer anhalten und warten, bis keine Kopie mehr unterwegs ist (vor dem Freigeben des SRAM-Rings)
+static void deep_halt(void)
+{
+    deep.run = 0;
+    for (int i = 0; i < 100 && deep.busy; i++)
+    {
+        xTaskNotifyGive(deep.task);
+        vTaskDelay(1);
+    }
+    if (deep.busy)
+        ESP_LOGE("LA", "Tief-Modus: Kopierer haelt nicht an");
+    deep.active = 0;
+    la_ring.immediate = 0;
+}
+
+// Aufnahme hat angehalten: letzte Blöcke kopieren lassen, Trigger im PSRAM-Ring suchen, Lücken prüfen, senden
+static void deep_finish(logic_analyzer_config_t *cfg)
+{
+    int64_t t0 = esp_timer_get_time();
+    uint32_t stop = logic_analyzer_ll_ring_count();
+    uint32_t ready = stop >= RING_UNFINISHED ? stop - RING_UNFINISHED : 0; // die letzten gezählten Blöcke sind noch nicht fertig
+    for (int i = 0; i < 100 && (deep.next < ready || deep.issued != deep.checked); i++)
+    {
+        xTaskNotifyGive(deep.task);
+        vTaskDelay(1);
+    }
+    deep.run = 0;
+    deep.info.drain_us = (uint32_t)(esp_timer_get_time() - t0);
+    deep.info.blocks_total = stop;
+    if (deep.next < ready || deep.info.err)
+    {
+        deep.info.window_ok = 0;
+        cfg->logic_analyzer_cb(NULL, 0, 0, 0);
+        return;
+    }
+    t0 = esp_timer_get_time();
+    uint32_t w = 0;
+    int ok = ring_extract(deep.ring, &w);
+    const uint32_t n = la_ring.ring_samples, ds = la_ring.desc_samples;
+    // jeder Block im Fenster muss vollständig und mit der richtigen Nummer im PSRAM-Ring liegen
+    for (uint32_t b = w / ds; ok && b <= (w + la_ring.count - 1) / ds; b++)
+        if (deep.tag[b % deep.blocks] != b)
+        {
+            ok = 0;
+            deep.info.window_ok = 0;
+            deep.info.first_bad_block = b;
+        }
+    if (ok)
+        deep.info.window_ok = 1;
+    deep.info.window_start = w;
+    deep.info.trig_found = ok;
+    uint8_t *buf = deep.ring + (w % n) * la_ring.bps;
+    if (ok && (w % n) + la_ring.count > n) // Fenster läuft über das Ende des Rings: drehen (CPU schreibt), dann zurückschreiben
+    {
+        rotate_left8(deep.ring, n * la_ring.bps, (w % n) * la_ring.bps);
+        esp_cache_msync(deep.ring, n * la_ring.bps, ESP_CACHE_MSYNC_FLAG_DIR_C2M);
+        buf = deep.ring;
+        deep.info.rotated = 1;
+    }
+    deep.info.extract_us = (uint32_t)(esp_timer_get_time() - t0);
+    if (ok)
+        cfg->logic_analyzer_cb(buf, la_ring.count, logic_analyzer_ll_get_sample_rate(cfg->sample_rate), cfg->number_channels);
+    else
+        cfg->logic_analyzer_cb(NULL, 0, 0, 0);
+}
+
+void logic_analyzer_deep_info(logic_analyzer_deep_info_t *info)
+{
+    *info = deep.info;
+    info->max_samples_8 = deep_capacity(8);
+    info->max_samples_16 = deep_capacity(16);
+}
+#else
+void logic_analyzer_deep_info(logic_analyzer_deep_info_t *info)
+{
+    memset(info, 0, sizeof(*info));
 }
 #endif
 
@@ -307,6 +672,10 @@ static void logic_analyzer_stop(void)
 {
     // stop dma transfer
     logic_analyzer_ll_stop();
+#ifdef LA_DEEP
+    if (deep.active)
+        deep_halt(); // laufende Kopien abwarten, bevor der SRAM-Ring frei wird
+#endif
     // deinit dma isr
 #ifdef LA_RING
     if (la_ring.active)
@@ -363,9 +732,20 @@ static void logic_analyzer_task(void *arg)
             swap_buf((uint16_t *)la_frame.fb.buf, la_frame.fb.len / (cfg->number_channels / 8)); // 16 channels only on esp32
 #endif
 #ifdef LA_RING
+#ifdef LA_DEEP
+            if (la_ring.active && deep.active)
+            {
+                deep_finish(cfg);
+                logic_analyzer_stop();
+                vTaskDelete(logic_analyzer_task_handle);
+            }
+#endif
             if (la_ring.active)
             {
-                if (ring_extract((uint8_t *)la_frame.fb.buf))
+                uint32_t w = 0;
+                int ok = ring_extract((uint8_t *)la_frame.fb.buf, &w);
+                rotate_left8((uint8_t *)la_frame.fb.buf, la_ring.ring_samples * la_ring.bps, (w % la_ring.ring_samples) * la_ring.bps);
+                if (ok)
                     cfg->logic_analyzer_cb((uint8_t *)la_frame.fb.buf, la_ring.count, logic_analyzer_ll_get_sample_rate(cfg->sample_rate), cfg->number_channels);
                 else
                     cfg->logic_analyzer_cb(NULL, 0, 0, 0); // keine echte Flanke: wie Zeitüberschreitung, die App nimmt neu auf
@@ -420,6 +800,9 @@ void logic_analyzer_warmup(void)
 {
 #ifdef LA_RING
     logic_analyzer_ll_warmup();
+#endif
+#ifdef LA_DEEP
+    deep_init(); // PSRAM-Ring früh in einem Stück anlegen, GDMA-Kopierer installieren, solange nichts aufnimmt
 #endif
 }
 // SUMP-Reset vom PC (Stopp): das Warten auf Trigger, Zeichenfolge oder Daten endet beim nächsten Nachsehen
@@ -507,8 +890,13 @@ esp_err_t start_logic_analyzer(logic_analyzer_config_t *config)
     {
         goto _ret;
     }
-    // check number of samples
-    if (config->number_of_samples > hw_param.max_sample_cnt || config->number_of_samples < hw_param.min_sample_cnt)
+    // check number of samples (mehr als in den SRAM passt: nur im Tief-Modus)
+    int use_deep = 0;
+#ifdef LA_DEEP
+    if (config->number_of_samples > hw_param.max_sample_cnt)
+        use_deep = deep_possible(config);
+#endif
+    if ((config->number_of_samples > hw_param.max_sample_cnt && !use_deep) || config->number_of_samples < hw_param.min_sample_cnt)
     {
         goto _ret;
     }
@@ -518,9 +906,19 @@ esp_err_t start_logic_analyzer(logic_analyzer_config_t *config)
         goto _ret;
     }
 
+#ifdef LA_DEEP
+    if (use_deep)
+    {
+        ret = deep_start(config);
+        if (ret == ESP_OK)
+            return ESP_OK;
+        goto _retcode;
+    }
+#endif
 #ifdef LA_RING
     // Vorlauf: nur mit Trigger und Vorlauf kleiner als die Aufnahme (ESP32: 16 Kanäle, S3: 8 oder 16)
     la_ring.active = 0;
+    la_ring.immediate = 0;
 #ifdef CONFIG_IDF_TARGET_ESP32
     const int ring_channels_ok = config->number_channels == 16;
 #else
@@ -568,7 +966,7 @@ esp_err_t start_logic_analyzer(logic_analyzer_config_t *config)
                 la_ring.bps = bps;
                 int post = config->number_of_samples - config->pretrigger_samples;
                 uint32_t arm_at = (config->pretrigger_samples + ds - 1) / ds + 2; // genug Vorlauf im Ring
-                uint32_t post_desc = (post + ds - 1) / ds;
+                uint32_t post_desc = (post + ds - 1) / ds + 1; // +1: die letzten RING_UNFINISHED gezählten sind noch nicht fertig
                 logic_analyzer_ll_config_ring(config->pin, config->sample_rate, config->number_channels, &la_frame, DMA_FRAME);
                 if (pdPASS != xTaskCreate(logic_analyzer_task, "la_task", LA_TASK_STACK * 4, config, uxTaskPriorityGet(NULL), &logic_analyzer_task_handle))
                 {

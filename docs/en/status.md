@@ -22,6 +22,8 @@ As of version 0.1.1.
 - Light interface: channel flags, tinted traces with the area below high filled, a header per decoder, two-row toolbar
 - Firmware profile `esp32-4mb` for the ordinary ESP32 with built-in test signals (GPIO23 UART, GPIO22 clock), switched off with `CONFIG_LA_TESTSIGNAL=n`
 - Release 0.1.1 with an installer for Windows
+- ESP32-S3: deep mode (stage 2 of the memory concept) with a 2 MB PSRAM ring, up to 2 million samples with pre-trigger, tested on the board; the PC app does not offer it yet
+- ESP32-S3: test signals I²C/SPI/PWM/UART on free pins in developer mode (stored in the device, `dev 0|1`)
 
 ## Open
 1. ~~Comparison with the original~~: done ([evidence.md](evidence.md)). Same decoder results; remaining differences are listed as F-ANS-007 and F-DEK-007 (later).

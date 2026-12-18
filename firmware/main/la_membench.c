@@ -6,6 +6,9 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/semphr.h"
+#include "sdkconfig.h"
+#include "soc/soc_caps.h"
+#if SOC_GDMA_SUPPORTED
 #include "esp_async_memcpy.h"
 #include "esp_heap_caps.h"
 #include "esp_timer.h"
@@ -15,6 +18,18 @@
 #include "logic_analyzer_hal.h"
 #include "sdkconfig.h"
 
+#endif
+#include <stdio.h>
+#include "esp_err.h"
+
+#if !SOC_GDMA_SUPPORTED
+// Der normale ESP32 hat keine GDMA: Messung nicht möglich
+int la_membench(int burst, char *reply, int max)
+{
+    (void)burst;
+    return snprintf(reply, max, "{\"error\":\"no GDMA on this chip\"}");
+}
+#else
 #define BLOCK 4096
 #define SRC_BLOCKS 8
 #define RING_BYTES (2 * 1024 * 1024)
@@ -135,3 +150,4 @@ int la_membench(int burst, char *reply, int max)
     cJSON_Delete(o);
     return strlen(reply);
 }
+#endif // SOC_GDMA_SUPPORTED

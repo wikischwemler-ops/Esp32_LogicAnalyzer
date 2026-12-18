@@ -1,15 +1,39 @@
 menu "Logic analyzer test signals"
     config LA_TESTSIGNAL
-        bool "Output test signals (UART and clock) for a self-test with a jumper wire"
+        bool "Output test signals (UART, PWM, I2C, SPI) for a self-test with a jumper wire"
         default n
+    config LA_DEV_MODE_DEFAULT
+        bool "Developer mode (test signals) on as long as nothing is stored in the device"
+        depends on LA_TESTSIGNAL
+        default y
     config LA_TEST_UART_TX_PIN
-        int "GPIO for the UART test signal (UART1 TX, 115200 Baud, 8N1)"
+        int "GPIO for the UART test signal (UART1 TX, 115200 Baud, 8N1), -1 = off"
         depends on LA_TESTSIGNAL
         default 23
     config LA_TEST_CLOCK_PIN
-        int "GPIO for the clock test signal (1 kHz)"
+        int "GPIO for the PWM test signal (1 kHz, 50 %), -1 = off"
         depends on LA_TESTSIGNAL
         default 22
+    config LA_TEST_I2C_SDA_PIN
+        int "GPIO for I2C SDA (100 kHz, push-pull, writes to 0x3C every 50 ms), -1 = off"
+        depends on LA_TESTSIGNAL
+        default -1
+    config LA_TEST_I2C_SCL_PIN
+        int "GPIO for I2C SCL, -1 = off"
+        depends on LA_TESTSIGNAL
+        default -1
+    config LA_TEST_SPI_CLK_PIN
+        int "GPIO for SPI SCLK (1 MHz, mode 0, 4 bytes every 50 ms), -1 = off"
+        depends on LA_TESTSIGNAL
+        default -1
+    config LA_TEST_SPI_MOSI_PIN
+        int "GPIO for SPI MOSI, -1 = off"
+        depends on LA_TESTSIGNAL
+        default -1
+    config LA_TEST_SPI_CS_PIN
+        int "GPIO for SPI CS (active low), -1 = none"
+        depends on LA_TESTSIGNAL
+        default -1
 endmenu
 
 menu "Status LED"

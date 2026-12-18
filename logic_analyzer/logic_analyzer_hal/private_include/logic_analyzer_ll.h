@@ -105,6 +105,12 @@ ESP_STATIC_ASSERT(sizeof(dmadesc_t) == 16, "dma_descriptor_align8_t should occup
     /** Zählerstände (fertige Deskriptoren) beim Scharfschalten, beim Trigger und beim Anhalten */
     void logic_analyzer_ll_ring_result(uint32_t *arm_cnt, uint32_t *trig_cnt, uint32_t *stop_cnt);
     const char *logic_analyzer_ll_ring_debug(void); // Fehlersuche: Registerstände als Text
+    /** Tief-Modus (nur ESP32-S3): Kopierer-Task, der nach jedem fertigen Block geweckt wird (NULL = keiner).
+     *  Erst nach logic_analyzer_ll_init_ring_isr setzen. pin_trigger < 0 dort heißt: ohne Trigger, sofort ausgelöst. */
+    void logic_analyzer_ll_ring_set_copier(TaskHandle_t copier);
+    uint32_t logic_analyzer_ll_ring_count(void); // fertige Blöcke seit dem Start, frisch aus der GDMA
+    int logic_analyzer_ll_ring_stopped(void);    // 1 = Aufnahme hat angehalten, der Zähler steht
+    int logic_analyzer_ll_dma_channel(void);     // GDMA-Kanal der Erfassung (Fehlersuche)
 
     // from hi-level nterrupt
     void ll_hi_level_triggered_isr_start(int pin_trigger, int trigger_edge);

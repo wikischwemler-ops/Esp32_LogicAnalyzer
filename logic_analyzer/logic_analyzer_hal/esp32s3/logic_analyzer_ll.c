@@ -450,6 +450,7 @@ typedef struct
     volatile int64_t eof_us;
     volatile uint32_t trig_us;
     uint32_t dbg[8]; // Registerstände beim Trigger und beim Anhalten (Fehlersuche)
+    TaskHandle_t copier; // Tief-Modus: Kopierer, der nach jedem fertigen Block geweckt wird (sonst NULL)
 } la_ring_state_t;
 
 static la_ring_state_t ring;
@@ -528,6 +529,8 @@ static void IRAM_ATTR la_ll_ring_isr(void *arg)
         ring_sync();
         uint32_t cnt = ring.eof_cnt;
         portEXIT_CRITICAL_ISR(&ring_mux);
+        if (ring.copier)
+            vTaskNotifyGiveFromISR(ring.copier, &HPTaskAwoken); // Tief-Modus: neuer Block zum Kopieren
         if (ring.triggered && cnt >= ring.stop_at)
         {
             gpio_matrix_in(0x3C, CAM_V_SYNC_IDX, false); // vsync low -> keine weiteren Samples
@@ -651,7 +654,16 @@ esp_err_t logic_analyzer_ll_init_ring_isr(TaskHandle_t task, int pin_trigger, in
     ring.text_len = text_len;
     for (int i = 0; i < text_len; i++)
         ring.text[i] = text[i];
-    esp_err_t err = gpio_install_isr_service(ESP_INTR_FLAG_IRAM);
+    esp_err_t err;
+    if (pin_trigger < 0)
+    {
+        // ohne Trigger (nur Tief-Modus): gilt als sofort ausgelöst, die Aufnahme endet nach post_desc + 1 Blöcken
+        ring.armed = 1;
+        ring.triggered = 1;
+        ring.stop_at = 1 + post_desc;
+        goto alloc_dma_isr;
+    }
+    err = gpio_install_isr_service(ESP_INTR_FLAG_IRAM);
     if (err != ESP_OK && err != ESP_ERR_INVALID_STATE)
         return err;
     gpio_set_intr_type(pin_trigger, trigger_edge);
@@ -666,6 +678,7 @@ esp_err_t logic_analyzer_ll_init_ring_isr(TaskHandle_t task, int pin_trigger, in
         if (err != ESP_OK)
             return err;
     }
+alloc_dma_isr:
     err = esp_intr_alloc(gdma_periph_signals.groups[0].pairs[dma_num].rx_irq_id,
                          ESP_INTR_FLAG_LOWMED | ESP_INTR_FLAG_SHARED | ESP_INTR_FLAG_IRAM, la_ll_ring_isr, NULL, &isr_handle);
     if (err != ESP_OK)
@@ -677,12 +690,42 @@ void logic_analyzer_ll_deinit_ring_isr(void)
 {
     GDMA.channel[dma_num].in.int_ena.in_done = 0;
     GDMA.channel[dma_num].in.int_clr.in_done = 1;
+    ring.copier = NULL;
     la_ll_text_stop();
-    gpio_intr_disable(ring.pin);
-    gpio_isr_handler_remove(ring.pin);
-    gpio_set_intr_type(ring.pin, GPIO_INTR_DISABLE);
-    gpio_uninstall_isr_service(); // damit der schnelle Trigger (Hi-Level-Interrupt) wieder frei ist
+    if (ring.pin >= 0)
+    {
+        gpio_intr_disable(ring.pin);
+        gpio_isr_handler_remove(ring.pin);
+        gpio_set_intr_type(ring.pin, GPIO_INTR_DISABLE);
+        gpio_uninstall_isr_service(); // damit der schnelle Trigger (Hi-Level-Interrupt) wieder frei ist
+    }
     esp_intr_free(isr_handle);
+}
+
+void logic_analyzer_ll_ring_set_copier(TaskHandle_t copier)
+{
+    ring.copier = copier;
+}
+
+uint32_t logic_analyzer_ll_ring_count(void)
+{
+    // frisch aus der GDMA gelesen, nicht erst beim nächsten Interrupt (der Kopierer prüft damit, ob ein Block schon überschrieben wird)
+    portENTER_CRITICAL(&ring_mux);
+    if (!ring.stopped)
+        ring_sync();
+    uint32_t cnt = ring.eof_cnt;
+    portEXIT_CRITICAL(&ring_mux);
+    return cnt;
+}
+
+int logic_analyzer_ll_ring_stopped(void)
+{
+    return ring.stopped;
+}
+
+int logic_analyzer_ll_dma_channel(void)
+{
+    return dma_num;
 }
 
 const char *logic_analyzer_ll_ring_debug(void)
