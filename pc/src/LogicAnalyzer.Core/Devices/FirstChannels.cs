@@ -19,9 +19,14 @@ public sealed class FirstChannels(ILogicDevice inner, int count) : ILogicDevice
 
     public async Task<Capture> CaptureAsync(CaptureSettings settings, IProgress<string>? progress, CancellationToken ct)
     {
-        var c = await inner.CaptureAsync(settings, progress, ct);
+        if (settings.Preview is { } show) settings = settings with { Preview = p => show(Cut(p)) };
+        return Cut(await inner.CaptureAsync(settings, progress, ct));
+    }
+
+    private Capture Cut(Capture c)
+    {
         if (c.ChannelCount <= count) return c;
         ushort mask = (ushort)((1 << count) - 1);
-        return new Capture(Array.ConvertAll(c.Samples, s => (ushort)(s & mask)), c.SampleRate, count, c.TriggerIndex);
+        return new Capture(Array.ConvertAll(c.Samples, s => (ushort)(s & mask)), c.SampleRate, count, c.TriggerIndex) { IsPreview = c.IsPreview, FrameStart = c.FrameStart };
     }
 }

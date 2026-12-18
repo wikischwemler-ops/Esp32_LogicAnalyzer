@@ -11,10 +11,27 @@ public sealed record CaptureSettings(
     int PreTriggerSamples = 0, // Vorlauf: so viele Samples vor dem Trigger (Gerät muss es können)
     TextTrigger? Text = null, // Trigger auf Zeichenfolge statt Flanke (Gerät muss es können)
     int TimeoutMs = 0, // > 0: so lange auf den Trigger warten statt TimeoutSeconds (WLAN ab Firmware 0.3)
-    bool TriggerBoth = false); // beide Flanken (Firmware ab 0.3), sonst gilt TriggerRising
+    bool TriggerBoth = false) // beide Flanken (Firmware ab 0.3), sonst gilt TriggerRising
+{
+    /// <summary>Lange Aufnahmen: erst eine grobe Übersicht zum sofortigen Zeigen, die volle Aufnahme folgt (nicht aus dem UI-Thread).</summary>
+    public Action<Capture>? Preview { get; init; }
+}
 
 /// <summary>Was das Gerät über sich meldet.</summary>
-public sealed record DeviceInfo(string Name, int Channels, double MaxSampleRate, long MaxSamples, bool PreTrigger = false, bool TextTrigger = false);
+/// <param name="MaxSamples">größte Aufnahme im schnellen Speicher (alle Abtastraten).</param>
+/// <param name="DeepSamples">größte Aufnahme im Tief-Modus (PSRAM), 0 = keiner.</param>
+/// <param name="DeepMaxRate">höchste Abtastrate im Tief-Modus.</param>
+/// <param name="Readout">Gerät hält Aufnahmen zum Auslesen in Stücken (Firmware mit „cap“): auch länger als 1 s.</param>
+public sealed record DeviceInfo(string Name, int Channels, double MaxSampleRate, long MaxSamples, bool PreTrigger = false, bool TextTrigger = false,
+    long DeepSamples = 0, double DeepMaxRate = 0, bool Readout = false)
+{
+    /// <summary>Geht eine Aufnahme mit so vielen Samples bei dieser Rate (schnell oder im Tief-Modus)?</summary>
+    public bool Allows(double rate, long count) =>
+        MaxSamples <= 0 || count <= MaxSamples || count <= DeepSamples && rate <= DeepMaxRate;
+
+    /// <summary>Größte mögliche Aufnahme.</summary>
+    public long Largest => Math.Max(MaxSamples, DeepSamples);
+}
 
 public interface ILogicDevice : IAsyncDisposable
 {

@@ -22,9 +22,10 @@ public partial class MainWindow : Window
     private static readonly double[] Rates =
         [1e3, 2e3, 5e3, 10e3, 20e3, 40e3, 50e3, 100e3, 200e3, 400e3, 500e3, 1e6, 2e6, 4e6, 5e6, 10e6, 20e6, 25e6, 40e6, 50e6, 80e6];
 
-    /// <summary>Wählbare Zeit je Feld. Länger als 50 ms geht nicht: Die Firmware bricht nach 1 s ab.</summary>
+    /// <summary>Wählbare Zeit je Feld. Länger als 50 ms nur mit Firmware, die Aufnahmen hält (sonst bricht sie nach 1 s ab).</summary>
     private static readonly double[] TimeSteps =
-        [5e-6, 10e-6, 20e-6, 50e-6, 100e-6, 200e-6, 500e-6, 1e-3, 2e-3, 5e-3, 10e-3, 20e-3, 50e-3];
+        [5e-6, 10e-6, 20e-6, 50e-6, 100e-6, 200e-6, 500e-6, 1e-3, 2e-3, 5e-3, 10e-3, 20e-3, 50e-3, 100e-3, 200e-3, 500e-3, 1, 2];
+    private const double ShortSteps = 50e-3;
 
     private const string DemoItem = "Demo";
     private const string WlanItem = "Wi-Fi (WebSocket)";
@@ -321,7 +322,7 @@ public partial class MainWindow : Window
         var info = dev?.Info;
         int keepCount = SamplesBox.SelectedItem is ComboBoxItem { Tag: int c } ? c : _settings.Samples;
         SamplesBox.Items.Clear();
-        foreach (var n in SampleCounts.Where(n => info == null || info.MaxSamples <= 0 || n <= info.MaxSamples))
+        foreach (var n in SampleCounts.Where(n => info == null || info.MaxSamples <= 0 || n <= info.Largest))
             SamplesBox.Items.Add(new ComboBoxItem { Content = Units.Count(n), Tag = n });
         Select(SamplesBox, keepCount);
 
@@ -338,6 +339,10 @@ public partial class MainWindow : Window
     private int Memory => SamplesBox.SelectedItem is ComboBoxItem { Tag: int c } ? c : 20_000;
     private double TimePerDiv => TimeBox.SelectedItem is ComboBoxItem { Tag: double t } ? t : 2e-3;
 
+    /// <summary>Höchste Abtastrate und Sampleanzahl für diese Zeitbasis (Tief-Modus nur bis zu seiner Grenzrate).</summary>
+    private (double Rate, int Count)? Choose(double perDiv, int memory) =>
+        TimeBase.Choose(perDiv, memory, DeviceRates(), allowed: _device?.Info is { } i ? i.Allows : null);
+
     /// <summary>Abtastraten, die das verbundene Gerät kann.</summary>
     private IEnumerable<double> DeviceRates() =>
         Rates.Where(x => (_device == null || _device.SupportsRate(x)) && x <= (_device?.Info?.MaxSampleRate ?? double.MaxValue)
@@ -346,12 +351,20 @@ public partial class MainWindow : Window
     /// <summary>Zeitbasis-Liste: nur Stufen, die mit Speicher und Abtastraten des Geräts gehen.</summary>
     private void FillTimes()
     {
-        double keep = TimeBox.SelectedItem is ComboBoxItem { Tag: double t } ? t : _settings.TimePerDiv;
+        // gewünschte Zeitbasis merken: vor dem Verbinden fehlen die langen Stufen noch, danach gilt wieder die Wahl
+        if (double.IsNaN(_wantTime)) _wantTime = TimeBox.SelectedItem is ComboBoxItem { Tag: double t } ? t : _settings.TimePerDiv;
+        double keep = _wantTime;
+        _fillingTimes = true;
         TimeBox.Items.Clear();
-        foreach (var t2 in TimeSteps.Where(t2 => TimeBase.Choose(t2, Memory, DeviceRates()) != null))
+        bool longOk = _device?.Info is { Readout: true };
+        foreach (var t2 in TimeSteps.Where(t2 => (t2 <= ShortSteps * 1.01 || longOk) && Choose(t2, Memory) != null))
             TimeBox.Items.Add(new ComboBoxItem { Content = Units.Time(t2), Tag = t2 });
         Select(TimeBox, keep);
+        _fillingTimes = false;
     }
+
+    private double _wantTime = double.NaN;
+    private bool _fillingTimes;
 
     private void SamplesBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -363,6 +376,7 @@ public partial class MainWindow : Window
     /// <summary>Neue Zeitbasis: Die nächste Aufnahme füllt das Bild wieder ganz.</summary>
     private void TimeBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        if (!_fillingTimes && TimeBox.SelectedItem is ComboBoxItem { Tag: double t }) _wantTime = t;
         if (e.AddedItems.Count > 0 && e.RemovedItems.Count > 0 && AutoscaleToggle?.IsChecked != true) _showWholeNext = true;
     }
 
@@ -396,7 +410,7 @@ public partial class MainWindow : Window
         }
         if (TimeBase.Fit(_capture.Duration) < TimePerDiv * 0.99) return; // voriger Schritt wird gerade noch aufgenommen
         var next = TimeBase.Longer(TimePerDiv, Memory, TimeSteps, SamplesBox.Items.Cast<ComboBoxItem>().Select(i => (int)i.Tag),
-            DeviceRates().ToList(), NeededRate());
+            DeviceRates().ToList(), NeededRate(), _device?.Info is { } i ? i.Allows : null);
         if (next is not { } n)
         {
             Status(Tr("Länger geht nicht: Die Abtastrate würde für die Dekoder zu klein (über Zeit/Feld trotzdem wählbar)"));
@@ -478,6 +492,8 @@ public partial class MainWindow : Window
                     bool atOnce = _changed.Task.IsCompleted; // Einstellung geändert: neues Bild sofort ganz zeigen
                     _changed = new(TaskCreationOptions.RunContinuationsAsynchronously);
                     var settings = CurrentSettings(); // Änderungen an Trigger, Position, Rate wirken sofort
+                    // Übersicht nur, solange kein volles Bild zu dieser Einstellung da ist; sonst bleibt das letzte stehen
+                    if (round > 0 && !atOnce) settings = settings with { Preview = null };
                     var cap = await CaptureOnce(dev, settings, ModeAuto.IsChecked == true, progress, ct);
                     if (cap == null) continue; // beim Warten auf die Zeichenfolge wurde etwas umgestellt
                     round++; failures = 0;
@@ -509,7 +525,11 @@ public partial class MainWindow : Window
                 }
             }
         }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested) { Status(Tr("Gestoppt")); }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            Status(Tr("Gestoppt"));
+            if (View.Capture is { IsPreview: true }) View.SetData(_capture, _names, _visible, _decoders, fit: false); // halb geladene Übersicht weg
+        }
         catch (Exception ex)
         {
             Status(Tr("Fehler: ") + ex.Message);
@@ -681,7 +701,7 @@ public partial class MainWindow : Window
     {
         double need = hit.SampleRate;
         if (UartBaud(hit.Decoder) is { } baud) need = Math.Min(need, baud * 5);
-        bool Enough(double t) => TimeBase.Choose(t, Memory, DeviceRates()) is { } c && c.Rate >= need;
+        bool Enough(double t) => Choose(t, Memory) is { } c && c.Rate >= need;
         if (Enough(TimePerDiv)) return;
         var fit = TimeBox.Items.Cast<ComboBoxItem>().LastOrDefault(i => i.Tag is double t && Enough(t));
         if (fit != null) TimeBox.SelectedItem = fit;
@@ -775,7 +795,7 @@ public partial class MainWindow : Window
     /// <summary>Aufnahme-Einstellungen aus der Leiste, bei jeder Aufnahme neu gelesen.</summary>
     private CaptureSettings CurrentSettings()
     {
-        var (rate, count) = TimeBase.Choose(TimePerDiv, Memory, DeviceRates())
+        var (rate, count) = Choose(TimePerDiv, Memory)
                             ?? throw new DeviceException(Tr("Diese Zeitbasis kann das Gerät nicht."));
         int trig = TriggerBox.SelectedIndex - 1;
         // Vorlauf: Anteil der Aufnahme vor dem Trigger (Trigger-Position wie am Oszilloskop)
@@ -785,7 +805,11 @@ public partial class MainWindow : Window
         // Die Wartezeit muss die Aufnahme selbst (Vorlauf füllen, Nachlauf) mit abdecken.
         int waitMs = (int)Math.Max(100, count / rate * 1000 * 1.5 + 50);
         return new CaptureSettings(count, rate, trig, EdgeBox.SelectedIndex == 0, trig >= 0 ? 1 : 20,
-            PreTriggerSamples: (int)((long)count * percent / 100), TimeoutMs: waitMs, TriggerBoth: EdgeBox.SelectedIndex == 2);
+            PreTriggerSamples: (int)((long)count * percent / 100), TimeoutMs: waitMs, TriggerBoth: EdgeBox.SelectedIndex == 2)
+        {
+            // lange Aufnahme: die Übersicht sofort zeigen, während die Daten nachkommen
+            Preview = c => Dispatcher.BeginInvoke(() => ShowPreview(c)),
+        };
     }
 
     /// <summary>Autoscale: Trigger in die Mitte, Vorgeschichte und Verlauf gleich lang.</summary>
@@ -894,6 +918,14 @@ public partial class MainWindow : Window
         Status(Tr("Im Bild gerade kein Paket – suche die sendende Leitung …"));
         if (_runCts != null) _changed.TrySetResult();
         else Run_Click(this, new RoutedEventArgs());
+    }
+
+    /// <summary>Grobe Übersicht einer langen Aufnahme zeigen, bis die volle Aufnahme da ist (ohne Dekoder).</summary>
+    private void ShowPreview(Capture preview)
+    {
+        if (_runCts == null || _runCts.IsCancellationRequested) return;
+        View.SetData(preview, _names, _visible, _decoders, fit: View.Capture == null || AutoscaleToggle.IsChecked == true);
+        Status(TrF($"Übersicht: {Units.Time(preview.Duration)} – lade die Details …"));
     }
 
     private void SetCapture(Capture cap, bool keepNames, bool fit = true)

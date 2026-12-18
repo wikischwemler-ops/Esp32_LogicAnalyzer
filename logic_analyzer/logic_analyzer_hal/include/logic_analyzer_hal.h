@@ -121,6 +121,10 @@ extern "C"
         int dma_cam;               // GDMA-Kanal der Erfassung
     } logic_analyzer_deep_info_t;
     void logic_analyzer_deep_info(logic_analyzer_deep_info_t *info);
+    /** @brief Nummer der letzten Aufnahme im Tief-Modus; ändert sich, sobald eine neue den PSRAM-Ring beschreibt. */
+    uint32_t logic_analyzer_deep_generation(void);
+    /** @brief 1, wenn der Bereich ganz im PSRAM-Ring liegt (die Daten bleiben dann bis zur nächsten Tief-Aufnahme). */
+    int logic_analyzer_deep_owns(const void *p, uint32_t bytes);
     /** @brief Fehlersuche: Zählerstände und Ergebnis der letzten Trigger-Suche im Ring als Text. */
     const char *logic_analyzer_ring_debug(void);
 

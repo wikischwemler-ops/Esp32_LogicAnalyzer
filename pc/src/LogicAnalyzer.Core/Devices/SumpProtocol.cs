@@ -117,6 +117,46 @@ public static class SumpProtocol
         return new Meta(name, fw, mem, rate, probes, proto);
     }
 
+    /// <summary>CRC-32 wie zlib (die Firmware rechnet mit esp_rom_crc32_le).</summary>
+    public static uint Crc32(ReadOnlySpan<byte> data, uint crc = 0)
+    {
+        crc = ~crc;
+        foreach (byte b in data) crc = CrcTable[(crc ^ b) & 0xFF] ^ (crc >> 8);
+        return ~crc;
+    }
+
+    private static readonly uint[] CrcTable = Enumerable.Range(0, 256).Select(n =>
+    {
+        uint c = (uint)n;
+        for (int k = 0; k < 8; k++) c = (c & 1) != 0 ? 0xEDB88320u ^ (c >> 1) : c >> 1;
+        return c;
+    }).ToArray();
+
+    /// <summary>
+    /// Übersicht der Firmware („ovw“) als grobe Aufnahme zum sofortigen Zeigen: je Spalte zwei Samples, der Wert am
+    /// Anfang und – hat ein Kanal in der Spalte gewechselt – derselbe Wert mit umgedrehtem Bit. So bleibt jeder Puls
+    /// sichtbar, auch wenn er schmaler als eine Spalte ist.
+    /// </summary>
+    /// <param name="data">je Spalte erster Wert und Wechselmaske, je 1 Byte (8 Kanäle) bzw. 2 Byte (16 Kanäle).</param>
+    public static Capture OverviewCapture(ReadOnlySpan<byte> data, int columns, int channels, long samples, double rate, long triggerIndex)
+    {
+        int bps = channels > 8 ? 2 : 1;
+        var s = new ushort[2 * columns];
+        for (int c = 0; c < columns && (c + 1) * 2 * bps <= data.Length; c++)
+        {
+            int o = c * 2 * bps;
+            ushort first = bps == 2 ? (ushort)(data[o] | data[o + 1] << 8) : data[o];
+            ushort changed = bps == 2 ? (ushort)(data[o + 2] | data[o + 3] << 8) : data[o + 1];
+            s[2 * c] = first;
+            s[2 * c + 1] = (ushort)(first ^ changed);
+        }
+        double perSample = samples / (2.0 * columns); // echte Samples je Übersichtspunkt
+        return new Capture(s, rate / perSample, Math.Min(channels, 16), triggerIndex >= 0 ? (long)Math.Round(triggerIndex / perSample) : -1)
+        {
+            IsPreview = true,
+        };
+    }
+
     /// <summary>
     /// Rohdaten einer SUMP-Aufnahme auspacken: das letzte Sample kommt zuerst,
     /// bei mehr als 8 Kanälen 2 Byte je Sample (little endian).

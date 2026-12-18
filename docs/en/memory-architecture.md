@@ -128,7 +128,7 @@ existing SUMP behaviour.
 
 | Command | Reply |
 |---|---|
-| `cap?` | table rate → largest depth (fast/deep), copier rate limit |
+| `cap?` | table rate → largest depth (fast/deep), copier rate limit (implemented as `cap`, section 15) |
 | `ovw <from> <to> <columns>` | overview |
 | `raw <from> <count>` | raw data of a window (compressed or raw, with checksum) |
 | `stop` | stop acquisition, copier and transfer |
@@ -238,3 +238,40 @@ GPIO 40 (PCLK) is skipped. The carrier board does not route these pins; connect 
 The signals run only in **developer mode**, stored in NVS (namespace `la_dev`, key `on`; default from
 `CONFIG_LA_DEV_MODE_DEFAULT`, currently on). `0xE0 dev` shows it, `0xE0 dev 0|1` stores it and restarts the device.
 Later the PC app will switch it by clicking several times on the firmware version.
+
+## 15. Step 3: read-out on request – implemented and measured
+
+The commands from section 9 are named as follows in the device (extension line `0xE0 … \n`, reply `LA:{json}\n`;
+for data exactly `len` bytes follow):
+
+| Command | Reply |
+|---|---|
+| `cap` | `readout`, fast memory (`fast8`/`fast16`), deep mode (`deep`, `deep8`/`deep16`, `rate8`/`rate16`), id of the held capture (`held`) |
+| `hold <samples> <pre> <wait_ms>` | before the SUMP arm: the next capture reports `{"done":1,"held":0/1,"id","n","rate","ch","pre"}`, or `{"done":0}` (no trigger, aborted) or `{"done":0,"err":…}` (not started). Pre-trigger also above 262 k samples, wait = trigger + capture duration |
+| `ovw <id> <from> <count> <columns>` | overview: per column the first value and a changed mask, header with `len` and `crc` |
+| `raw <id> <from> <count>` | samples in forward order, at most 256 KB, header with `len` and `crc` (CRC-32 as in zlib) |
+
+When the capture lies in the PSRAM ring (`held:1`) it stays there until a new deep capture writes the ring
+(`logic_analyzer_deep_generation`); `ovw`/`raw` with a stale `id` get `{"error":"range"}`. A fast capture (`held:0`)
+sends its data right after the header, as with SUMP. Abort (SUMP reset) works as before; the PC fetches `raw` in 32 KB
+blocks (~0.4 s), so Stop always acts quickly. Older PC programs see no difference (the ID stays `0.04-text-pre`).
+
+PC app: with firmware that answers `cap` it offers memory up to 2 M and time/div up to 2 s. Beyond the fast memory it
+picks at most the deep-mode rate limit; over USB that is 25 MHz, because SUMP divides 100 MHz by integers only
+(100/3 = 33 MHz is above 32 MHz). It shows the overview first (4096 columns, “Overview” at the top left, no decoders)
+and then loads the data; a block with a wrong checksum is fetched again on its own.
+
+Measured on the ESP32-S3 (wire GPIO38 → D7 with 1 kHz, GPIO47 → D0):
+
+| Capture | overview after | complete after | result |
+|---|---|---|---|
+| 2 M at 1 MHz, pre 1 M | 2.3 s (2 s capture + 0.2 s) | 24 s (89 KB/s) | 3999 edges, trigger exact, overview = own computation |
+| 1 M at 25 MHz, pre 100 k | 0.2 s | 11 s | trigger exact |
+| 2.07 M at 20 MHz, pre 2 M | – | – | trigger exact |
+| 500 k at 100 kHz (5 s) | 5.3 s | 11 s | trigger exact |
+
+Also: no trigger, abort while waiting (0.01 s), timeout (0.8 s), too fast for deep mode (refused), stale id (refused).
+The fast mode is as fast as before (50 MHz: 38 frames in 3 s).
+
+Still open: in continuous mode (Auto/Normal) every long capture is loaded completely (2 M ≈ 22 s per frame); this gets
+faster with compression and a faster link (step 4). Loading only the visible window when zooming, and Wi-Fi, come later.

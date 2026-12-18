@@ -19,9 +19,9 @@ Turn an ESP32 into a logic analyzer: a Windows app that captures 8 digital signa
 |---|---|---|
 | Status | tested on hardware over USB | tested on hardware over USB and Wi-Fi (first tests) |
 | Sample rate | up to 40 MHz | up to 80 MHz (according to the firmware project) |
-| Memory | about 69,000 samples | 140,000 samples, 8 million up to 10 MHz with PSRAM (according to the firmware project) |
-| Samples before the trigger | yes | not yet |
-| Trigger on text/hex | in the firmware, no packet is missed while waiting | search on the PC, packets between two captures are missed |
+| Memory | about 69,000 samples | about 90,000 samples at any rate; deep mode in PSRAM: 2 million samples up to 25 MHz over USB |
+| Samples before the trigger | yes | yes, also in deep mode |
+| Trigger on text/hex | in the firmware, no packet is missed while waiting | in the firmware, no packet is missed while waiting |
 
 
 ### Wi-Fi, USB and the status LED (ESP32-S3, firmware 0.2)
@@ -51,8 +51,8 @@ Written in C# (WPF, .NET 10) in `pc/`, modelled on the well-known open-source lo
 
 ### Capturing
 - **Devices:** demo device without hardware, ESP32 over a COM port (SUMP, 921600 baud) or over Wi-Fi (websocket `ws://<IP>/la/ws`). At start-up and when the device list is opened, the app queries all COM ports and the Wi-Fi network and selects a logic analyzer it finds.
-- **Time/div:** 5 µs to 50 ms; the screen is 10 divisions wide. The highest suitable sample rate is chosen automatically.
-- **Memory:** the maximum number of samples per screen. More memory means a higher sample rate but a longer transfer.
+- **Time/div:** 5 µs to 50 ms, with the ESP32-S3 up to 2 s; the screen is 10 divisions wide. The highest suitable sample rate is chosen automatically.
+- **Memory:** the maximum number of samples per screen. More memory means a higher sample rate but a longer transfer. With the ESP32-S3 up to 2 M: such a long capture stays in the device; the app shows an overview at once (on the left it says “Overview”) and then loads the details in blocks with a checksum (about 90 KB/s over USB, 2 M samples take about 22 s). **■ Stop** works at any time.
 - **Mode:**
   - **Auto** captures continuously. If no edge arrives within about 1 s, it captures anyway.
   - **Normal** captures continuously, but only when triggered.
@@ -148,7 +148,7 @@ The result is `artifacts\installer\Esp32LogicAnalyzer-Setup-<version>.exe`. It i
 | `packaging/`, `tools/` | Installer and build scripts |
 | `docs/en/` | [Requirements](docs/en/requirements.md), [test evidence](docs/en/evidence.md), [open questions](docs/en/open-questions.md), [status](docs/en/status.md), [memory architecture](docs/en/memory-architecture.md) |
 
-Our changes in `logic_analyzer/`, to watch for conflicts when updating: samples before the trigger and the text trigger for the ESP32 (`logic_analyzer_hal/esp32/logic_analyzer_ll.c`, `logic_analyzer_hal/logic_analyzer_hal.c`), and the additional SUMP commands with the firmware ID `0.02-text-pre` (`logic_analyzer_sump/logic_analyzer_sump.c`).
+Our changes in `logic_analyzer/`, to watch for conflicts when updating: samples before the trigger and the text trigger for the ESP32 (`logic_analyzer_hal/esp32/logic_analyzer_ll.c`, `logic_analyzer_hal/logic_analyzer_hal.c`), pre-trigger ring and deep mode for the ESP32-S3 (`logic_analyzer_hal/esp32s3/logic_analyzer_ll.c`, `logic_analyzer_hal/logic_analyzer_hal.c`, `include/logic_analyzer_hal.h`), and the additional SUMP commands with the firmware ID `0.04-text-pre` plus the read-out commands `cap`, `hold`, `ovw`, `raw` (`logic_analyzer_sump/logic_analyzer_sump.c`).
 ```
 git remote add upstream-okhome https://github.com/ok-home/logic_analyzer.git
 git subtree pull --prefix=logic_analyzer upstream-okhome master --squash

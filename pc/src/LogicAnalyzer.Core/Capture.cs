@@ -21,6 +21,8 @@ public sealed class Capture
     public long TriggerIndex { get; }
     /// <summary>Hier beginnt sicher ein UART-Zeichen (Text-Trigger), -1 = unbekannt.</summary>
     public long FrameStart { get; init; } = -1;
+    /// <summary>Nur die grobe Übersicht einer langen Aufnahme; die volle Aufnahme wird gerade geladen.</summary>
+    public bool IsPreview { get; init; }
     public int Length => Samples.Length;
     public double Duration => Length / SampleRate;
 

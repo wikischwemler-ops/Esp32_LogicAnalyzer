@@ -114,7 +114,7 @@ bisherige SUMP-Verhalten.
 
 | Befehl | Antwort |
 |---|---|
-| `cap?` | Tabelle Rate → größte Tiefe (Schnell/Tief), Grenzrate des Kopierers |
+| `cap?` | Tabelle Rate → größte Tiefe (Schnell/Tief), Grenzrate des Kopierers (gebaut als `cap`, Abschnitt 15) |
 | `ovw <von> <bis> <spalten>` | Übersicht |
 | `raw <von> <anzahl>` | Rohdaten eines Ausschnitts (verdichtet oder roh, mit Prüfsumme) |
 | `stop` | Lauf, Kopierer und Senden beenden |
@@ -182,3 +182,42 @@ Testsignale auf freien Pins aus. D0–D7 bleiben reine Eingänge.
 
 Die Trägerplatine führt diese Pins nicht heraus; mit einem Draht auf einen Kanal legen. Später schaltet das
 PC-Programm den Modus durch mehrmaliges Klicken auf die Firmware-Version.
+
+## 15. Schritt 3: Auslesen auf Abruf – gebaut und gemessen
+
+Die Befehle aus Abschnitt 9 heißen im Gerät so (Erweiterungszeile `0xE0 … \n`, Antwort `LA:{json}\n`, bei Daten folgen
+genau `len` Byte):
+
+| Befehl | Antwort |
+|---|---|
+| `cap` | `readout`, schneller Speicher (`fast8`/`fast16`), Tief-Modus (`deep`, `deep8`/`deep16`, `rate8`/`rate16`), Nummer der gehaltenen Aufnahme (`held`) |
+| `hold <samples> <vorlauf> <wartezeit_ms>` | vor dem SUMP-Arm: die nächste Aufnahme meldet sich mit `{"done":1,"held":0/1,"id","n","rate","ch","pre"}` bzw. `{"done":0}` (kein Trigger, Abbruch) oder `{"done":0,"err":…}` (nicht gestartet). Vorlauf auch über 262 k Samples, Wartezeit = Trigger + Aufnahmedauer |
+| `ovw <id> <von> <anzahl> <spalten>` | Übersicht: je Spalte Wert am Anfang und Wechselmaske, Kopf mit `len` und `crc` |
+| `raw <id> <von> <anzahl>` | Samples vorwärts, höchstens 256 KB, Kopf mit `len` und `crc` (CRC-32 wie zlib) |
+
+Liegt die Aufnahme im PSRAM-Ring (`held:1`), bleibt sie dort, bis eine neue Tief-Aufnahme den Ring beschreibt (Nummer
+`logic_analyzer_deep_generation`); `ovw`/`raw` mit veralteter `id` bekommen `{"error":"range"}`. Eine schnelle
+Aufnahme (`held:0`) schickt ihre Daten wie bei SUMP direkt nach der Kopfzeile. Der Abbruch (SUMP-Reset) wirkt wie
+bisher; `raw` holt der PC in Stücken zu 32 KB (~0,4 s), so dass Stopp jederzeit schnell wirkt. Ältere PC-Programme
+merken nichts davon (die Kennung bleibt `0.04-text-pre`).
+
+PC-Programm: ab Firmware mit `cap` bietet es Speicher bis 2 M und Zeit/Feld bis 2 s an. Über den schnellen Speicher
+hinaus wählt es höchstens die Grenzrate des Tief-Modus; über USB sind das 25 MHz, weil SUMP 100 MHz nur ganzzahlig
+teilt (100/3 = 33 MHz liegt über 32 MHz). Es zeigt zuerst die Übersicht (4096 Spalten, links oben „Übersicht“, ohne
+Dekoder) und lädt dann die Daten; ein Stück mit falscher Prüfsumme wird einzeln neu geholt.
+
+Gemessen am ESP32-S3 (Draht GPIO38 → D7 mit 1 kHz, GPIO47 → D0):
+
+| Aufnahme | Übersicht da | ganz da | Ergebnis |
+|---|---|---|---|
+| 2 M bei 1 MHz, Vorlauf 1 M | nach 2,3 s (2 s Aufnahme + 0,2 s) | nach 24 s (89 KB/s) | 3999 Flanken, Trigger genau, Übersicht = eigene Rechnung |
+| 1 M bei 25 MHz, Vorlauf 100 k | 0,2 s | 11 s | Trigger genau |
+| 2,07 M bei 20 MHz, Vorlauf 2 M | – | – | Trigger genau |
+| 500 k bei 100 kHz (5 s) | 5,3 s | 11 s | Trigger genau |
+
+Außerdem: ohne Trigger, Abbruch beim Warten (0,01 s), Zeitablauf (0,8 s), zu schnell für den Tief-Modus (abgelehnt),
+veraltete Nummer (abgelehnt). Die schnelle Art bleibt gleich schnell (50 MHz: 38 Bilder in 3 s).
+
+Noch offen: Im Dauerlauf (Auto/Normal) lädt jede lange Aufnahme ganz (2 M ≈ 22 s je Bild); schneller wird es mit der
+Verdichtung und einer schnelleren Leitung (Schritt 4). Nachladen nur des sichtbaren Ausschnitts beim Zoomen und WLAN
+kommen später.
