@@ -72,13 +72,14 @@ Written in C# (WPF, .NET 10) in `pc/`, modelled on the well-known open-source lo
 - **Decoders:** UART (baud rate automatic or fixed, data bits, parity, stop bits, idle level), I²C (start, stop, address, ACK/NACK), SPI (mode automatic or 0–3, MSB/LSB first, word size, CS).
 - **View:** zoom with the mouse wheel, drag to move, two cursors with Δt and 1/Δt. **Autoscale** shows every capture in full; zooming switches it off. Zooming out beyond the capture makes the next capture longer, as long as the sample rate is still sufficient for the decoders.
 - **Channels:** D0 to D7. Double-click a name to rename it, right-click to hide it or set the trigger.
-- **Files:** own format `.lacap` with channel names and decoders, export as VCD.
+- **Files:** own format `.lacap` with channel names and decoders, export as VCD and CSV (signals, one row per change, or the decoded data of all decoders; time in seconds as on the time axis).
 - **Language:** English (default) or German, switchable at the top right at any time.
 
 | Key | Action |
 |---|---|
 | Space | Start/stop |
 | Ctrl+O / Ctrl+S / Ctrl+E | Open / save / export VCD |
+| Ctrl+Shift+E | Export CSV (signals or decoded data) |
 | + / − | Zoom |
 | Home | Show everything |
 | C | Cursors on/off |
