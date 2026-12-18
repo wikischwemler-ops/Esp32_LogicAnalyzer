@@ -111,13 +111,20 @@ public sealed class SumpDevice : ILogicDevice
         Drain();
         // Firmware mit Auslesen auf Abruf: lange Aufnahmen im Tief-Modus (PSRAM), in Stücken mit Prüfsumme
         // (nur mit Tief-Modus; ohne ihn bleibt alles wie bisher)
-        if (Identity != null && DeviceCommands.Send(_stream, "cap", TimeSpan.FromMilliseconds(800)) is { } cap && ParseCap(cap, channels) is { Deep: > 0 } c)
+        string? cap = Identity != null ? DeviceCommands.Send(_stream, "cap", TimeSpan.FromMilliseconds(800)) : null;
+        if (cap != null && ParseCap(cap, channels) is { Deep: > 0 } c)
             Info = Info with
             {
                 // der schnelle Speicher schwankt etwas mit dem freien RAM: knapp darunter bleiben
                 MaxSamples = c.Fast > 0 ? Math.Min(Info.MaxSamples > 0 ? Info.MaxSamples : long.MaxValue, c.Fast * 95 / 100) : Info.MaxSamples,
                 DeepSamples = c.Deep, DeepMaxRate = c.DeepRate, Readout = true,
             };
+        // ab Auslesen Stufe 2: Lauflänge und schnellere Leitung beim Auslesen (nur über einen echten COM-Port)
+        if (Info.Readout && cap != null && ParseLevel(cap) is { } lv)
+        {
+            _rle = lv.Level >= 2;
+            _fastBaud = lv.Level >= 2 && _owner is SerialPort && lv.BaudMax >= FastBaud ? FastBaud : 0;
+        }
         Drain();
         return Info;
     }, ct);
@@ -174,7 +181,7 @@ public sealed class SumpDevice : ILogicDevice
         {
             using var doc = System.Text.Json.JsonDocument.Parse(json);
             var r = doc.RootElement;
-            if (!r.TryGetProperty("readout", out var ro) || ro.GetInt32() != 1) return null;
+            if (!r.TryGetProperty("readout", out var ro) || ro.GetInt32() < 1) return null;
             string k = channels > 8 ? "16" : "8";
             long Get(string name) => r.TryGetProperty(name, out var v) ? v.GetInt64() : 0;
             bool deep = Get("deep") == 1;
@@ -183,8 +190,29 @@ public sealed class SumpDevice : ILogicDevice
         catch (Exception e) when (e is System.Text.Json.JsonException or InvalidOperationException or FormatException) { return null; }
     }
 
-    /// <summary>Samples je Stück beim Auslesen: ~0,4 s über USB, ein Stopp wirkt also schnell.</summary>
+    /// <summary>Stufe des Auslesens (1 = roh, 2 = Lauflänge und Baudrate umschaltbar) und höchste Baudrate.</summary>
+    public static (int Level, int BaudMax)? ParseLevel(string json)
+    {
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(json);
+            var r = doc.RootElement;
+            int level = r.TryGetProperty("readout", out var ro) ? ro.GetInt32() : 0;
+            int baud = r.TryGetProperty("baudmax", out var b) ? b.GetInt32() : 0;
+            return level > 0 ? (level, baud) : null;
+        }
+        catch (Exception e) when (e is System.Text.Json.JsonException or InvalidOperationException or FormatException) { return null; }
+    }
+
+    /// <summary>Bytes je Stück über die Leitung beim Auslesen: ~0,4 s bei 921600 Baud, ein Stopp wirkt also schnell.</summary>
     public const int ChunkBytes = 32 * 1024;
+    /// <summary>Baudrate fürs Auslesen. Gemessen am CH343 des ESP32-S3-Boards: 2 Mbaud fehlerfrei (190 KB/s),
+    /// 3 Mbaud verstümmelt längere Daten.</summary>
+    public const int FastBaud = 2_000_000;
+    private bool _rle;
+    private int _fastBaud;
+    /// <summary>Auf welcher Baudrate gerade gelesen wird (für die Zeitgrenzen).</summary>
+    private int _baudNow = DefaultBaud;
 
     private Capture CaptureCore(CaptureSettings s, DeviceInfo info, IProgress<string>? progress, CancellationToken ct)
     {
@@ -253,23 +281,101 @@ public sealed class SumpDevice : ILogicDevice
             if (data != null) s.Preview(SumpProtocol.OverviewCapture(data, cols, info.Channels, n, realRate, trig));
         }
         var all = new byte[(long)n * bps];
-        int per = ChunkBytes / bps;
-        for (int from = 0; from < n; from += per)
+        // Stückgröße folgt der Verdichtung: je Stück etwa ChunkBytes über die Leitung (höchstens 1 MB Samples)
+        int wireChunk = ChunkBytes * Math.Max(1, _fastBaud / DefaultBaud);
+        int per = Math.Max(1024, wireChunk / bps);
+        bool fast = false;
+        try
         {
-            int cnt = Math.Min(per, n - from);
-            byte[]? part = null;
-            for (int attempt = 0; part == null; attempt++)
+            ct.ThrowIfCancellationRequested();
+            fast = n * bps > 4 * wireChunk && SwitchBaud(true); // lohnt sich erst bei größeren Mengen
+            for (int from = 0, cnt; from < n; from += cnt) // weiter um das geholte Stück (per ändert sich unterwegs)
             {
-                if (attempt == 3) throw new IncompleteException(Tr("Übertragung gestört: ein Stück kam dreimal falsch an"));
-                if (attempt > 0) DrainUntilQuiet(TimeSpan.FromMilliseconds(60), TimeSpan.FromSeconds(2), force: true);
-                try { part = ReadChecked(ExtLine($"raw {id} {from} {cnt}", TimeSpan.FromSeconds(3), ct), ct); }
-                catch (DeviceException) { } // Stück oder Kopfzeile verloren: einzeln neu holen
-                if (part == null && attempt == 0 && !HeldStillThere(id, ct)) throw new IncompleteException(Tr("Die Aufnahme ist im Gerät nicht mehr da"));
+                cnt = Math.Min(per, n - from);
+                byte[]? part = null;
+                int wire = cnt * bps;
+                for (int attempt = 0; part == null; attempt++)
+                {
+                    if (attempt == 3) throw new IncompleteException(Tr("Übertragung gestört: ein Stück kam dreimal falsch an"));
+                    if (attempt > 0)
+                    {
+                        DrainUntilQuiet(TimeSpan.FromMilliseconds(60), TimeSpan.FromSeconds(2), force: true);
+                        if (fast) { SwitchBaud(false); fast = false; } // gestört: lieber langsam und sicher weiter
+                    }
+                    try { (part, wire) = ReadSamples(ExtLine($"raw {id} {from} {cnt}{(_rle ? " 1" : "")}", TimeSpan.FromSeconds(3), ct), cnt * bps, bps, ct); }
+                    catch (DeviceException) { } // Stück oder Kopfzeile verloren: einzeln neu holen
+                    if (part == null && attempt == 0 && !HeldStillThere(id, ct)) throw new IncompleteException(Tr("Die Aufnahme ist im Gerät nicht mehr da"));
+                }
+                part.CopyTo(all, (long)from * bps);
+                progress?.Report(TrF($"Empfange {((long)from + cnt) * 100 / n} %"));
+                // nächstes Stück so groß, dass wieder etwa wireChunk Bytes über die Leitung gehen
+                double ratio = Math.Max(1e-3, wire / (double)(cnt * bps));
+                per = (int)Math.Clamp(wireChunk / ratio / bps, 1024, 1024 * 1024 / bps);
             }
-            part.CopyTo(all, (long)from * bps);
-            progress?.Report(TrF($"Empfange {((long)from + cnt) * 100 / n} %"));
+        }
+        finally
+        {
+            if (fast) SwitchBaud(false);
         }
         return new Capture(SamplePacking.Unpack(all, info.Channels, n), realRate, ch, trig);
+    }
+
+    /// <summary>
+    /// Schnelle Leitung ein (Handschlag: das Gerät gilt erst, wenn „ok“ auf der neuen Baudrate ankommt) bzw. aus.
+    /// Geht es nicht, bleibt alles bei 921600 Baud und es wird in dieser Verbindung nicht wieder versucht.
+    /// Ohne Abbruch-Token: die Umschaltung dauert höchstens 1–2 s und darf nie halb stehen bleiben (sonst sprächen
+    /// PC und Gerät verschiedene Baudraten).
+    /// </summary>
+    private bool SwitchBaud(bool on)
+    {
+        var ct = CancellationToken.None;
+        if (_owner is not SerialPort sp || on && _fastBaud <= 0) return false;
+        try
+        {
+            if (on)
+            {
+                var ok = ExtLine($"baud {_fastBaud}", TimeSpan.FromSeconds(1), ct);
+                if (!ok.TryGetProperty("ok", out var o) || o.GetInt32() != 1) { _fastBaud = 0; return false; }
+                sp.BaudRate = _fastBaud; _baudNow = _fastBaud;
+                Thread.Sleep(20);
+                sp.DiscardInBuffer();
+                var ack = ExtLine("ok", TimeSpan.FromMilliseconds(800), ct);
+                if (ack.TryGetProperty("ok", out var a) && a.GetInt32() == 1) return true;
+                throw new DeviceException("baud");
+            }
+            ExtLine("baud 0", TimeSpan.FromMilliseconds(500), ct);
+            sp.BaudRate = DefaultBaud; _baudNow = DefaultBaud;
+            return true;
+        }
+        catch (Exception e) when (e is DeviceException or IOException or TimeoutException or InvalidOperationException or KeyNotFoundException)
+        {
+            // Gerät und PC wieder auf die Grundeinstellung: Bytes auf der falschen Baudrate verwirft das Gerät
+            // und schaltet zurück, der Reset danach kommt sauber an
+            try
+            {
+                sp.BaudRate = DefaultBaud; _baudNow = DefaultBaud;
+                Thread.Sleep(600); // das Gerät wartet höchstens 0,5 s auf den Handschlag
+                Write([SumpProtocol.Reset]);
+                Thread.Sleep(60);
+                Write([SumpProtocol.Reset]);
+                DrainUntilQuiet(TimeSpan.FromMilliseconds(80), TimeSpan.FromSeconds(1), force: true);
+            }
+            catch (Exception e2) when (e2 is IOException or TimeoutException or InvalidOperationException) { }
+            if (on) _fastBaud = 0;
+            return false;
+        }
+    }
+
+    /// <summary>Samples eines Stücks: roh oder als Lauflänge („rle“:1). Prüft die CRC-32 der Samples.
+    /// Rückgabe: Samples (null bei Fehler) und Bytes über die Leitung.</summary>
+    private (byte[]? Data, int Wire) ReadSamples(System.Text.Json.JsonElement head, int bytes, int bps, CancellationToken ct)
+    {
+        if (!head.TryGetProperty("len", out var lenv) || !head.TryGetProperty("crc", out var crcv)) return (null, bytes);
+        int len = lenv.GetInt32();
+        var data = ReadExact(len, TimeSpan.FromSeconds(2 + len * 10.0 / _baudNow * 2), ct);
+        bool rle = head.TryGetProperty("rle", out var r) && r.GetInt32() == 1;
+        var samples = rle ? SumpProtocol.RunLengthDecode(data, bytes, bps) : data;
+        return (samples != null && samples.Length == bytes && SumpProtocol.Crc32(samples) == crcv.GetUInt32() ? samples : null, len);
     }
 
     private bool HeldStillThere(uint id, CancellationToken ct)

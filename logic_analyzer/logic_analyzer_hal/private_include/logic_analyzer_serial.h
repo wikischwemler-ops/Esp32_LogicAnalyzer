@@ -31,6 +31,18 @@ static int logic_analyzer_serial_read_bytes(char *buf, size_t size)
 {
     return uart_read_bytes(CONFIG_ANALYZER_UART_PORT_NUMBER, buf, size, portMAX_DELAY);
 }
+// Lesen mit Wartezeit (Rückgabe = gelesene Bytes)
+static int logic_analyzer_serial_read_timeout(char *buf, size_t size, TickType_t ticks)
+{
+    return uart_read_bytes(CONFIG_ANALYZER_UART_PORT_NUMBER, buf, size, ticks);
+}
+// Baudrate umstellen, nachdem alles Gesendete hinaus ist (0 = Grundeinstellung); Rückgabe 1 = umgestellt
+static int logic_analyzer_serial_set_baud(int baud)
+{
+    uart_wait_tx_done(CONFIG_ANALYZER_UART_PORT_NUMBER, pdMS_TO_TICKS(2000));
+    return uart_set_baudrate(CONFIG_ANALYZER_UART_PORT_NUMBER, baud > 0 ? baud : CONFIG_ANALYZER_UART_PORT_BAUD_RATE) == ESP_OK;
+}
+#define LA_SERIAL_CAN_SET_BAUD 1
 #endif
 
 #ifdef CONFIG_ANALYZER_USE_USB_SERIAL_JTAG // test only
@@ -62,6 +74,15 @@ static void logic_analyzer_serial_write_bytes(const char *buf, size_t size)
 static int logic_analyzer_serial_read_bytes(char *buf, size_t size)
 {
     return usb_serial_jtag_read_bytes(buf, size, portMAX_DELAY);
+}
+static int logic_analyzer_serial_read_timeout(char *buf, size_t size, TickType_t ticks)
+{
+    return usb_serial_jtag_read_bytes(buf, size, ticks);
+}
+static int logic_analyzer_serial_set_baud(int baud)
+{
+    (void)baud;
+    return 0; // USB hat keine Baudrate
 }
 
 #endif

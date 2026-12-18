@@ -2,10 +2,10 @@
 
 **English** · [Deutsch](../stand.md)
 
-As of version 0.1.1.
+As of PC app 0.1.1 (latest release), firmware 0.4.0.
 
 ## Done
-- Solution `pc/Esp32LogicAnalyzer.slnx`: core (`LogicAnalyzer.Core`), app (`Esp32LogicAnalyzer`, WPF), tests (xUnit, 77 passing)
+- Solution `pc/Esp32LogicAnalyzer.slnx`: core (`LogicAnalyzer.Core`), app (`Esp32LogicAnalyzer`, WPF), tests (xUnit, 88 passing)
 - Devices: demo, SUMP over COM, websocket over Wi-Fi
 - View with ruler, zoom, panning, cursors, trigger marker, decoder rows
 - UART, I²C and SPI decoders; channels are suggested by name when adding one
@@ -24,15 +24,34 @@ As of version 0.1.1.
 - Release 0.1.1 with an installer for Windows
 - ESP32-S3: deep mode (stage 2 of the memory concept) with a 2 MB PSRAM ring, up to 2 million samples with pre-trigger, tested on the board
 - ESP32-S3: read-out on request (step 3): the capture stays in the device, the PC shows the overview at once and loads the data in blocks with CRC-32; memory up to 2 M, time/div up to 2 s; tested on the board
+- ESP32-S3: faster read-out (step 4): run-length encoding per block, only when smaller, and 2 Mbaud with a handshake during the read-out; 2 million samples in 0.6–2.6 s instead of 24 s; tested on the board
 - ESP32-S3: test signals I²C/SPI/PWM/UART on free pins in developer mode (stored in the device, `dev 0|1`)
 
 ## Open
-1. ~~Comparison with the original~~: done ([evidence.md](evidence.md)). Same decoder results; remaining differences are listed as F-ANS-007 and F-DEK-007 (later).
-2. **Test on the board:** ordinary ESP32 over USB done (COM search, capture, UART detection, continuous run, still image). ESP32-S3 (firmware 0.2.0) first tests over USB and Wi-Fi done (identity, search, capture over Wi-Fi). Open: running on a power bank, Wi-Fi dialog by hand.
-   Known: in one triggered capture the first characters were garbled; not investigated yet.
-3. ~~Installer~~: done (`tools/build_installer.ps1`, `packaging/`). Silent installation, start and uninstallation tested; file association and start menu are removed cleanly. The wizard pages still need to be clicked through by hand.
-4. Go through the operation with the mouse once by hand (mouse wheel zoom, decoder dialog, marking characters, right-click menu); checked so far: start with the demo device, zoom/cursors through start options.
-5. Later: more decoders, bit and transfer rows (F-DEK-007), Quad SPI, cursor times in the ruler (F-ANS-007), CSV export, `.sr` import.
+Order: interface and USB first, Wi-Fi afterwards.
+
+**Interface and USB**
+1. When zooming, load only the visible window of a long capture (today it is loaded completely; thanks to compression usually in 1–3 s).
+2. Switch developer mode in the PC app: click several times on the firmware version (command `dev 0|1`).
+3. Configurable deep-mode ring size (1–5 MB instead of a fixed 2 MB).
+4. Remove the debugging command `probe` from the firmware.
+5. Go through by hand: operation with the mouse (mouse wheel zoom, decoder dialog, marking characters, right-click menu) and the installer pages.
+6. Known, not investigated yet: in one triggered capture the first characters were garbled.
+7. Ordinary ESP32: the firmware with the new commands builds, but has not been tested on the board again.
+
+**Wi-Fi afterwards**
+8. Wi-Fi under load while the deep-mode copier runs.
+9. Read out long captures over Wi-Fi too (today USB only).
+10. Running on a power bank, Wi-Fi dialog by hand.
+
+**Hardware**
+11. Enclosure: measure the seat height of the ESP32-S3 board in its sockets (expected 8.4 mm), then print.
+12. Manufacture the carrier board.
+
+**Later**
+13. More decoders, bit and transfer rows (F-DEK-007), Quad SPI, cursor times in the ruler (F-ANS-007), CSV export, `.sr` import.
+
+Done and therefore removed here: comparison with the original ([evidence.md](evidence.md)), installer (`tools/build_installer.ps1`), first tests of the ESP32-S3 over USB and Wi-Fi.
 
 ## Next step
-Flash and test the ESP32-S3. Note: PulseView on Windows needs the Visual C++ 2010 runtime x64 (`MSVCR100.dll`).
+Item 1 or 2 of the list. Note: PulseView on Windows needs the Visual C++ 2010 runtime x64 (`MSVCR100.dll`).

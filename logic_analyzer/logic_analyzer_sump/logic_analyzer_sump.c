@@ -33,6 +33,7 @@ static int delayCount = 0;
 
 static void sump_write_data(uint8_t *buf, int len);
 static void sump_writeByte(uint8_t byte);
+static uint8_t sump_getCmd();
 static void sump_cmd_parser(uint8_t cmdByte);
 static void sump_get_metadata();
 static void sump_capture_and_send_samples();
@@ -56,6 +57,10 @@ static struct
     uint32_t id;                   // Nummer für den PC
 } held = {0};
 static uint32_t held_id = 0;
+// Schnelle Leitung nur fürs Auslesen ("baud <n>"): kommt 3 s lang nichts, gilt wieder die Grundeinstellung
+// (PulseView und ein neu startendes PC-Programm finden das Gerät so immer auf der gewohnten Baudrate).
+static int fast_baud = 0;
+#define FAST_BAUD_IDLE_MS 3000
 
 // for SUMP pin & cfg definition from menuconfig
 static logic_analyzer_config_t la_cfg = {
@@ -273,20 +278,76 @@ static void sump_overview(uint32_t id, int from, int count, int cols)
     }
 }
 
-// Ausschnitt: Samples [from, from+count) vorwärts, Kopfzeile mit Länge und CRC-32
-static void sump_raw(uint32_t id, int from, int count)
+static inline uint32_t held_at(const uint8_t *p, int i, int bps)
 {
-    char l[120];
-    if (!held_valid(id) || from < 0 || count <= 0 || from + count > held.count || count * held.bps > 256 * 1024)
+    return bps == 2 ? ((const uint16_t *)p)[i] : p[i];
+}
+
+// Lauflänge: je Abschnitt gleicher Samples der Wert (bps Byte) und die Länge (LEB128, 7 Bit je Byte).
+// out == NULL: nur zählen. Digitale Signale wechseln selten; so schrumpft eine ruhige Aufnahme um ein Vielfaches.
+static int rle_encode(const uint8_t *p, int count, int bps, int limit, void (*emit)(const uint8_t *, int))
+{
+    static uint8_t out[512];
+    int n = 0, total = 0;
+    for (int i = 0; i < count;)
+    {
+        uint32_t v = held_at(p, i, bps);
+        int j = i + 1;
+        if (bps == 1)
+        {
+            // schnell über gleiche Bytes: 4 auf einmal, sobald ausgerichtet
+            while (j < count && ((uintptr_t)(p + j) & 3) && p[j] == v) j++;
+            uint32_t v4 = v * 0x01010101u;
+            while (j + 4 <= count && *(const uint32_t *)(p + j) == v4) j += 4;
+            while (j < count && p[j] == v) j++;
+        }
+        else
+            while (j < count && held_at(p, j, 2) == v) j++;
+        uint32_t run = (uint32_t)(j - i);
+        uint8_t rec[8];
+        int k = 0;
+        rec[k++] = (uint8_t)v;
+        if (bps == 2) rec[k++] = (uint8_t)(v >> 8);
+        do { rec[k++] = (uint8_t)((run & 0x7F) | (run > 0x7F ? 0x80 : 0)); run >>= 7; } while (run);
+        total += k;
+        if (total > limit) return -1; // größer als roh: lieber roh senden
+        if (emit)
+        {
+            if (n + k > (int)sizeof(out)) { emit(out, n); n = 0; }
+            memcpy(out + n, rec, k);
+            n += k;
+        }
+        i = j;
+    }
+    if (emit && n) emit(out, n);
+    return total;
+}
+
+static void emit_serial(const uint8_t *b, int n)
+{
+    sump_write_data((uint8_t *)b, n);
+}
+
+// Ausschnitt: Samples [from, from+count) vorwärts, Kopfzeile mit Länge und CRC-32 der Samples.
+// "rle":1 = Lauflänge (nur wenn kleiner), sonst die Samples roh.
+static void sump_raw(uint32_t id, int from, int count, int allow_rle)
+{
+    char l[140];
+    if (!held_valid(id) || from < 0 || count <= 0 || from + count > held.count || count * held.bps > 1024 * 1024)
     {
         sump_write_line("LA:{\"error\":\"range\"}\n");
         return;
     }
     const uint8_t *p = held.buf + (size_t)from * held.bps;
     int len = count * held.bps;
-    snprintf(l, sizeof(l), "LA:{\"raw\":%d,\"len\":%d,\"crc\":%lu}\n", count, len, (unsigned long)esp_rom_crc32_le(0, p, len));
+    uint32_t crc = esp_rom_crc32_le(0, p, len);
+    int rle = allow_rle ? rle_encode(p, count, held.bps, len - 1, NULL) : -1;
+    snprintf(l, sizeof(l), "LA:{\"raw\":%d,\"len\":%d,\"crc\":%lu,\"rle\":%d}\n", count, rle >= 0 ? rle : len, (unsigned long)crc, rle >= 0);
     sump_write_line(l);
-    sump_write_data((uint8_t *)p, len);
+    if (rle >= 0)
+        rle_encode(p, count, held.bps, len - 1, emit_serial);
+    else
+        sump_write_data((uint8_t *)p, len);
 }
 
 // Befehle des Auslesens; 0 = nicht zuständig (dann beantwortet die Firmware die Zeile)
@@ -299,10 +360,16 @@ static int sump_readout_command(const char *line)
         logic_analyzer_get_hw_param(&hw16);
         logic_analyzer_deep_info_t d;
         logic_analyzer_deep_info(&d);
-        char l[240];
-        snprintf(l, sizeof(l), "LA:{\"readout\":1,\"fast8\":%d,\"fast16\":%d,\"deep\":%d,\"deep8\":%lu,\"deep16\":%lu,\"rate8\":%d,\"rate16\":%d,\"held\":%lu}\n",
+        char l[280];
+        snprintf(l, sizeof(l), "LA:{\"readout\":2,\"fast8\":%d,\"fast16\":%d,\"deep\":%d,\"deep8\":%lu,\"deep16\":%lu,\"rate8\":%d,\"rate16\":%d,\"held\":%lu,\"baudmax\":%d}\n",
                  hw8.max_sample_cnt, hw16.max_sample_cnt, d.ready, (unsigned long)d.max_samples_8, (unsigned long)d.max_samples_16,
-                 d.max_rate_8, d.max_rate_16, (unsigned long)(held_valid(held.id) ? held.id : 0));
+                 d.max_rate_8, d.max_rate_16, (unsigned long)(held_valid(held.id) ? held.id : 0),
+#ifdef LA_SERIAL_CAN_SET_BAUD
+                 5000000
+#else
+                 0
+#endif
+                 );
         sump_write_line(l);
         return 1;
     }
@@ -333,9 +400,50 @@ static int sump_readout_command(const char *line)
     if (strncmp(line, "raw ", 4) == 0)
     {
         unsigned long id = 0;
-        int from = 0, count = 0;
-        sscanf(line + 4, "%lu %d %d", &id, &from, &count);
-        sump_raw((uint32_t)id, from, count);
+        int from = 0, count = 0, rle = 0;
+        sscanf(line + 4, "%lu %d %d %d", &id, &from, &count, &rle); // 4. Wert 1: Lauflänge erlaubt
+        sump_raw((uint32_t)id, from, count, rle);
+        return 1;
+    }
+    if (strncmp(line, "baud ", 5) == 0)
+    {
+        int b = atoi(line + 5);
+        if (b != 0 && (b < 115200 || b > 5000000))
+        {
+            sump_write_line("LA:{\"ok\":0}\n");
+            return 1;
+        }
+        sump_write_line("LA:{\"ok\":1}\n"); // noch mit der alten Baudrate
+        if (b == 0)
+        {
+            logic_analyzer_serial_set_baud(0);
+            fast_baud = 0;
+            return 1;
+        }
+        if (!logic_analyzer_serial_set_baud(b))
+            return 1;
+        // Handschlag: Erst wenn der PC auf der neuen Baudrate sauber "0xE0 ok\n" schickt, gilt sie. Verstümmelte
+        // Bytes werden hier nur gesammelt, nie als Befehl ausgeführt; sonst sofort zurück zur Grundeinstellung.
+        char got[16];
+        int n = 0;
+        TickType_t end = xTaskGetTickCount() + pdMS_TO_TICKS(500);
+        while (n < (int)sizeof(got) && xTaskGetTickCount() < end)
+        {
+            if (logic_analyzer_serial_read_timeout(got + n, 1, end - xTaskGetTickCount()) != 1)
+                break;
+            if (got[n++] == '\n')
+                break;
+        }
+        if (n == 4 && memcmp(got, "\xE0ok\n", 4) == 0)
+        {
+            fast_baud = b;
+            sump_write_line("LA:{\"ok\":1}\n");
+        }
+        else
+        {
+            logic_analyzer_serial_set_baud(0);
+            fast_baud = 0;
+        }
         return 1;
     }
     return 0;
@@ -343,11 +451,24 @@ static int sump_readout_command(const char *line)
 
 static void sump_getCmd4(uint8_t *cmd)
 {
-    logic_analyzer_serial_read_bytes((char *)cmd, 4);
+    for (int i = 0; i < 4; i++)
+        cmd[i] = sump_getCmd();
 }
+// Auf der schnellen Leitung nie ewig warten: bleibt sie 3 s still (auch mitten in einem Befehl, z. B. nach
+// verstümmelten Bytes), gilt wieder die Grundeinstellung. Dann kommt 0 = SUMP-Reset zurück, das stört nicht.
 static uint8_t sump_getCmd()
 {
-    uint8_t buf;
+    uint8_t buf = 0;
+    if (fast_baud)
+    {
+        if (logic_analyzer_serial_read_timeout((char *)&buf, 1, pdMS_TO_TICKS(FAST_BAUD_IDLE_MS)) != 1)
+        {
+            logic_analyzer_serial_set_baud(0);
+            fast_baud = 0;
+            return 0;
+        }
+        return buf;
+    }
     logic_analyzer_serial_read_bytes((char *) &buf, 1);
     return buf;
 }
@@ -397,6 +518,15 @@ static void sump_cmd_parser(uint8_t cmdByte)
         uint8_t u_cmd8[4];
     } cmd;
     la_status_activity(LA_SOURCE_USB);
+    if (fast_baud && cmdByte != SUMP_EXT_LINE)
+    {
+        // Auf der schnellen Leitung schickt der PC nur Erweiterungszeilen. Alles andere ist verstümmelt
+        // (falsche Baudrate) oder ein Abbruch: zurück zur Grundeinstellung, verstümmelte Bytes nicht ausführen.
+        logic_analyzer_serial_set_baud(0);
+        fast_baud = 0;
+        if (cmdByte != SUMP_RESET)
+            return;
+    }
     switch (cmdByte)
     {
     case SUMP_RESET:
@@ -486,11 +616,24 @@ static void sump_cmd_parser(uint8_t cmdByte)
         char line[200];
         int n = 0;
         uint8_t c;
+        int was_fast = fast_baud;
         while ((c = sump_getCmd()) != '\n')
+        {
+            if (was_fast && !fast_baud)
+                break; // Zeile auf der schnellen Leitung abgerissen (3 s Ruhe): verwerfen, nicht auf ihr Ende warten
             if (n < (int)sizeof(line) - 1) line[n++] = (char)c;
+        }
+        if (was_fast && !fast_baud)
+            break;
         line[n] = 0;
         if (sump_readout_command(line))
             break;
+        if (fast_baud)
+        {
+            logic_analyzer_serial_set_baud(0); // unbekannte Zeile auf der schnellen Leitung: verstümmelt
+            fast_baud = 0;
+            break;
+        }
         static char reply[1024];
         int len = la_ext_command(line, reply, sizeof(reply));
         if (len > 0)

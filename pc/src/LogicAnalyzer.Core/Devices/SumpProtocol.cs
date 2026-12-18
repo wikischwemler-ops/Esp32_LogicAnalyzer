@@ -117,6 +117,52 @@ public static class SumpProtocol
         return new Meta(name, fw, mem, rate, probes, proto);
     }
 
+    /// <summary>
+    /// Lauflänge der Firmware auspacken: je Abschnitt der Wert (<paramref name="bps"/> Byte) und die Anzahl gleicher
+    /// Samples (LEB128, 7 Bit je Byte, das höchste Bit heißt „es folgt noch ein Byte“). null, wenn es nicht genau
+    /// <paramref name="bytes"/> Byte ergibt.
+    /// </summary>
+    public static byte[]? RunLengthDecode(ReadOnlySpan<byte> data, int bytes, int bps)
+    {
+        var out_ = new byte[bytes];
+        int o = 0, i = 0;
+        while (i < data.Length)
+        {
+            if (i + bps > data.Length) return null;
+            byte v0 = data[i], v1 = bps == 2 ? data[i + 1] : (byte)0;
+            i += bps;
+            long run = 0;
+            for (int shift = 0; ; shift += 7)
+            {
+                if (i >= data.Length || shift > 28) return null;
+                byte c = data[i++];
+                run |= (long)(c & 0x7F) << shift;
+                if ((c & 0x80) == 0) break;
+            }
+            if (run <= 0 || o + run * bps > bytes) return null;
+            if (bps == 1) out_.AsSpan(o, (int)run).Fill(v0);
+            else for (long k = 0; k < run; k++) { out_[o + 2 * k] = v0; out_[o + 2 * k + 1] = v1; }
+            o += (int)run * bps;
+        }
+        return o == bytes ? out_ : null;
+    }
+
+    /// <summary>Gegenstück zur Firmware (für Tests): Lauflänge packen.</summary>
+    public static byte[] RunLengthEncode(ReadOnlySpan<byte> samples, int bps)
+    {
+        var list = new List<byte>();
+        for (int i = 0; i < samples.Length;)
+        {
+            int j = i + bps;
+            while (j + bps <= samples.Length && samples.Slice(j, bps).SequenceEqual(samples.Slice(i, bps))) j += bps;
+            list.AddRange(samples.Slice(i, bps).ToArray());
+            uint run = (uint)((j - i) / bps);
+            do { list.Add((byte)(run & 0x7F | (run > 0x7F ? 0x80 : 0))); run >>= 7; } while (run != 0);
+            i = j;
+        }
+        return list.ToArray();
+    }
+
     /// <summary>CRC-32 wie zlib (die Firmware rechnet mit esp_rom_crc32_le).</summary>
     public static uint Crc32(ReadOnlySpan<byte> data, uint crc = 0)
     {

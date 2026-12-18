@@ -2,10 +2,10 @@
 
 [English](en/status.md) · **Deutsch**
 
-Stand: Version 0.1.1.
+Stand: PC-Programm 0.1.1 (letztes Release), Firmware 0.4.0.
 
 ## Fertig
-- Projektmappe `pc/Esp32LogicAnalyzer.slnx`: Kern (`LogicAnalyzer.Core`), App (`Esp32LogicAnalyzer`, WPF), Tests (xUnit, 77 grün)
+- Projektmappe `pc/Esp32LogicAnalyzer.slnx`: Kern (`LogicAnalyzer.Core`), App (`Esp32LogicAnalyzer`, WPF), Tests (xUnit, 88 grün)
 - Geräte: Demo, SUMP über COM, Websocket über WLAN
 - Ansicht mit Lineal, Zoom, Verschieben, Cursor, Trigger-Markierung, Dekoderzeilen
 - Dekoder UART, I²C, SPI; Kanäle werden beim Hinzufügen nach Namen vorgeschlagen
@@ -24,15 +24,34 @@ Stand: Version 0.1.1.
 - Release 0.1.1 mit Installer für Windows
 - ESP32-S3: Tief-Modus (Stufe 2 des Speicherkonzepts) mit 2-MB-PSRAM-Ring, bis 2 Mio. Samples mit Vorlauf, am Board geprüft
 - ESP32-S3: Auslesen auf Abruf (Schritt 3): Aufnahme bleibt im Gerät, PC zeigt sofort die Übersicht und lädt die Daten in Stücken mit CRC-32; Speicher bis 2 M, Zeit/Feld bis 2 s; am Board geprüft
+- ESP32-S3: schnelleres Auslesen (Schritt 4): Lauflänge je Stück, nur wenn kleiner, und 2 Mbaud mit Handschlag während des Auslesens; 2 Mio. Samples in 0,6–2,6 s statt 24 s; am Board geprüft
 - ESP32-S3: Testsignale I²C/SPI/PWM/UART auf freien Pins im Entwicklermodus (im Gerät gespeichert, `dev 0|1`)
 
 ## Offen
-1. ~~Vergleich mit dem Vorbild~~: erledigt (`docs/nachweise.md`). Gleiche Dekoderergebnisse; offene Unterschiede als F-ANS-007 und F-DEK-007 (später) eingetragen.
-2. **Test am Board:** normaler ESP32 über USB erledigt (COM-Suche, Aufnahme, UART-Erkennung, Dauerlauf, Standbild). ESP32-S3 (Firmware 0.2.0) über USB und WLAN erste Tests erledigt (Kennung, Suche, Aufnahme über WLAN). Offen: Betrieb an der Powerbank, WLAN-Dialog von Hand.
-   Bekannt: Bei einer getriggerten Aufnahme waren die ersten Zeichen einmal verstümmelt; noch nicht untersucht.
-3. ~~Installer~~: erledigt (`tools/build_installer.ps1`, `packaging/`). Still installiert, gestartet und deinstalliert getestet; Dateizuordnung und Startmenü werden sauber entfernt. Die Assistentenseiten noch einmal von Hand durchklicken.
-4. Bedienung im Fenster per Maus (Zoom am Mausrad, Dekoder-Dialog, Zeichen markieren, Rechtsklick-Menü) einmal von Hand durchgehen; bisher geprüft: Start im Demo-Gerät, Zoom/Cursor über Startoptionen.
-5. Später: weitere Dekoder, Bit- und Übertragungszeilen (F-DEK-007), Quad-SPI, Cursorzeiten im Lineal (F-ANS-007), CSV-Export, `.sr`-Import.
+Reihenfolge: erst Oberfläche und USB, danach WLAN.
+
+**Oberfläche und USB**
+1. Beim Zoomen nur den sichtbaren Ausschnitt einer langen Aufnahme nachladen (heute wird sie ganz geladen; dank Verdichtung meist in 1–3 s).
+2. Entwicklermodus in der PC-App umschalten: mehrmals auf die Firmware-Version klicken (Befehl `dev 0|1`).
+3. Ringgröße des Tief-Modus einstellbar (1–5 MB statt fest 2 MB).
+4. Fehlersuch-Befehl `probe` aus der Firmware entfernen.
+5. Von Hand durchgehen: Bedienung mit der Maus (Mausrad-Zoom, Dekoder-Dialog, Zeichen markieren, Rechtsklick-Menü) und die Seiten des Installers.
+6. Bekannt, noch nicht untersucht: Bei einer getriggerten Aufnahme waren die ersten Zeichen einmal verstümmelt.
+7. Normaler ESP32: Firmware mit den neuen Befehlen baut, ist am Gerät aber nicht erneut getestet.
+
+**Danach WLAN**
+8. WLAN unter Last, während der Kopierer des Tief-Modus läuft.
+9. Lange Aufnahmen auch über WLAN auslesen (heute nur über USB).
+10. Betrieb an der Powerbank, WLAN-Dialog von Hand.
+
+**Hardware**
+11. Gehäuse: Sitzhöhe des ESP32-S3-Boards in den Buchsen messen (erwartet 8,4 mm), dann drucken.
+12. Trägerplatine fertigen.
+
+**Später**
+13. Weitere Dekoder, Bit- und Übertragungszeilen (F-DEK-007), Quad-SPI, Cursorzeiten im Lineal (F-ANS-007), CSV-Export, `.sr`-Import.
+
+Erledigt und darum hier gestrichen: Vergleich mit dem Vorbild (`docs/nachweise.md`), Installer (`tools/build_installer.ps1`), erste Tests des ESP32-S3 über USB und WLAN.
 
 ## Nächster Schritt
-ESP32-S3 flashen und testen. Hinweis: PulseView unter Windows braucht die Visual-C++-2010-Laufzeit x64 (`MSVCR100.dll`).
+Punkt 1 oder 2 der Liste. Hinweis: PulseView unter Windows braucht die Visual-C++-2010-Laufzeit x64 (`MSVCR100.dll`).
