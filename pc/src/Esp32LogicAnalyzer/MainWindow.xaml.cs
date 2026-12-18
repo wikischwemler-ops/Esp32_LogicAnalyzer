@@ -1332,7 +1332,7 @@ public partial class MainWindow : Window
     {
         if (_capture == null) return;
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
-        using var w = new StreamWriter(path, false, new UTF8Encoding(true)) { NewLine = "\r\n" }; // BOM: Excel erkennt UTF-8
+        using var w = new StreamWriter(path, false, new UTF8Encoding(true)) { NewLine = "\r\n" }; // BOM: Excel erkennt UTF-8 (deutsches Excel: über Daten → Aus Text/CSV öffnen, Trenner ist das Komma)
         if (decoded) CsvExport.WriteAnnotations(w, _capture, _decoders);
         else CsvExport.WriteSignals(w, _capture, _names);
     }
