@@ -13,7 +13,7 @@ Oszilloskops. Kurze, schnelle Aufnahmen bleiben genau so schnell wie heute.
  Stufe 1: SRAM-Ring  (intern, ~128 KB, 32 Blöcke × 4 KB)      ← Trigger wird hier auf das Sample genau gefunden
       │  je voller Block: GDMA Speicher→Speicher (esp_async_memcpy), ohne CPU
       ▼
- Stufe 2: PSRAM-Ring (6 MB, Blöcke mit Folgenummer)            ← Vorgeschichte und Verlauf für lange Aufnahmen
+ Stufe 2: PSRAM-Ring (1–6 MB, Blöcke mit Folgenummer)          ← Vorgeschichte und Verlauf für lange Aufnahmen
       │  auf Abruf: Übersicht, Ausschnitt, ganz
       ▼
  Stufe 3: PC (Anzeige, Speichern)
@@ -86,10 +86,21 @@ Jedes Stück trägt Startnummer, Länge und Prüfsumme; fehlt etwas, holt der PC
 
 | Bereich | Größe |
 |---|---|
-| PSRAM-Ring | 6 MB (als ein Block beim Start reserviert, damit er nicht zerstückelt) |
+| PSRAM-Ring | einstellbar 1–6 MB, Standard 2 MB (als ein Block beim Start reserviert, damit er nicht zerstückelt) |
 | WLAN, lwIP, Webserver, Puffer | ~1 MB |
 | Reserve | ~1 MB |
 | Stufe 1 im SRAM | ~128 KB wie heute |
+
+**Weniger Speicher genügt oft:** Der Ring muss nur so groß sein wie die längste gewünschte Aufnahme. Je Aufnahme
+wird außerdem nur der Teil benutzt, den die gewählte Tiefe braucht – eine Aufnahme mit 500 k Samples füllt auch
+nur 500 KB, und Auslesen und Übertragen bleiben entsprechend kurz. Die Ringgröße ist eine Einstellung des Geräts
+(PC: Geräteeinstellungen); was frei bleibt, steht WLAN und Webserver zur Verfügung.
+
+| Ring | 8 Kanäle bei 20 MHz | bei 1 MHz | bei 100 kHz |
+|---|---|---|---|
+| 1 MB | 50 ms | 1 s | 10 s |
+| 2 MB | 100 ms | 2 s | 20 s |
+| 6 MB | 300 ms | 6 s | 60 s |
 
 ## 9. Protokoll (abwärtskompatibel)
 
