@@ -240,10 +240,68 @@ public partial class MainWindow : Window
     /// <summary>Name, Seriennummer und Version des verbundenen Geräts unten rechts zeigen.</summary>
     private void ShowIdentity(DeviceIdentity? id)
     {
+        _identity = id;
         DeviceInfoText.Text = id?.Summary ?? "";
         DeviceInfoText.ToolTip = id == null ? null
             : Tr("Gerät") + $": {id.Name}\n" + Tr("Seriennummer") + $": {id.Serial}\n" + Tr("Firmware") + $": {id.Version}\n" +
-              (id.Wifi == "off" ? Tr("WLAN aus (Betrieb über USB)") : $"WLAN: {id.Ssid} {id.Ip}".TrimEnd());
+              (id.Wifi == "off" ? Tr("WLAN aus (Betrieb über USB)") : $"WLAN: {id.Ssid} {id.Ip}".TrimEnd()) +
+              (id.Dev >= 0 ? "\n" + (id.Dev == 1 ? Tr("Entwicklermodus an") : Tr("Entwicklermodus aus")) + " – " + Tr("5× klicken oder Strg+Umschalt+D schaltet um") : "");
+    }
+
+    private DeviceIdentity? _identity;
+    private int _devClicks;
+    private DateTime _devFirstClick;
+
+    /// <summary>Wie bei Handys: mehrmals schnell auf die Version klicken schaltet den Entwicklermodus um.</summary>
+    private void DeviceInfoText_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (_identity is not { Dev: >= 0 } id) return;
+        if (DateTime.UtcNow - _devFirstClick > TimeSpan.FromSeconds(3)) { _devClicks = 0; _devFirstClick = DateTime.UtcNow; }
+        _devClicks++;
+        if (_devClicks >= 5) { _devClicks = 0; _ = ToggleDevMode(); }
+        else if (_devClicks >= 2)
+            Status(TrF($"Noch {5 - _devClicks}× klicken: Entwicklermodus {(id.Dev == 1 ? Tr("aus") : Tr("an"))}"));
+    }
+
+    /// <summary>
+    /// Entwicklermodus des ESP32-S3 umschalten (Befehl „dev 0|1“): Testsignale I²C, SPI, Takt und UART auf freien
+    /// Pins. Das Gerät speichert es und startet neu; danach verbindet sich die App wieder.
+    /// </summary>
+    private async Task ToggleDevMode()
+    {
+        if (_runCts != null) { Status(Tr("Erst die Aufnahme stoppen, dann den Entwicklermodus umschalten.")); return; }
+        if (_identity is not { Dev: >= 0 } id || _device is not FirstChannels { Inner: SumpDevice } || _deviceKey is not { } port)
+        {
+            Status(Tr("Den Entwicklermodus gibt es nur über USB und ab Firmware 0.3."));
+            return;
+        }
+        int want = id.Dev == 1 ? 0 : 1;
+        Status(TrF($"Entwicklermodus {(want == 1 ? Tr("an") : Tr("aus"))} – das Gerät startet neu …"));
+        await _device.DisposeAsync(); _device = null; _deviceKey = null;
+        bool ok = await Task.Run(() =>
+        {
+            try
+            {
+                using var p = DeviceCommands.OpenQuiet(port);
+                Thread.Sleep(100);
+                p.DiscardInBuffer();
+                return DeviceCommands.IsOk(DeviceCommands.Send(p.BaseStream, $"dev {want}", TimeSpan.FromSeconds(2)));
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or TimeoutException or InvalidOperationException) { return false; }
+        });
+        if (!ok) { Status(Tr("Entwicklermodus umschalten hat nicht geklappt.")); ShowIdentity(null); return; }
+        await Task.Delay(2500); // Neustart abwarten
+        try
+        {
+            await EnsureDevice(CancellationToken.None);
+            bool on = _identity?.Dev == 1;
+            Status(on ? Tr("Entwicklermodus an: Testsignale I²C auf GPIO1/2, SPI auf GPIO42/41/39, 1 kHz auf GPIO38, UART auf GPIO47.")
+                      : Tr("Entwicklermodus aus: keine Testsignale."));
+        }
+        catch (Exception e) when (e is DeviceException or IOException or UnauthorizedAccessException or TimeoutException)
+        {
+            Status(Tr("Fehler: ") + e.Message);
+        }
     }
 
     private async void DeviceBox_DropDownOpened(object? sender, EventArgs e)
@@ -1273,6 +1331,8 @@ public partial class MainWindow : Window
             case Key.Add or Key.OemPlus: View.Zoom(finer: true); break;
             case Key.Subtract or Key.OemMinus: View.Zoom(finer: false); break;
             case Key.Home: View.ZoomFit(); break;
+            case Key.D when Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift):
+                _ = ToggleDevMode(); e.Handled = true; break;
             case Key.C when Keyboard.Modifiers == ModifierKeys.None:
                 CursorToggle.IsChecked = !(CursorToggle.IsChecked == true); View.SetCursors(CursorToggle.IsChecked == true); break;
             default: return;

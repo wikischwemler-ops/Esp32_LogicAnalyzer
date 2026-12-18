@@ -205,4 +205,15 @@ public class ReadoutTests
         for (int i = 0; i < cap.Length; i++) Assert.Equal(Signal(i), cap.Samples[i]);
         Assert.Equal(100_000, cap.TriggerIndex);
     }
+
+    [Fact]
+    public void Kennung_meldet_Entwicklermodus()
+    {
+        const string j = "{\"device\":\"ESP32 Logic Analyzer\",\"name\":\"ESP32-LA-1\",\"serial\":\"S\",\"version\":\"0.4.0\",\"wifi\":\"off\"";
+        Assert.Equal(1, DeviceIdentity.Parse(j + ",\"dev\":1}")!.Dev);
+        Assert.EndsWith("· Dev", DeviceIdentity.Parse(j + ",\"dev\":1}")!.Summary);
+        Assert.Equal(0, DeviceIdentity.Parse(j + ",\"dev\":0}")!.Dev);
+        Assert.Equal(-1, DeviceIdentity.Parse(j + "}")!.Dev); // ältere Firmware
+        Assert.DoesNotContain("Dev", DeviceIdentity.Parse(j + "}")!.Summary);
+    }
 }
