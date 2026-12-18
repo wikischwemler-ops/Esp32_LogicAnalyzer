@@ -10,7 +10,7 @@ Stand: Version 0.1.1.
 - Ansicht mit Lineal, Zoom, Verschieben, Cursor, Trigger-Markierung, Dekoderzeilen
 - Dekoder UART, I²C, SPI; Kanäle werden beim Hinzufügen nach Namen vorgeschlagen
 - Speichern/Laden `.lacap`, VCD-Export
-- Startoptionen für Vorführung und Bilder: `--demo`, `--view von bis`, `--cursor a b`, `--snapshot bild.png` (Sekunden), `--export-vcd datei.vcd`
+- Startoptionen für Vorführung und Bilder: `--demo`, `--view von bis`, `--cursor a b`, `--snapshot bild.png` (Sekunden), `--run --wait s` (Bild aus dem Lauf nach s Sekunden), `--select a b`, `--trigger-text`/`--trigger-hex`, `--export-vcd datei.vcd`
 - README-Bilder aus `--demo` und einer echten Aufnahme erzeugt (`docs/images/`)
 - Gerät am COM-Port selbst finden (SUMP-Kennung „1ALS“, ab Firmware 0.2 mit Name, Seriennummer und Version) und im WLAN suchen
 - WLAN des ESP32-S3 über USB einrichten; über USB schaltet er sein WLAN ab; gedimmte Status-LED mit Farbe je Betriebsart
@@ -22,6 +22,8 @@ Stand: Version 0.1.1.
 - Helle Oberfläche: Kanal-Fähnchen, getönte Spuren mit Fläche unter High, Kopfzeile je Dekoder, zweizeilige Werkzeugleiste
 - Firmware-Profil `esp32-4mb` für den normalen ESP32 mit eingebauten Testsignalen (GPIO23 UART, GPIO22 Takt), abschaltbar mit `CONFIG_LA_TESTSIGNAL=n`
 - Release 0.1.1 mit Installer für Windows
+- ESP32-S3: Tief-Modus (Stufe 2 des Speicherkonzepts) mit 2-MB-PSRAM-Ring, bis 2 Mio. Samples mit Vorlauf, am Board geprüft; das PC-Programm bietet ihn noch nicht an
+- ESP32-S3: Testsignale I²C/SPI/PWM/UART auf freien Pins im Entwicklermodus (im Gerät gespeichert, `dev 0|1`)
 
 ## Offen
 1. ~~Vergleich mit dem Vorbild~~: erledigt (`docs/nachweise.md`). Gleiche Dekoderergebnisse; offene Unterschiede als F-ANS-007 und F-DEK-007 (später) eingetragen.

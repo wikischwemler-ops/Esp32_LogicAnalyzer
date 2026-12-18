@@ -67,6 +67,7 @@ Abschalten mit `CONFIG_LA_TESTSIGNAL=n` in `firmware/sdkconfig.defaults.esp32`; 
 | GPIO | 4 | 5 | 6 | 7 | 15 | 16 | 17 | 18 |
 
 - GPIO40 bleibt frei (interner Abtasttakt PCLK).
+- **Testsignale (Entwicklermodus):** I²C auf GPIO1 (SDA) / GPIO2 (SCL), SPI auf GPIO42 (SCLK) / GPIO41 (MOSI) / GPIO39 (CS), ein Takt mit 1 kHz auf GPIO38 und „Hello World, this is packet n“ mit 115200 Baud auf GPIO47. Zum Ansehen mit einem Draht auf einen Kanal legen. D0–D7 werden nie angesteuert. Der Entwicklermodus ist im Gerät gespeichert und wird mit dem Erweiterungsbefehl `dev 0` / `dev 1` umgeschaltet (siehe [Speicherkonzept](docs/konzept-speicher.md), Abschnitt 14).
 - Buchse „COM“ (UART0, GPIO43/44, 921600 Baud): PulseView über SUMP
 - Buchse „USB“ (USB-Serial-JTAG): Meldungen des ESP32
 - Eingänge nur 3,3 V. Für 5-V-Signale einen 74LVC245 an 3,3 V vorschalten.
@@ -88,8 +89,8 @@ Open-Source-Oberflächen für Logic Analyzer. Kein fremder Code, eigene Gestaltu
 ![Messcursor](docs/images/uart-cursor.png)
 *Zwei Cursor messen ein UART-Zeichen: 86,8 µs = 10 Bit bei 115200 Baud.*
 
-![Ganzer Satz vom ESP32](docs/images/esp32-satz.png)
-*Laufende Aufnahme vom normalen ESP32 (Testsignal der Firmware auf D0), Trigger auf die fallende Flanke: 8 Signale mit je einer punktierten Bezugslinie auf Low, die UART-Daten (115200 Baud) direkt unter D0.*
+![Ganzer Satz vom ESP32-S3](docs/images/esp32-satz.png)
+*Laufende Aufnahme vom ESP32-S3 (UART-Testsignal GPIO47 per Draht auf D0, Testtakt 1 kHz auf D7), Trigger auf die fallende Flanke mit 50 % Vorlauf: 8 Signale mit je einer punktierten Bezugslinie auf Low, die UART-Daten (115200 Baud) direkt unter D0.*
 
 ![Trigger auf eine Zeichenfolge](docs/images/esp32-board.png)
 *Dasselbe Signal mit Trigger „Text“ auf „packet 7“: Gezeigt wird nur noch dieses Paket, die Triggerlinie steht am Anfang der Zeichenfolge.*
@@ -126,7 +127,7 @@ Ergebnis: `artifacts\installer\Esp32LogicAnalyzer-Setup-<Version>.exe`, eigenst�
 
 Systembild, Trägerplatine (KiCad), Pinbelegung und Eingangsschutz: [hardware/](hardware/README.de.md). Gehäuse und Halterungen: [mechanic/](mechanic/README.de.md).
 
-[Anforderungen](docs/anforderungen.md), [Nachweise](docs/nachweise.md), [offene Fragen](docs/offene-fragen.md), [Stand](docs/stand.md).
+[Anforderungen](docs/anforderungen.md), [Nachweise](docs/nachweise.md), [offene Fragen](docs/offene-fragen.md), [Stand](docs/stand.md), [Konzept Speicher](docs/konzept-speicher.md).
 
 ## Branch-Namen
 Neue Branches nur zweistufig als `xxx/yyy`: `xxx` = Präfix (`feat`, `fix`, `docs`, `chore`, `refactor`, `test`, `ci` oder der Windows-Benutzer wie `hp840g6`), `yyy` = funktionaler Name, z. B. `feat/logic-analyzer`. Flache Namen wie `fix-xyz` und tiefere wie `feat/a/b` werden beim Push abgelehnt.

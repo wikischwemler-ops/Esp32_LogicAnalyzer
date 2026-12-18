@@ -18,8 +18,24 @@ public partial class App : Application
     /// --select von bis (Sekunden, UART-Zeichen markieren),
     /// --export-vcd datei.vcd (aktuelle Aufnahme als VCD schreiben; nach --demo bzw. der Datei angeben).
     /// </summary>
+    /// <summary>Absturz festhalten: %APPDATA%\Esp32LogicAnalyzer\absturz.log (ohne persönliche Daten, nur Fehlermeldung und Stelle).</summary>
+    private static void LogCrash(string where, object? ex)
+    {
+        try
+        {
+            var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Esp32LogicAnalyzer");
+            Directory.CreateDirectory(dir);
+            File.AppendAllText(Path.Combine(dir, "absturz.log"), $"--- {where}\n{ex}\n");
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
+
     protected override void OnStartup(StartupEventArgs e)
     {
+        DispatcherUnhandledException += (_, x) => LogCrash("Oberfläche", x.Exception);
+        AppDomain.CurrentDomain.UnhandledException += (_, x) => LogCrash("Programm", x.ExceptionObject);
+        TaskScheduler.UnobservedTaskException += (_, x) => LogCrash("Hintergrund", x.Exception);
         base.OnStartup(e);
         var w = new MainWindow();
         if (e.Args.Contains("--snapshot"))
@@ -31,6 +47,7 @@ public partial class App : Application
         if (e.Args.Contains("--no-focus")) w.ShowActivated = false;
         w.Show();
         string? snapshot = null;
+        double wait = 4; // Sekunden Lauf vor dem Bild (--run)
         (double, double)? view = null, cursor = null, select = null;
         var a = e.Args;
         for (int i = 0; i < a.Length; i++)
@@ -40,6 +57,7 @@ public partial class App : Application
             else if (a[i] == "--trigger-hex" && i + 1 < a.Length) w.SetTriggerText(a[++i], hex: true);
             else if (a[i] == "--select" && i + 2 < a.Length) select = (Num(a[++i]), Num(a[++i]));
             else if (a[i] == "--snapshot" && i + 1 < a.Length) snapshot = a[++i];
+            else if (a[i] == "--wait" && i + 1 < a.Length) wait = Num(a[++i]);
             else if (a[i] == "--export-vcd" && i + 1 < a.Length) w.ExportVcd(a[++i]);
             else if (a[i] == "--view" && i + 2 < a.Length) view = (Num(a[++i]), Num(a[++i]));
             else if (a[i] == "--cursor" && i + 2 < a.Length) cursor = (Num(a[++i]), Num(a[++i]));
@@ -55,7 +73,7 @@ public partial class App : Application
             if (snapshot == null) return;
             w.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, async () =>
             {
-                if (a.Contains("--run")) { w.StartRun(); await Task.Delay(4000); } // Bild aus dem laufenden Betrieb
+                if (a.Contains("--run")) { w.StartRun(); await Task.Delay(TimeSpan.FromSeconds(wait)); } // Bild aus dem laufenden Betrieb
                 SaveWindow(w, snapshot);
                 Shutdown();
             });

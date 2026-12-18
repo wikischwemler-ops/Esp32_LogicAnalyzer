@@ -69,8 +69,9 @@ public partial class MainWindow : Window
         HostBox.Text = _settings.Host;
         foreach (ComboBoxItem it in RepeatBox.Items)
             if ((string)it.Tag == _settings.DotCrossingMs.ToString()) RepeatBox.SelectedItem = it;
-        foreach (ComboBoxItem it in PositionBox.Items)
-            if ((string)it.Tag == _settings.TriggerPosition.ToString()) PositionBox.SelectedItem = it;
+        // Autoscale ist beim Start an und legt den Trigger in die Mitte: dann auch 50 % Vorlauf aufnehmen, sonst bliebe
+        // die linke Bildhälfte leer (z. B. beim ersten Start mit dem Grundwert 10 %)
+        SetTriggerPosition(AutoscaleToggle.IsChecked == true ? 50 : Math.Clamp(_settings.TriggerPosition, 0, 95));
         View.ViewChanged += (_, _) => UpdateScrollBar();
         View.UserNavigated += (_, _) => AutoscaleToggle.IsChecked = false; // wer zoomt oder schiebt, will die Ansicht behalten
         View.WantsLonger += (_, _) => RecordLonger();
@@ -83,12 +84,14 @@ public partial class MainWindow : Window
         {
             TextField.IsEnabled = TextMode;
             TextField.Opacity = TextMode ? 1 : 0.45;
-            if (TextMode) ConvertField(EdgeBox.SelectedIndex == 3);
+            if (TextMode) ConvertField(EdgeBox.SelectedIndex == 4);
         };
         TriggerText.LostKeyboardFocus += (_, _) => ApplyTriggerText();
         TriggerText.PreviewKeyDown += (_, e) => { if (e.Key == Key.Enter) { ApplyTriggerText(); e.Handled = true; } };
         // Autoscale holt die ganze Aufnahme samt Triggerlinie sofort zurück, nicht erst mit der nächsten
-        AutoscaleToggle.Checked += (_, _) => View.ZoomFit();
+        AutoscaleToggle.Checked += (_, _) => { CenterTrigger(); View.ZoomActivity(); };
+        View.TriggerMoved += (_, f) => MoveTrigger(f);
+        View.AutoScaled += (_, perDiv) => AlignTimeBase(perDiv);
         foreach (var box in new[] { TriggerBox, EdgeBox, PositionBox, TimeBox, SamplesBox })
             box.SelectionChanged += (_, _) => _changed.TrySetResult();
         foreach (var mode in new[] { ModeAuto, ModeNormal, ModeSingle })
@@ -355,10 +358,31 @@ public partial class MainWindow : Window
         if (SamplesBox.SelectedItem != null && TimeBox != null) FillTimes();
     }
 
+    private bool _showWholeNext; // neue Zeitbasis: die nächste Aufnahme ganz zeigen (Autoscale bleibt, wie es ist)
+
     /// <summary>Neue Zeitbasis: Die nächste Aufnahme füllt das Bild wieder ganz.</summary>
     private void TimeBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (AutoscaleToggle != null && e.AddedItems.Count > 0 && e.RemovedItems.Count > 0) AutoscaleToggle.IsChecked = true;
+        if (e.AddedItems.Count > 0 && e.RemovedItems.Count > 0 && AutoscaleToggle?.IsChecked != true) _showWholeNext = true;
+    }
+
+    /// <summary>Neue Trigger-Position: die nächste Aufnahme ganz zeigen, dann steht T an der gewählten Stelle im Bild.</summary>
+    private void PositionBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (e.AddedItems.Count > 0 && e.RemovedItems.Count > 0) _showWholeNext = true;
+    }
+
+    /// <summary>
+    /// Autoscale richtet die Zeitbasis nach: so kurz aufnehmen, wie das Geschehen braucht (schnellere Übertragung),
+    /// oder eine Stufe länger, wenn es am Ende abgeschnitten ist. perDiv &lt; 0 = länger.
+    /// </summary>
+    private void AlignTimeBase(double perDiv)
+    {
+        if (AutoscaleToggle.IsChecked != true || TimeBox.SelectedItem is not ComboBoxItem { Tag: double now }) return;
+        var steps = TimeBox.Items.Cast<ComboBoxItem>().Select(i => (double)i.Tag).ToList();
+        double? want = perDiv < 0 ? steps.Where(t => t > now * 1.01).Cast<double?>().FirstOrDefault()
+                                  : steps.Where(t => t >= perDiv * 0.995).Cast<double?>().FirstOrDefault();
+        if (want is double w && Math.Abs(w / now - 1) > 0.01) Select(TimeBox, w);
     }
 
     /// <summary>Weiter herauszoomen als die Aufnahme lang ist: im Lauf eine Stufe länger aufnehmen.</summary>
@@ -411,11 +435,27 @@ public partial class MainWindow : Window
 
     // ---------- Aufnahme ----------
 
+    private bool _restartAfterStop; // während des Stoppens wieder „Start“ gedrückt: gleich danach neu starten
+
     private async void Run_Click(object sender, RoutedEventArgs e)
     {
-        if (_runCts != null) { _runCts.Cancel(); return; }
+        if (_runCts != null)
+        {
+            if (!_runCts.IsCancellationRequested)
+            {
+                // Stopp wirkt sofort sichtbar; der Lauf endet im Hintergrund (höchstens ein paar 100 ms)
+                _runCts.Cancel();
+                _restartAfterStop = false;
+            }
+            else _restartAfterStop = !_restartAfterStop; // Start vorgemerkt, nochmal Drücken nimmt es zurück
+            RunButton.Tag = _restartAfterStop ? "run" : null;
+            RunButton.Content = _restartAfterStop ? Tr("■ Stopp") : Tr("▶ Start");
+            return;
+        }
+        _restartAfterStop = false;
         _runCts = new CancellationTokenSource();
         var ct = _runCts.Token;
+        View.Live = Running;
         RunButton.Content = Tr("■ Stopp");
         RunButton.Tag = "run";
         try
@@ -444,7 +484,10 @@ public partial class MainWindow : Window
                     // gleiches Signal wie eben: der Punkt zeigt, dass trotzdem neu aufgenommen wird
                     bool same = round > 1 && !atOnce && _capture != null &&
                                 cap.LooksLike(_capture, Enumerable.Range(0, cap.ChannelCount).Where(ch => _visible[ch]));
+                    bool whole = _showWholeNext; _showWholeNext = false;
                     SetCapture(cap, keepNames: true, fit: View.Capture == null || AutoscaleToggle.IsChecked == true);
+                    // die Aufnahme ist schon mit der neuen Einstellung (eine laufende wird bei Änderungen abgebrochen)
+                    if (whole && AutoscaleToggle.IsChecked != true) View.ZoomFit();
                     if (Running) NewRound(same);
                     if (detect && !_decoders.Any(d => d.Error == null)) DetectProtocols(quiet: true);
                     _filePath = null;
@@ -454,7 +497,7 @@ public partial class MainWindow : Window
                     if (!Running) break;
                     // ruhiges Bild: alle 5 s eine Aufnahme
                     var wait = CaptureEvery - (DateTime.Now - started);
-                    await WaitOrChange(wait > TimeSpan.FromMilliseconds(100) ? wait : TimeSpan.FromMilliseconds(100), ct);
+                    if (wait > TimeSpan.Zero) await WaitOrChange(wait, ct);
                 }
                 catch (Exception ex) when (Running && !ct.IsCancellationRequested)
                 {
@@ -475,9 +518,15 @@ public partial class MainWindow : Window
         finally
         {
             StopRunIndicator();
+            View.Live = false;
             _runCts?.Dispose(); _runCts = null;
             RunButton.Tag = null;
             RunButton.Content = Tr("▶ Start");
+            if (_restartAfterStop)
+            {
+                _restartAfterStop = false;
+                _ = Dispatcher.BeginInvoke(StartRun);
+            }
         }
     }
 
@@ -498,25 +547,33 @@ public partial class MainWindow : Window
             try { return await wait; }
             catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return null; }
         }
-        while (true)
+        // Stellt der Nutzer während des Wartens etwas um (Trigger, Flanke, Zeitbasis …), wird das Warten sofort
+        // abgebrochen und mit der neuen Einstellung neu begonnen (null an den Aufrufer).
+        using var stopOnChange = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        _ = _changed.Task.ContinueWith(_ => { try { stopOnChange.Cancel(); } catch (ObjectDisposedException) { } }, TaskScheduler.Default);
+        try
         {
-            try { return await dev.CaptureAsync(settings, progress, ct); }
-            catch (NoDataException) when (settings.TriggerChannel >= 0)
+            while (true)
             {
-                if (auto)
+                try { return await dev.CaptureAsync(settings, progress, stopOnChange.Token); }
+                catch (NoDataException) when (settings.TriggerChannel >= 0)
                 {
-                    Status(Tr("Kein Trigger – Auto-Aufnahme …"));
-                    return await dev.CaptureAsync(settings with { TriggerChannel = -1 }, progress, ct);
+                    if (auto)
+                    {
+                        Status(Tr("Kein Trigger – Auto-Aufnahme …"));
+                        return await dev.CaptureAsync(settings with { TriggerChannel = -1 }, progress, stopOnChange.Token);
+                    }
+                    Status(TrF($"Warte auf Trigger an D{settings.TriggerChannel} …"));
                 }
-                Status(TrF($"Warte auf Trigger an D{settings.TriggerChannel} …"));
             }
         }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return null; }
     }
 
     // ---------- Trigger auf Zeichenfolge ----------
     private string _appliedText = "";
     private bool _fieldHex; // so ist der Inhalt des Feldes geschrieben
-    private bool TextMode => EdgeBox.SelectedIndex >= 2; // 2 = Text, 3 = Hex
+    private bool TextMode => EdgeBox.SelectedIndex >= 3; // 0 steigt, 1 fällt, 2 beide, 3 Text, 4 Hex
     private static byte[]? ParsePattern(string s, bool hex) => hex ? TextTrigger.ParseHex(s) : TextTrigger.Parse(s);
     private static string FormatPattern(byte[] b, bool hex) => hex ? TextTrigger.FormatHex(b) : TextTrigger.FormatText(b);
 
@@ -534,7 +591,7 @@ public partial class MainWindow : Window
     {
         TriggerText.Text = _appliedText = FormatPattern(bytes, _fieldHex);
         TriggerBox.SelectedIndex = ch + 1;
-        EdgeBox.SelectedIndex = _fieldHex ? 3 : 2;
+        EdgeBox.SelectedIndex = _fieldHex ? 4 : 3;
         _changed.TrySetResult();
     }
 
@@ -547,7 +604,7 @@ public partial class MainWindow : Window
     public void SelectSeconds(double from, double to)
     {
         if (_capture == null) return;
-        double t0 = Math.Max(0, _capture.TriggerIndex);
+        double t0 = View.Origin;
         View.SelectRange(t0 + from * _capture.SampleRate, t0 + to * _capture.SampleRate);
     }
 
@@ -556,7 +613,7 @@ public partial class MainWindow : Window
     {
         _fieldHex = hex;
         TriggerText.Text = _appliedText = text;
-        EdgeBox.SelectedIndex = hex ? 3 : 2;
+        EdgeBox.SelectedIndex = hex ? 4 : 3;
     }
 
     private void ApplyTriggerText()
@@ -669,7 +726,7 @@ public partial class MainWindow : Window
     // ---------- Lauf-Anzeige: blinkende Lampe, bei gleichem Signal ein Punkt auf jeder Kennlinie ----------
     private readonly System.Windows.Threading.DispatcherTimer _sweepTimer =
         new(System.Windows.Threading.DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(16) }; // ruckelfrei
-    private static readonly TimeSpan CaptureEvery = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan CaptureEvery = TimeSpan.Zero; // neues Bild, sobald das vorige da ist
     private DateTime? _dotStart; // null = Signal hat sich geändert, kein Punkt
     private int _rounds;
     private int RepeatMs => RepeatBox.SelectedItem is ComboBoxItem { Tag: string t } ? int.Parse(t) : 100000;
@@ -724,8 +781,44 @@ public partial class MainWindow : Window
         // Vorlauf: Anteil der Aufnahme vor dem Trigger (Trigger-Position wie am Oszilloskop)
         int percent = PositionBox.SelectedItem is ComboBoxItem { Tag: string p } ? int.Parse(p) : 0;
         // Die Firmware wartet höchstens 1 s auf die Flanke (CONFIG_ANALYZER_TIMEOUT), danach wird neu gestartet
+        // Über WLAN (Firmware 0.3) nur kurz auf den Trigger warten: so reagiert das Bild spätestens nach etwa 0,1 s.
+        // Die Wartezeit muss die Aufnahme selbst (Vorlauf füllen, Nachlauf) mit abdecken.
+        int waitMs = (int)Math.Max(100, count / rate * 1000 * 1.5 + 50);
         return new CaptureSettings(count, rate, trig, EdgeBox.SelectedIndex == 0, trig >= 0 ? 1 : 20,
-            PreTriggerSamples: (int)((long)count * percent / 100));
+            PreTriggerSamples: (int)((long)count * percent / 100), TimeoutMs: waitMs, TriggerBoth: EdgeBox.SelectedIndex == 2);
+    }
+
+    /// <summary>Autoscale: Trigger in die Mitte, Vorgeschichte und Verlauf gleich lang.</summary>
+    private void CenterTrigger()
+    {
+        if (_device?.Info is { PreTrigger: false }) return; // Gerät ohne Vorlauf: Trigger bleibt am Anfang
+        SetTriggerPosition(50);
+    }
+
+    /// <summary>Triggerlinie gezogen: die nächsten Aufnahmen haben so viel Vorgeschichte, wie links davon Platz ist.</summary>
+    private void MoveTrigger(double fraction)
+    {
+        if (_device?.Info is { PreTrigger: false }) { Status(Tr("Dieses Gerät kann keine Vorgeschichte vor dem Trigger aufnehmen.")); return; }
+        SetTriggerPosition((int)Math.Round(Math.Clamp(fraction, 0, 0.95) * 100));
+        _changed.TrySetResult(); // gleich neu aufnehmen
+    }
+
+    /// <summary>Vorlauf in Prozent setzen; fehlt der Wert in der Liste, kommt er an der passenden Stelle dazu.</summary>
+    private void SetTriggerPosition(int percent)
+    {
+        ComboBoxItem? hit = null; int at = 0;
+        foreach (ComboBoxItem it in PositionBox.Items)
+        {
+            int v = int.Parse((string)it.Tag);
+            if (v == percent) { hit = it; break; }
+            if (v < percent) at++;
+        }
+        if (hit == null)
+        {
+            hit = new ComboBoxItem { Content = $"{percent} %", Tag = percent.ToString() };
+            PositionBox.Items.Insert(at, hit);
+        }
+        PositionBox.SelectedItem = hit;
     }
 
     /// <summary>Auto und Normal laufen wie am Oszilloskop dauernd, Einzel nimmt einmal auf.</summary>
@@ -860,9 +953,9 @@ public partial class MainWindow : Window
     {
         var cap = View.Capture;
         if (cap == null) { CursorText.Text = ""; return; }
-        string view = TrF($"{Units.Time(View.TimePerDiv)}/Feld · Bild {Units.Time(View.TimePerDiv * TimeBase.Divisions)}");
+        string view = TrF($"{Units.Time(View.TimePerDiv)}/Feld · Bild {Units.Time(View.Capture is { } vc ? View.VisibleSamples / vc.SampleRate : View.TimePerDiv * TimeBase.Divisions)}");
         if (!View.CursorsOn) { CursorText.Text = view; return; }
-        double origin = cap.TriggerIndex >= 0 ? cap.TriggerIndex : 0;
+        double origin = View.Origin;
         double ta = (View.CursorA - origin) / cap.SampleRate, tb = (View.CursorB - origin) / cap.SampleRate;
         double dt = Math.Abs(tb - ta);
         string f = dt > 0 ? Units.Frequency(1 / dt) : "–";

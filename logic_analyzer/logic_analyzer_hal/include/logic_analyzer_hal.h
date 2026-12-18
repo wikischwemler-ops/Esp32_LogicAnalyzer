@@ -92,6 +92,38 @@ extern "C"
     /** @brief Einmal beim Start aufrufen, damit der Speicher für Aufnahmen in einem Stück bleibt. */
     void logic_analyzer_warmup(void);
 
+    /** @brief Tief-Modus (ESP32-S3 mit PSRAM): Aufnahmen größer als der SRAM laufen über einen SRAM-Ring und einen
+     *         GDMA-Kopierer in einen PSRAM-Ring. Zustand und Werte der letzten Aufnahme im Tief-Modus. */
+    typedef struct
+    {
+        int ready;                 // PSRAM-Ring und Kopierer bereit
+        uint32_t ring_bytes;       // Größe des PSRAM-Rings
+        uint32_t max_samples_8;    // größte Aufnahme mit 8 Kanälen
+        uint32_t max_samples_16;   // größte Aufnahme mit 16 Kanälen
+        int max_rate_8;            // höchste Abtastrate im Tief-Modus, 8 Kanäle
+        int max_rate_16;           // dto. 16 Kanäle
+        // letzte Aufnahme im Tief-Modus
+        int used;                  // 1 = es gab eine
+        uint32_t sram_blocks;      // Blöcke im SRAM-Ring (Stufe 1)
+        uint32_t blocks_total;     // aufgenommene Blöcke bis zum Anhalten
+        uint32_t copies;           // GDMA-Kopien
+        uint32_t gaps;             // verlorene Blöcke (Kopierer zu langsam)
+        uint32_t lag_max;          // größter Rückstand des Kopierers in Blöcken
+        int err;                   // Fehler des Kopiertreibers
+        int window_ok;             // 1 = alle Blöcke im Fenster gültig, 0 = Lücke, -1 = noch nicht fertig
+        uint32_t first_bad_block;  // erste Lücke im Fenster
+        uint32_t window_start;     // erstes Sample des Fensters (absolute Nummer)
+        int trig_found;            // Trigger in den Daten gefunden
+        int rotated;               // Fenster lief über das Ringende, CPU hat gedreht
+        uint32_t drain_us;         // Warten auf die letzten Kopien nach dem Anhalten
+        uint32_t extract_us;       // Suchen, Prüfen, Drehen
+        int64_t t_start_us;        // Startzeit (esp_timer)
+        int dma_cam;               // GDMA-Kanal der Erfassung
+    } logic_analyzer_deep_info_t;
+    void logic_analyzer_deep_info(logic_analyzer_deep_info_t *info);
+    /** @brief Fehlersuche: Zählerstände und Ergebnis der letzten Trigger-Suche im Ring als Text. */
+    const char *logic_analyzer_ring_debug(void);
+
     /** @brief 1, solange eine Aufnahme läuft oder auf den Trigger wartet (für die Status-LED). */
     int logic_analyzer_is_running(void);
 

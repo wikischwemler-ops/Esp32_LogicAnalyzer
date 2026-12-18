@@ -139,7 +139,7 @@ public sealed class DemoDevice : ILogicDevice
         int pre = Math.Clamp(s.PreTriggerSamples, 0, s.SampleCount - 1);
         int t = -1;
         for (int i = 1; i < full.Length; i++)
-            if (full.Bit(s.TriggerChannel, i) != full.Bit(s.TriggerChannel, i - 1) && full.Bit(s.TriggerChannel, i) == s.TriggerRising) { t = i; break; }
+            if (full.Bit(s.TriggerChannel, i) != full.Bit(s.TriggerChannel, i - 1) && (s.TriggerBoth || full.Bit(s.TriggerChannel, i) == s.TriggerRising)) { t = i; break; }
         if (t < 0) return new Capture(full.Samples, full.SampleRate, full.ChannelCount); // keine Flanke: wie ohne Trigger
         var win = new ushort[s.SampleCount];
         for (int i = 0; i < win.Length; i++)

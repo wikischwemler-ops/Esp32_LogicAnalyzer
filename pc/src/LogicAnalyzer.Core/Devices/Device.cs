@@ -9,7 +9,9 @@ public sealed record CaptureSettings(
     bool TriggerRising = true,
     int TimeoutSeconds = 20,
     int PreTriggerSamples = 0, // Vorlauf: so viele Samples vor dem Trigger (Gerät muss es können)
-    TextTrigger? Text = null); // Trigger auf Zeichenfolge statt Flanke (Gerät muss es können)
+    TextTrigger? Text = null, // Trigger auf Zeichenfolge statt Flanke (Gerät muss es können)
+    int TimeoutMs = 0, // > 0: so lange auf den Trigger warten statt TimeoutSeconds (WLAN ab Firmware 0.3)
+    bool TriggerBoth = false); // beide Flanken (Firmware ab 0.3), sonst gilt TriggerRising
 
 /// <summary>Was das Gerät über sich meldet.</summary>
 public sealed record DeviceInfo(string Name, int Channels, double MaxSampleRate, long MaxSamples, bool PreTrigger = false, bool TextTrigger = false);

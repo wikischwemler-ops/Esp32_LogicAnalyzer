@@ -23,7 +23,7 @@ public sealed class SumpDevice : ILogicDevice
     {
         var port = new SerialPort(portName, baud, Parity.None, 8, StopBits.One)
         {
-            ReadTimeout = 300,
+            ReadTimeout = 50, // kurz: Stopp und das Warten auf Ruhe sollen schnell wirken
             WriteTimeout = 2000,
             ReadBufferSize = 1 << 20,
             DtrEnable = false,
@@ -103,6 +103,7 @@ public sealed class SumpDevice : ILogicDevice
             meta.MaxSampleRate > 0 ? meta.MaxSampleRate : SumpProtocol.BaseClock, maxSamples,
             PreTrigger: meta.Firmware.EndsWith("-pre", StringComparison.Ordinal), // Firmware meldet Vorlauf
             TextTrigger: meta.Firmware.Contains("-text", StringComparison.Ordinal));
+        _resetAborts = FirmwareVersion(meta.Firmware) >= 0.04;
         // Ab Firmware 0.2: Kennung holen und melden, dass der PC über USB arbeitet (der ESP32 schaltet dann sein WLAN ab)
         Drain();
         var reply = DeviceCommands.Send(_stream, "usb", TimeSpan.FromMilliseconds(800));
@@ -113,13 +114,25 @@ public sealed class SumpDevice : ILogicDevice
 
     // Nach einem Abbruch kann der ESP32 noch auf den Trigger warten oder Daten senden: bis dahin nicht neu starten
     private DateTime _quietAfter = DateTime.MinValue;
+    private bool _afterCancel;
+    private bool _resetAborts; // ab Firmware 0.04 beendet Reset jedes Warten auf den Trigger sofort
+
+    /// <summary>„0.04-text-pre“ → 0.04; unbekannt → 0.</summary>
+    public static double FirmwareVersion(string fw)
+    {
+        int end = 0;
+        while (end < fw.Length && (char.IsDigit(fw[end]) || fw[end] == '.')) end++;
+        return double.TryParse(fw[..end], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : 0;
+    }
 
     public Task<Capture> CaptureAsync(CaptureSettings s, IProgress<string>? progress, CancellationToken ct) => Task.Run(() =>
     {
         var info = Info ?? throw new DeviceException(Tr("Nicht verbunden"));
         var wait = _quietAfter - DateTime.UtcNow;
         if (wait > TimeSpan.Zero) Thread.Sleep(wait);
-        DrainUntilQuiet(TimeSpan.FromMilliseconds(60), TimeSpan.FromSeconds(5));
+        // nach einem Stopp können noch Daten der abgebrochenen Aufnahme unterwegs sein: auf Ruhe warten
+        DrainUntilQuiet(TimeSpan.FromMilliseconds(60), TimeSpan.FromSeconds(5), force: _afterCancel);
+        _afterCancel = false;
         try
         {
             for (int attempt = 1; ; attempt++)
@@ -134,9 +147,12 @@ public sealed class SumpDevice : ILogicDevice
         }
         catch (OperationCanceledException)
         {
-            if (s.Text != null) Write([SumpProtocol.Reset]); // beendet das Warten auf die Zeichenfolge
-            // Die Firmware bricht selbst nach 1 s ab (CONFIG_ANALYZER_TIMEOUT), länger muss niemand warten
-            _quietAfter = DateTime.UtcNow.AddSeconds(Math.Min(s.TimeoutSeconds, 1) + 0.3);
+            // Reset beendet das Warten auf die Zeichenfolge, ab Firmware 0.04 auch auf die Flanke: dann kann sofort
+            // neu gestartet werden. Ältere Firmware bricht selbst nach 1 s ab (CONFIG_ANALYZER_TIMEOUT).
+            try { Write([SumpProtocol.Reset]); } catch (Exception e) when (e is IOException or TimeoutException or InvalidOperationException) { }
+            _afterCancel = true;
+            _quietAfter = _resetAborts ? DateTime.UtcNow.AddMilliseconds(30)
+                                       : DateTime.UtcNow.AddSeconds(Math.Min(s.TimeoutSeconds, 1) + 0.3);
             throw;
         }
     }, ct);
@@ -160,9 +176,9 @@ public sealed class SumpDevice : ILogicDevice
     }
 
     /// <summary>Liest und verwirft, bis <paramref name="quiet"/> lang nichts mehr kommt (höchstens <paramref name="max"/>).</summary>
-    private void DrainUntilQuiet(TimeSpan quiet, TimeSpan max)
+    private void DrainUntilQuiet(TimeSpan quiet, TimeSpan max, bool force = false)
     {
-        if (_owner is SerialPort sp && sp.IsOpen && sp.BytesToRead == 0) return;
+        if (!force && _owner is SerialPort sp && sp.IsOpen && sp.BytesToRead == 0) return;
         var buf = new byte[4096];
         var end = DateTime.UtcNow + max;
         var lastData = DateTime.UtcNow;

@@ -1,3 +1,4 @@
+#include "lwip/sockets.h"
 #include <esp_log.h>
 #include <esp_http_server.h>
 #include <freertos/queue.h>
@@ -222,6 +223,10 @@ static esp_err_t draw_html_config(void)
     sprintf(jsonstr, "{\"hdrID\":\"%s\",\"rowID\":\"%s%02d\",\"rowLbl\":\"%s\",\"rowType\":\"%s\",\"rowMax\":\"%d\",\"rowMin\":\"%d\",\"rowVal\":\"%d\",\"rowStep\":\"%d\",\"rowDis\":\"%d\",\"rowList\":\"%s%02d\",\"rowEvent\":\"%d\"}",
             hdrID[HDR_CONFIG], rowID[ROW_PSRAM], 0, rowLbl[ROW_LBL_PSRAM], rowType[ROW_NUMBER], la_hw.available_psram, 0, la_cfg.samples_to_psram, 1, 0, rowID[ROW_LST], DATALIST_PSRAM, GET_HW_PARAM);
     ret = send_ws_string(jsonstr);
+    // Vorlauf: Samples vor dem Trigger (die PC-App erkennt an dieser Zeile, dass die Firmware ihn kann)
+    sprintf(jsonstr, "{\"hdrID\":\"%s\",\"rowID\":\"%s%02d\",\"rowLbl\":\"%s\",\"rowType\":\"%s\",\"rowMax\":\"%d\",\"rowMin\":\"%d\",\"rowVal\":\"%d\",\"rowStep\":\"%d\",\"rowDis\":\"%d\",\"rowList\":\"%s%02d\",\"rowEvent\":\"%d\"}",
+            hdrID[HDR_CONFIG], rowID[ROW_PRE], 0, rowLbl[ROW_LBL_PRE], rowType[ROW_NUMBER], la_hw.max_sample_cnt, 0, la_cfg.pretrigger_samples, 1, 0, rowID[ROW_LST], DATALIST_SAMPLE, CHECK_CFG_DATA_EVENT);
+    ret = send_ws_string(jsonstr);
 
     return ret;
 }
@@ -324,6 +329,15 @@ static void logic_analyzer_read_json(void *arg)
             {
                 la_cfg.samples_to_psram = atoi(val);
             }
+            else if (strncmp(rowID[ROW_PRE], name, 3) == 0) // Vorlauf
+            {
+                la_cfg.pretrigger_samples = atoi(val);
+            }
+            else if (strncmp("tmm", name, 3) == 0) // Wartezeit in ms (PC-App), nach "tmo" geschickt
+            {
+                int ms = atoi(val);
+                la_cfg.meashure_timeout = ms > 0 ? (pdMS_TO_TICKS(ms) > 0 ? pdMS_TO_TICKS(ms) : 1) : la_cfg.meashure_timeout;
+            }
             else if (strncmp(rowID[ROW_TIMEOUT], name, 3) == 0) // timeout
             {
                 la_cfg.meashure_timeout = atoi(val) > 0 ? atoi(val) * 100 : atoi(val);
@@ -384,6 +398,11 @@ static esp_err_t logic_analyzer_ws_handler(httpd_req_t *req)
     {
         la_status_activity(LA_SOURCE_WEB);
         ESP_LOGI(TAG, "Handshake done, the new connection was opened %d", httpd_req_to_sockfd(req));
+        {
+            // kleine Nachrichten sofort senden (kein Nagle): sonst wartet jede Aufnahme auf das verzögerte ACK des PCs
+            int one = 1;
+            setsockopt(httpd_req_to_sockfd(req), IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
+        }
         // delete task & queue ? reopen ws
         if (read_json_queue)
         {

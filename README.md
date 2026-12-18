@@ -40,8 +40,8 @@ Written in C# (WPF, .NET 10) in `pc/`, modelled on the well-known open-source lo
 ![Measuring cursors](docs/images/uart-cursor.png)
 *Two cursors measure one UART character: 86.8 µs = 10 bits at 115200 baud.*
 
-![Whole sentence from the ESP32](docs/images/esp32-satz.png)
-*Live capture from an ordinary ESP32 (test signal of the firmware on D0), trigger on the falling edge: 8 signals, each with a dotted reference line at low, and the UART data (115200 baud) directly below D0.*
+![Whole sentence from the ESP32-S3](docs/images/esp32-satz.png)
+*Live capture from the ESP32-S3 (UART test signal GPIO47 wired to D0, 1 kHz test clock on D7), trigger on the falling edge with 50 % pre-trigger: 8 signals, each with a dotted reference line at low, and the UART data (115200 baud) directly below D0.*
 
 ![Trigger on a character sequence](docs/images/esp32-board.png)
 *The same signal with the trigger set to “Text” and “packet 7”: only this packet is shown, and the trigger line marks the start of the sequence.*
@@ -119,6 +119,7 @@ The firmware captures 16 channels; the app shows the first 8.
 | GPIO | 4 | 5 | 6 | 7 | 15 | 16 | 17 | 18 |
 
 - Leave GPIO40 unconnected (internal sampling clock PCLK).
+- **Test signals (developer mode):** I²C on GPIO1 (SDA) / GPIO2 (SCL), SPI on GPIO42 (SCLK) / GPIO41 (MOSI) / GPIO39 (CS), a 1 kHz clock on GPIO38 and “Hello World, this is packet n” at 115200 baud on GPIO47. Connect one of them to a channel with a wire. The channel pins D0–D7 are never driven. Developer mode is stored in the device; switch it with the extension command `dev 0` / `dev 1` (see [memory architecture](docs/en/memory-architecture.md), section 14).
 - “COM” socket (UART0, GPIO43/44, 921600 baud): SUMP for this app or Sigrok PulseView (driver “Openbench Logic Sniffer & SUMP”)
 - “USB” socket (USB-Serial-JTAG): log messages of the ESP32
 - The firmware also provides a web interface for capturing in the browser over Wi-Fi.
@@ -145,7 +146,7 @@ The result is `artifacts\installer\Esp32LogicAnalyzer-Setup-<version>.exe`. It i
 | [`hardware/`](hardware/README.md) | System picture, block diagram, carrier board (KiCad), pin assignment, 5 V input stage |
 | [`mechanic/`](mechanic/README.md) | Enclosure and mounting parts |
 | `packaging/`, `tools/` | Installer and build scripts |
-| `docs/en/` | [Requirements](docs/en/requirements.md), [test evidence](docs/en/evidence.md), [open questions](docs/en/open-questions.md), [status](docs/en/status.md) |
+| `docs/en/` | [Requirements](docs/en/requirements.md), [test evidence](docs/en/evidence.md), [open questions](docs/en/open-questions.md), [status](docs/en/status.md), [memory architecture](docs/en/memory-architecture.md) |
 
 Our changes in `logic_analyzer/`, to watch for conflicts when updating: samples before the trigger and the text trigger for the ESP32 (`logic_analyzer_hal/esp32/logic_analyzer_ll.c`, `logic_analyzer_hal/logic_analyzer_hal.c`), and the additional SUMP commands with the firmware ID `0.02-text-pre` (`logic_analyzer_sump/logic_analyzer_sump.c`).
 ```

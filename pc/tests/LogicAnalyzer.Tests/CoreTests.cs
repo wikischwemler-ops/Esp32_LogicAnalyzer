@@ -235,6 +235,22 @@ public class SumpTests
         Assert.Contains("{\"rowID\":\"trg00\",\"rowVal\":\"4\"}", m);
         Assert.Contains("{\"rowID\":\"edg00\",\"rowVal\":\"2\"}", m);
         Assert.Equal("endcfg", m[^1]);
+        Assert.DoesNotContain(m, x => x.Contains("pre00")); // ältere Firmware kennt keinen Vorlauf
+        // Firmware 0.3: Vorlauf und kurze Wartezeit gehen mit
+        var n = WsProtocol.CaptureMessages(new CaptureSettings(5000, 2e6, 0, false, 10, PreTriggerSamples: 2500, TimeoutMs: 100), 8, 4, preTrigger: true);
+        Assert.Contains("{\"rowID\":\"pre00\",\"rowVal\":\"2500\"}", n);
+        Assert.Contains("{\"rowID\":\"tmm00\",\"rowVal\":\"100\"}", n);
+        Assert.Equal("endcfg", n[^1]);
+        // beide Flanken: über WLAN Flankenart 3
+        var both = WsProtocol.CaptureMessages(new CaptureSettings(5000, 2e6, 0, TriggerBoth: true), 8, 4, preTrigger: true);
+        Assert.Contains("{\"rowID\":\"edg00\",\"rowVal\":\"3\"}", both);
+        // über USB (SUMP): dasselbe Bit in Maske B
+        var cmds = SumpProtocol.CaptureCommands(new CaptureSettings(4000, 1e6, 2, TriggerBoth: true), 8);
+        Assert.Contains(cmds, c => c[0] == SumpProtocol.TriggerMask1 && c[1] == 0x04);
+        var one = SumpProtocol.CaptureCommands(new CaptureSettings(4000, 1e6, 2), 8);
+        Assert.Contains(one, c => c[0] == SumpProtocol.TriggerMask1 && c[1] == 0);
+        // ohne Trigger kein Vorlauf
+        Assert.Equal(0, WsProtocol.PreTrigger(new CaptureSettings(5000, 2e6, -1, PreTriggerSamples: 2500), -1));
         var p = WsProtocol.Parse("{\"rowID\":\"smp00\",\"rowVal\":\"140000\"}");
         Assert.Null(p.Hdr);
         Assert.Equal("140000", p.Val);
@@ -692,5 +708,13 @@ public class SprachTests
         Assert.True(Loc.English);
         Assert.Equal("Waiting for trigger on D10 …", Loc.TrF($"Warte auf Trigger an D{10} …"));
         Assert.Equal("1.5 ms", Units.Time(1.5e-3));
+    }
+
+    [Fact] // ab 0.04 bricht Reset das Warten auf den Trigger ab, das Programm startet dann sofort neu
+    public void FirmwareVersionAusKennung()
+    {
+        Assert.Equal(0.04, SumpDevice.FirmwareVersion("0.04-text-pre"), 6);
+        Assert.Equal(0.02, SumpDevice.FirmwareVersion("0.02-text-pre"), 6);
+        Assert.Equal(0, SumpDevice.FirmwareVersion("unbekannt"));
     }
 }

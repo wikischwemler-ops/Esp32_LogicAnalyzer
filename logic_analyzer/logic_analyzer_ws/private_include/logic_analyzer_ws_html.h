@@ -38,7 +38,8 @@ enum rowID_name
     ROW_ZOOM_PLUS,
     ROW_MSMP,
     ROW_MCLK,
-    ROW_SAVE
+    ROW_SAVE,
+    ROW_PRE
 };
 const char *rowID[] = {
     [ROW_PIN] = "pin",
@@ -56,7 +57,8 @@ const char *rowID[] = {
     [ROW_ZOOM_PLUS]= "zpl",
     [ROW_MSMP] = "smp",
     [ROW_MCLK] = "clk",
-    [ROW_SAVE] = "sav"};
+    [ROW_SAVE] = "sav",
+    [ROW_PRE] = "pre"};
 enum rowLabel
 {
     ROW_LBL_PIN,
@@ -73,7 +75,8 @@ enum rowLabel
     ROW_LBL_ZOOM_PLUS,
     ROW_LBL_MEASH_SAMPLES,
     ROW_LBL_MEASH_CLOCK,
-    ROW_LBL_SAVE
+    ROW_LBL_SAVE,
+    ROW_LBL_PRE
 };
 const char *rowLbl[] = {
     [ROW_LBL_PIN] = "Сhannel ",
@@ -90,7 +93,8 @@ const char *rowLbl[] = {
     [ROW_LBL_ZOOM_PLUS] = "Zoom++",
     [ROW_LBL_MEASH_SAMPLES] = "Samples",
     [ROW_LBL_MEASH_CLOCK] = "Clock Hz",
-    [ROW_LBL_SAVE] = "Save to RowBin"};
+    [ROW_LBL_SAVE] = "Save to RowBin",
+    [ROW_LBL_PRE] = "Pretrigger Samples"};
 
 enum rowType
 {
