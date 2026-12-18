@@ -34,22 +34,21 @@ Order: interface and USB first, Wi-Fi afterwards.
 
 **Interface and USB**
 1. Configurable deep-mode ring size (1–5 MB instead of a fixed 2 MB).
-2. Remove the debugging command `probe` from the firmware.
-3. Go through by hand: operation with the mouse (mouse wheel zoom, decoder dialog, marking characters, right-click menu) and the installer pages.
-4. Known, not investigated yet: in one triggered capture the first characters were garbled.
-5. Ordinary ESP32: the firmware with the new commands builds, but has not been tested on the board again.
+2. Go through by hand: operation with the mouse (mouse wheel zoom, decoder dialog, marking characters, right-click menu) and the installer pages.
+3. Known, not investigated yet: in one triggered capture the first characters were garbled.
+4. Ordinary ESP32: the firmware with the new commands builds, but has not been tested on the board again.
 
 **Wi-Fi afterwards**
-6. Wi-Fi under load while the deep-mode copier runs.
-7. Read out long captures over Wi-Fi too (today USB only).
-8. Running on a power bank, Wi-Fi dialog by hand.
+5. Wi-Fi under load while the deep-mode copier runs.
+6. Read out long captures over Wi-Fi too (today USB only).
+7. Running on a power bank, Wi-Fi dialog by hand.
 
 **Hardware**
-9. Enclosure: measure the seat height of the ESP32-S3 board in its sockets (expected 8.4 mm), then print.
-10. Manufacture the carrier board.
+8. Enclosure: measure the seat height of the ESP32-S3 board in its sockets (expected 8.4 mm), then print.
+9. Manufacture the carrier board.
 
 **Later**
-11. More decoders, bit and transfer rows (F-DEK-007), Quad SPI, cursor times in the ruler (F-ANS-007), CSV export, `.sr` import.
+10. More decoders, bit and transfer rows (F-DEK-007), Quad SPI, cursor times in the ruler (F-ANS-007), CSV export, `.sr` import.
 
 Done and therefore removed here: comparison with the original ([evidence.md](evidence.md)), installer (`tools/build_installer.ps1`), first tests of the ESP32-S3 over USB and Wi-Fi.
 
