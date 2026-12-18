@@ -356,10 +356,12 @@ public partial class MainWindow : Window
         if (SamplesBox.SelectedItem != null && TimeBox != null) FillTimes();
     }
 
+    private bool _showWholeNext; // neue Zeitbasis: die nächste Aufnahme ganz zeigen (Autoscale bleibt, wie es ist)
+
     /// <summary>Neue Zeitbasis: Die nächste Aufnahme füllt das Bild wieder ganz.</summary>
     private void TimeBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (AutoscaleToggle != null && e.AddedItems.Count > 0 && e.RemovedItems.Count > 0) AutoscaleToggle.IsChecked = true;
+        if (e.AddedItems.Count > 0 && e.RemovedItems.Count > 0 && AutoscaleToggle?.IsChecked != true) _showWholeNext = true;
     }
 
     /// <summary>
@@ -473,7 +475,9 @@ public partial class MainWindow : Window
                     // gleiches Signal wie eben: der Punkt zeigt, dass trotzdem neu aufgenommen wird
                     bool same = round > 1 && !atOnce && _capture != null &&
                                 cap.LooksLike(_capture, Enumerable.Range(0, cap.ChannelCount).Where(ch => _visible[ch]));
+                    bool whole = _showWholeNext; _showWholeNext = false;
                     SetCapture(cap, keepNames: true, fit: View.Capture == null || AutoscaleToggle.IsChecked == true);
+                    if (whole && AutoscaleToggle.IsChecked != true) View.ZoomFit();
                     if (Running) NewRound(same);
                     if (detect && !_decoders.Any(d => d.Error == null)) DetectProtocols(quiet: true);
                     _filePath = null;
@@ -581,7 +585,7 @@ public partial class MainWindow : Window
     public void SelectSeconds(double from, double to)
     {
         if (_capture == null) return;
-        double t0 = Math.Max(0, _capture.TriggerIndex);
+        double t0 = View.Origin;
         View.SelectRange(t0 + from * _capture.SampleRate, t0 + to * _capture.SampleRate);
     }
 
@@ -931,7 +935,7 @@ public partial class MainWindow : Window
         if (cap == null) { CursorText.Text = ""; return; }
         string view = TrF($"{Units.Time(View.TimePerDiv)}/Feld · Bild {Units.Time(View.Capture is { } vc ? View.VisibleSamples / vc.SampleRate : View.TimePerDiv * TimeBase.Divisions)}");
         if (!View.CursorsOn) { CursorText.Text = view; return; }
-        double origin = cap.TriggerIndex >= 0 ? cap.TriggerIndex : 0;
+        double origin = View.Origin;
         double ta = (View.CursorA - origin) / cap.SampleRate, tb = (View.CursorB - origin) / cap.SampleRate;
         double dt = Math.Abs(tb - ta);
         string f = dt > 0 ? Units.Frequency(1 / dt) : "–";

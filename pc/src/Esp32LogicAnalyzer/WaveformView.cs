@@ -100,17 +100,19 @@ public sealed class WaveformView : FrameworkElement
     {
         // Ohne Einpassen: Ansicht relativ zum Trigger halten (wie die Horizontalposition am Oszilloskop).
         // So bleibt bei jeder neuen Aufnahme der Trigger an derselben Stelle auf dem Bildschirm.
+        // Ohne Trigger ist die Mitte der Aufnahme die Zeit 0: auch dann bleibt das Bild ruhig stehen
         long oldTrig = _capture?.TriggerIndex ?? -1, newTrig = capture?.TriggerIndex ?? -1;
-        if (!fit && oldTrig >= 0 && newTrig >= 0)
+        double shift = _capture != null && capture != null && (oldTrig >= 0) == (newTrig >= 0)
+            ? OriginOf(capture) - OriginOf(_capture) : 0;
+        if (!fit)
         {
-            long d = newTrig - oldTrig;
-            _viewStart += d; _cursorA += d; _cursorB += d; // auch die Cursor bleiben relativ zum Trigger
+            _viewStart += shift; _cursorA += shift; _cursorB += shift; // auch die Cursor bleiben relativ zum Trigger
         }
         _capture = capture; _names = names; _visible = visible; _decoders = decoders;
         if (_sel is { } s)
         {
             // Markierung bleibt, solange im neuen Bild an derselben Stelle dasselbe steht
-            double d = oldTrig >= 0 && newTrig >= 0 ? newTrig - oldTrig : 0;
+            double d = shift;
             var now = BytesIn(s.Dec, s.From + d, s.To + d);
             _selectAnchor += d;
             _sel = now.Length > 0 && (_selecting || now.SequenceEqual(s.Bytes)) ? (s.Dec, s.From + d, s.To + d, now) : null;
@@ -167,6 +169,10 @@ public sealed class WaveformView : FrameworkElement
     /// Autoscale wie am Oszilloskop: das Geschehen auf den sichtbaren Kanälen (erste bis letzte Flanke, samt Trigger)
     /// füllt das Bild, stufenlos. Ohne Flanken: ganze Aufnahme.
     /// </summary>
+    /// <summary>Zeit 0: der Trigger, ohne Trigger die Mitte der Aufnahme.</summary>
+    public double Origin => _capture == null ? 0 : OriginOf(_capture);
+    private static double OriginOf(Capture c) => c.TriggerIndex >= 0 ? c.TriggerIndex : Math.Floor(c.Length / 2.0);
+
     public void ZoomActivity()
     {
         if (_capture == null) return;
@@ -192,8 +198,10 @@ public sealed class WaveformView : FrameworkElement
         }
         else
         {
-            samples = Math.Min(full, Math.Max(b - a, 16) * 1.15);
-            center = (a + b) / 2.0;
+            // ohne Trigger: Zeit 0 (Mitte der Aufnahme) bleibt in der Bildmitte, Autoscale zoomt nur
+            center = Origin;
+            double half = Math.Max(Math.Max(center - a, b - center), 8) * 1.15;
+            samples = Math.Min(full, 2 * half);
         }
         SetTimePerDiv(samples / TimeBase.Divisions / c.SampleRate);
         _viewStart = center - VisibleSamples / 2;
@@ -726,8 +734,8 @@ public sealed class WaveformView : FrameworkElement
     /// <summary>Feldlinien im Bild: Pixelposition und Nummer (0 = Trigger bzw. Anfang); eine mehr links für die Unterteilung.</summary>
     private IEnumerable<(double X, long N)> DivisionLines()
     {
-        double origin = Math.Max(0, _capture!.TriggerIndex);
-        double step = TimePerDiv * _capture.SampleRate; // Samples je Feld
+        double origin = Origin;
+        double step = TimePerDiv * _capture!.SampleRate; // Samples je Feld
         long first = (long)Math.Floor((_viewStart - origin) / step + 1e-6), last = (long)Math.Floor((_viewStart + VisibleSamples - origin) / step + 1e-6);
         for (long n = first; n <= last; n++) yield return (X(origin + n * step), n);
     }
