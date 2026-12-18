@@ -5,9 +5,11 @@
 //   scan              WLAN-Netze in Reichweite
 //   wifi {"ssid":"..","pass":".."}   WLAN im ESP speichern, danach Neustart und Verbinden
 //   forget            gespeichertes WLAN löschen, danach Neustart
+//   membench          Messversuch: GDMA-Kopie SRAM → PSRAM mit und ohne laufende Erfassung
 //   usb               PC arbeitet über USB: WLAN aus (spart Strom, stört nicht). Gilt bis zum nächsten Start.
 // WLAN: UDP-Rundruf "LA-DISCOVER" an Port 48890, der ESP antwortet mit derselben Info wie "info".
 #include <string.h>
+#include <stdlib.h>
 #include <stdio.h>
 #include <stdbool.h>
 #include "freertos/FreeRTOS.h"
@@ -137,6 +139,7 @@ int la_ext_command(const char *line, char *reply, int max)
     nvs_flash_init(); // schon erledigt, falls das WLAN lief; sonst hier
     if (strcmp(line, "info") == 0) return out(info_json(), reply, max);
     if (strcmp(line, "scan") == 0) return scan(reply, max);
+    if (strncmp(line, "membench", 8) == 0) return la_membench(line[8] == ' ' ? atoi(line + 9) : 32, reply, max); // Messversuch PSRAM-Ring
     if (strcmp(line, "usb") == 0) {
         if (!la_wifi_radio_off) { la_wifi_radio_off = true; esp_wifi_stop(); ESP_LOGI(TAG, "USB-Betrieb: WLAN aus"); }
         return out(info_json(), reply, max);

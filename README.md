@@ -145,7 +145,7 @@ The result is `artifacts\installer\Esp32LogicAnalyzer-Setup-<version>.exe`. It i
 | [`hardware/`](hardware/README.md) | System picture, block diagram, carrier board (KiCad), pin assignment, 5 V input stage |
 | [`mechanic/`](mechanic/README.md) | Enclosure and mounting parts |
 | `packaging/`, `tools/` | Installer and build scripts |
-| `docs/en/` | [Requirements](docs/en/requirements.md), [test evidence](docs/en/evidence.md), [open questions](docs/en/open-questions.md), [status](docs/en/status.md) |
+| `docs/en/` | [Requirements](docs/en/requirements.md), [test evidence](docs/en/evidence.md), [open questions](docs/en/open-questions.md), [status](docs/en/status.md), [memory architecture](docs/en/memory-architecture.md) |
 
 Our changes in `logic_analyzer/`, to watch for conflicts when updating: samples before the trigger and the text trigger for the ESP32 (`logic_analyzer_hal/esp32/logic_analyzer_ll.c`, `logic_analyzer_hal/logic_analyzer_hal.c`), and the additional SUMP commands with the firmware ID `0.02-text-pre` (`logic_analyzer_sump/logic_analyzer_sump.c`).
 ```

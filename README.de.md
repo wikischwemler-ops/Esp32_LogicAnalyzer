@@ -126,7 +126,7 @@ Ergebnis: `artifacts\installer\Esp32LogicAnalyzer-Setup-<Version>.exe`, eigenst�
 
 Systembild, Trägerplatine (KiCad), Pinbelegung und Eingangsschutz: [hardware/](hardware/README.de.md). Gehäuse und Halterungen: [mechanic/](mechanic/README.de.md).
 
-[Anforderungen](docs/anforderungen.md), [Nachweise](docs/nachweise.md), [offene Fragen](docs/offene-fragen.md), [Stand](docs/stand.md).
+[Anforderungen](docs/anforderungen.md), [Nachweise](docs/nachweise.md), [offene Fragen](docs/offene-fragen.md), [Stand](docs/stand.md), [Konzept Speicher](docs/konzept-speicher.md).
 
 ## Branch-Namen
 Neue Branches nur zweistufig als `xxx/yyy`: `xxx` = Präfix (`feat`, `fix`, `docs`, `chore`, `refactor`, `test`, `ci` oder der Windows-Benutzer wie `hp840g6`), `yyy` = funktionaler Name, z. B. `feat/logic-analyzer`. Flache Namen wie `fix-xyz` und tiefere wie `feat/a/b` werden beim Push abgelehnt.

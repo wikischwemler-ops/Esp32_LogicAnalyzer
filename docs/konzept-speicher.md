@@ -1,5 +1,7 @@
 # Konzept: zweistufiger Erfassungsspeicher (ESP32-S3)
 
+[English](en/memory-architecture.md) · **Deutsch**
+
 Ziel: lange Aufnahmen mit Vorgeschichte, ohne dass das Gerät langsamer reagiert. Ein schneller kleiner Speicher
 erfasst, ein großer langsamer Speicher hält die Geschichte – wie die Erfassungs- und Tiefenspeicher eines
 Oszilloskops. Kurze, schnelle Aufnahmen bleiben genau so schnell wie heute.
@@ -13,7 +15,7 @@ Oszilloskops. Kurze, schnelle Aufnahmen bleiben genau so schnell wie heute.
  Stufe 1: SRAM-Ring  (intern, ~128 KB, 32 Blöcke × 4 KB)      ← Trigger wird hier auf das Sample genau gefunden
       │  je voller Block: GDMA Speicher→Speicher (esp_async_memcpy), ohne CPU
       ▼
- Stufe 2: PSRAM-Ring (1–6 MB, Blöcke mit Folgenummer)          ← Vorgeschichte und Verlauf für lange Aufnahmen
+ Stufe 2: PSRAM-Ring (1–5 MB, Blöcke mit Folgenummer)          ← Vorgeschichte und Verlauf für lange Aufnahmen
       │  auf Abruf: Übersicht, Ausschnitt, ganz
       ▼
  Stufe 3: PC (Anzeige, Speichern)
@@ -24,7 +26,7 @@ Oszilloskops. Kurze, schnelle Aufnahmen bleiben genau so schnell wie heute.
 | Art | Wann | Speicher | Rate | Vorgeschichte |
 |---|---|---|---|---|
 | **Schnell** | Aufnahme passt in Stufe 1 (bis ~127 k Samples) | nur SRAM | bis 80 MHz | ✔ wie heute |
-| **Tief** | mehr Samples, Rate ≤ gemessene Grenze (erwartet 20–40 MHz) | SRAM + PSRAM | bis zur Grenze | ✔ aus dem PSRAM-Ring |
+| **Tief** | mehr Samples, Rate ≤ 32 MHz bei 8 Kanälen, ≤ 16 MHz bei 16 (gemessen, Abschnitt 12) | SRAM + PSRAM | bis zur Grenze | ✔ aus dem PSRAM-Ring |
 
 Wie am Oszilloskop folgt die Speichertiefe der Zeitbasis: **Tiefe = 10 Felder × Zeit/Feld × Abtastrate**.
 Standard ist „Speicher: Auto“ – zur gewählten Zeitbasis nimmt der PC die höchste Abtastrate, für die die Tiefe noch
@@ -89,9 +91,9 @@ Jedes Stück trägt Startnummer, Länge und Prüfsumme; fehlt etwas, holt der PC
 
 | Bereich | Größe |
 |---|---|
-| PSRAM-Ring | einstellbar 1–6 MB, Standard 2 MB (als ein Block beim Start reserviert, damit er nicht zerstückelt) |
-| WLAN, lwIP, Webserver, Puffer | ~1 MB |
-| Reserve | ~1 MB |
+| PSRAM-Ring | einstellbar 1–5 MB, Standard 2 MB (als ein Block beim Start reserviert, damit er nicht zerstückelt) |
+| schon vom System belegt (WLAN, lwIP, Webserver, Puffer) | ~1,7 MB (gemessen: 6,28 MB frei, größter Block 6,16 MB) |
+| Reserve | ≥ 1 MB |
 | Stufe 1 im SRAM | ~128 KB wie heute |
 
 **Weniger Speicher genügt oft:** Der Ring muss nur so groß sein wie die längste gewünschte Aufnahme. Je Aufnahme
@@ -103,7 +105,7 @@ nur 500 KB, und Auslesen und Übertragen bleiben entsprechend kurz. Die Ringgrö
 |---|---|---|---|
 | 1 MB | 50 ms | 1 s | 10 s |
 | 2 MB | 100 ms | 2 s | 20 s |
-| 6 MB | 300 ms | 6 s | 60 s |
+| 5 MB | 250 ms | 5 s | 50 s |
 
 ## 9. Protokoll (abwärtskompatibel)
 
@@ -132,3 +134,19 @@ Jeder Schritt wird am Gerät gemessen; die Schnell-Art muss nach jedem Schritt s
 - PSRAM teilen sich Kopierer, CPU-Cache und WLAN: die Grenzrate wird unter Last gemessen, nicht im Leerlauf.
 - Cache und DMA: Bevor die CPU im PSRAM liest (Übersicht, Verdichtung), Cache abgleichen (`esp_cache_msync`).
 - Blockgrenzen: Die Trigger-Suche muss über zwei Blöcke hinweg funktionieren.
+
+## 12. Messergebnis (Schritt 1)
+
+Befehl über USB: `0xE0 membench [burst]` (`firmware/main/la_membench.c`). Kopiert 16 MB in 4-KB-Blöcken per GDMA
+vom SRAM in einen 2-MB-PSRAM-Ring, im Leerlauf und bei laufender Erfassung (8 Kanäle). Jede Kopie geprüft.
+
+| Kopierart | Leerlauf | Erfassung 10 MHz | 20 MHz | 40 MHz | 80 MHz |
+|---|---|---|---|---|---|
+| GDMA, Burst 16 Byte | 32 MB/s | 32 | 32 | 32 | 32 |
+| GDMA, Burst 32 Byte | 44 MB/s | 44 | 43 | 41 | 39,5 |
+| **GDMA, Burst 64 Byte** | **44 MB/s** | **47** | **48** | **44–48** | **47–48** |
+| CPU `memcpy` (Vergleich) | 34 MB/s | – | – | 33 (bei 40 MHz) | – |
+
+Folgerung: Tief-Modus bis **32 MHz bei 8 Kanälen**, bis **16 MHz bei 16 Kanälen** (30 % Reserve). Die laufende
+Erfassung bremst den Kopierer nicht; die CPU kopiert nicht (langsamer und blockiert einen Kern). Noch zu messen:
+WLAN unter Last während des Kopierens. Ausführlich: [en/memory-architecture.md](en/memory-architecture.md).
