@@ -119,6 +119,7 @@ static void testsig_task(void *arg)
 #endif
     ts_stage = 3;
     uint8_t cnt = 0;
+    TickType_t next = xTaskGetTickCount(); // fester 50-ms-Takt, unabhängig von der Dauer der Übertragungen
     for (int tick = 0;; tick++)
     {
 #ifdef TS_I2C
@@ -153,7 +154,7 @@ static void testsig_task(void *arg)
         cnt++;
         ts_stage = 6;
         ts_loops++;
-        vTaskDelay(pdMS_TO_TICKS(50));
+        xTaskDelayUntil(&next, pdMS_TO_TICKS(50));
     }
 }
 
