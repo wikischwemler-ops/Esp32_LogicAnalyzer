@@ -10,7 +10,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
-    <Version>0.1.1</Version>
+    <Version>0.2.0</Version>
     <Product>Esp32 LogicAnalyzer</Product>
     <Company>wikischwemler-ops</Company>
     <Description>Logic analyzer for the ESP32 and ESP32-S3</Description>
