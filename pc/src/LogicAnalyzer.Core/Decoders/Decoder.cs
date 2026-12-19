@@ -258,6 +258,8 @@ public sealed class DecoderInstance(Decoder decoder)
         ["mosi"] = ["mosi", "sdo", "copi"],
         ["miso"] = ["miso", "sdi", "cipo"],
         ["cs"] = ["cs", "ss", "nss", "ncs", "csn"],
+        ["dq"] = ["dq", "1wire", "onewire", "ow", "ds18b20"],
+        ["din"] = ["din", "ws2812", "ws2812b", "neopixel", "led", "leds"],
     };
 
     private static int FindByName(string key, IReadOnlyList<string> names, int channelCount, HashSet<int> used)
@@ -336,6 +338,6 @@ public sealed class DecoderInstance(Decoder decoder)
 
 public static class DecoderRegistry
 {
-    public static IReadOnlyList<Decoder> All { get; } = [new UartDecoder(), new I2cDecoder(), new SpiDecoder()];
+    public static IReadOnlyList<Decoder> All { get; } = [new UartDecoder(), new I2cDecoder(), new SpiDecoder(), new OneWireDecoder(), new Ws2812Decoder()];
     public static Decoder? Find(string id) => All.FirstOrDefault(d => d.Id == id);
 }
