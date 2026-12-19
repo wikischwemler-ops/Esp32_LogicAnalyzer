@@ -171,7 +171,7 @@ Abschnitt 13.
 ## 14. Testsignale und Entwicklermodus (ESP32-S3)
 
 Nur im Entwicklermodus (gespeichert im NVS, `0xE0 dev 0|1`, startet neu; Grundwert jetzt an) gibt die Firmware
-Testsignale auf freien Pins aus. D0–D7 bleiben reine Eingänge.
+Testsignale auf freien Pins aus. D0–D7 bleiben reine Eingänge, mit internem Pull-down (etwa 45 kΩ): offen gemessen am S3 0 Flanken in 2 s, vorher 50-Hz-Brummen.
 
 | Signal | GPIO |
 |---|---|

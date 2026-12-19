@@ -186,6 +186,9 @@ static void logic_analyzer_ll_set_pin(int *data_pins, int channels)
         else
         {
             PIN_INPUT_ENABLE(GPIO_PIN_MUX_REG[data_pins[i]]);
+            // offener Eingang: interner Pull-down (~45 kΩ), sonst fängt er Brummen auf und zeigt Scheinflanken
+            if (GPIO_IS_VALID_OUTPUT_GPIO(data_pins[i])) // Pins ohne Ausgang (ESP32: 34–39) haben keinen Pull-Widerstand
+                gpio_set_pull_mode(data_pins[i], GPIO_PULLDOWN_ONLY);
             gpio_matrix_in(data_pins[i], I2SXI_DATA_IN0_IDX + i, false); // connect pin to signal
         }
     }
