@@ -1,5 +1,8 @@
 ﻿using static LogicAnalyzer.Core.Loc;
+using System.Diagnostics;
 using System.IO;
+using System.Net.Http;
+using System.Reflection;
 using System.IO.Ports;
 using System.Text;
 using System.Windows;
@@ -11,6 +14,7 @@ using LogicAnalyzer.Core;
 using LogicAnalyzer.Core.Decoders;
 using LogicAnalyzer.Core.Devices;
 using LogicAnalyzer.Core.Files;
+using LogicAnalyzer.Core.Updates;
 using Microsoft.Win32;
 
 namespace Esp32LogicAnalyzer;
@@ -73,6 +77,9 @@ public partial class MainWindow : Window
         FillDevices();
         FillLists(null);
         Loaded += async (_, _) => { await ScanPortsAsync(selectFound: true); await DiscoverWifiAsync(); };
+        // nur beim normalen Start nach einer neuen Version fragen, nicht bei Vorführung, Bildern oder Export
+        if (Environment.GetCommandLineArgs().Skip(1).All(x => !x.StartsWith("--", StringComparison.Ordinal)))
+            Loaded += async (_, _) => await CheckForUpdateAsync(manual: false);
         HostBox.Text = _settings.Host;
         foreach (ComboBoxItem it in RepeatBox.Items)
             if ((string)it.Tag == _settings.DotCrossingMs.ToString()) RepeatBox.SelectedItem = it;
@@ -1471,6 +1478,66 @@ public partial class MainWindow : Window
         VcdExport.Write(w, _capture, _names);
     }
 
+    // ---------- Update der App ----------
+
+    private ReleaseInfo? _update;
+    private bool _updating;
+
+    /// <summary>Diese Version der App (ohne Git-Kennung).</summary>
+    private static Version AppVersion =>
+        AppUpdate.ParseVersion(typeof(MainWindow).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion)
+        ?? new Version(0, 0, 0);
+
+    /// <summary>GitHub nach einer neueren Version fragen; neu: Hinweis in der Statuszeile, nichts springt auf.</summary>
+    private async Task CheckForUpdateAsync(bool manual)
+    {
+        if (manual) Status(Tr("Suche nach einer neuen Version …"));
+        var latest = await AppUpdate.FetchLatestAsync(CancellationToken.None);
+        if (latest != null && AppUpdate.IsNewer(latest, AppVersion))
+        {
+            _update = latest;
+            UpdateText.Text = TrF($"Update {latest.Version.ToString(3)} verfügbar");
+            UpdateText.ToolTip = TrF($"Neue Version {latest.Version.ToString(3)} (diese: {AppVersion.ToString(3)}) – klicken oder Strg+U zum Laden und Installieren");
+            UpdateText.Visibility = Visibility.Visible;
+            if (manual) Status(TrF($"Neue Version {latest.Version.ToString(3)} verfügbar – Strg+U lädt und installiert sie"));
+        }
+        else if (manual)
+            Status(latest == null ? Tr("Keine Verbindung zu GitHub – später noch einmal versuchen")
+                                  : TrF($"Die App ist aktuell ({AppVersion.ToString(3)})"));
+    }
+
+    private void UpdateText_MouseLeftButtonUp(object sender, MouseButtonEventArgs e) => _ = OnUpdateRequested();
+
+    /// <summary>Strg+U: ohne bekannte neue Version erst suchen, sonst nachfragen, laden, prüfen und das Setup starten.</summary>
+    private async Task OnUpdateRequested()
+    {
+        if (_updating) return;
+        if (_update == null) { await CheckForUpdateAsync(manual: true); return; }
+        if (_runCts != null) { Status(Tr("Bitte zuerst die Aufnahme stoppen")); return; }
+        var u = _update;
+        string size = u.SetupSize > 0 ? $" ({u.SetupSize / 1e6:F0} MB)" : "";
+        if (!Dialogs.Confirm(this, Tr("Update"),
+                TrF($"Version {u.Version.ToString(3)} laden und installieren?{size}") + "\n\n" +
+                Tr("Die App schließt sich dafür, das Setup führt durch die Installation. Einstellungen bleiben erhalten."),
+                Tr("Laden und installieren")))
+            return;
+        _updating = true;
+        try
+        {
+            var progress = new Progress<double>(f => Status(TrF($"Lade Version {u.Version.ToString(3)} … {f * 100:F0} %")));
+            string path = await AppUpdate.DownloadAsync(u, progress, CancellationToken.None);
+            Status(Tr("Starte das Setup …"));
+            SaveSettings();
+            Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+            Close();
+        }
+        catch (Exception ex) when (ex is IOException or HttpRequestException or TaskCanceledException or System.ComponentModel.Win32Exception)
+        {
+            Status(Tr("Update fehlgeschlagen: ") + ex.Message);
+        }
+        finally { _updating = false; }
+    }
+
     // ---------- Sonstiges ----------
 
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
@@ -1492,6 +1559,7 @@ public partial class MainWindow : Window
                 _ = ToggleDevMode(); e.Handled = true; break;
             case Key.L when Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift):
                 ThemeBox.SelectedIndex = (ThemeBox.SelectedIndex + 1) % ThemeBox.Items.Count; break; // Hell → Dunkel → System
+            case Key.U when ctrl: _ = OnUpdateRequested(); break;
             case Key.C when Keyboard.Modifiers == ModifierKeys.None:
                 CursorToggle.IsChecked = !(CursorToggle.IsChecked == true); View.SetCursors(CursorToggle.IsChecked == true); break;
             default: return;

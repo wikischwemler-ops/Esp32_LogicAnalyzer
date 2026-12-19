@@ -36,6 +36,15 @@ internal static class Dialogs
         return w;
     }
 
+    /// <summary>Frage mit Ja-Knopf (Enter) und Abbrechen (Esc).</summary>
+    public static bool Confirm(Window owner, string title, string text, string yes)
+    {
+        var panel = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, MaxWidth = 420 };
+        var w = Make(owner, title, panel, out var ok, out _);
+        ok.Content = yes;
+        return w.ShowDialog() == true;
+    }
+
     public static string? Input(Window owner, string title, string label, string value)
     {
         // festes Feld statt nackter TextBox (springt nicht beim Fokus)

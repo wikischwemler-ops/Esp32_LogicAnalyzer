@@ -87,6 +87,7 @@ Written in C# (WPF, .NET 10) in `pc/`, modelled on the well-known open-source lo
 - **HTML for the browser:** “HTML” writes `name.json` (per channel the start level and every edge as a sample index, plus the decoded data) and `name.html`, a page with the data built in. It opens with a double-click, needs no internet and shows: channels on or off (buttons or keys 0–9), scrolling and zooming (wheel, drag, scroll bar, arrow keys), two cursors with Δt and 1/Δt, and below the view the pulse under the mouse with width, period, frequency and duty cycle. Double-click puts the cursors on that pulse. Other JSON files of this format open with “Open …” or by dragging them in.
 - **Language:** English (default) or German, switchable at the top right at any time.
 - **Light or dark:** next to the language, “Dark” (default), “Light” or “System” (follows the Windows setting, also when it changes); Ctrl+Shift+L switches through them. Only the colors change, nothing moves; the title bar and the dialogs follow.
+- **Updates:** at start the app asks GitHub for a newer release (only when started normally, not with start options). If there is one, “Update x.y.z available” appears at the bottom right; a click or Ctrl+U downloads the setup, checks its SHA-256 and starts it. Without a known update, Ctrl+U looks for one. Nothing pops up by itself.
 
 | Key | Action |
 |---|---|
