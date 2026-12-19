@@ -40,18 +40,26 @@ internal static class Dialogs
     /// Firmware aktualisieren: zeigt Port, Version im Gerät und mitgelieferte Version. Rückgabe: "" = mitgelieferte
     /// Firmware, sonst Pfad einer eigenen firmware.bin, null = abgebrochen.
     /// </summary>
-    public static string? FirmwareUpdate(Window owner, string port, string? device, string? bundled)
+    public static (string Port, string File)? FirmwareUpdate(Window owner, IReadOnlyDictionary<string, string> ports, string pre,
+        string? device, string? bundled)
     {
+        var portBox = new ComboBox { MinWidth = 260, Margin = new Thickness(0, 0, 0, 10) };
+        foreach (var (p, label) in ports) portBox.Items.Add(new ComboBoxItem { Content = label, Tag = p, IsSelected = p == pre });
+        var portRow = new DockPanel();
+        portRow.Children.Add(new TextBlock { Text = Tr("COM-Port"), Width = 80, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 0, 10) });
+        portRow.Children.Add(portBox);
         var text = new TextBlock { TextWrapping = TextWrapping.Wrap, MaxWidth = 460 };
-        text.Text = TrF($"Port: {port}") + "\n" +
-                    Tr("Im Gerät: ") + (device ?? Tr("unbekannt (nicht verbunden oder ältere Firmware)")) + "\n" +
+        var panel = new StackPanel();
+        panel.Children.Add(portRow);
+        panel.Children.Add(text);
+        text.Text = Tr("Im Gerät: ") + (device ?? Tr("unbekannt (nicht verbunden oder ältere Firmware)")) + "\n" +
                     Tr("Mitgeliefert: ") + (bundled ?? Tr("keine")) + "\n\n" +
                     Tr("Geschrieben wird nur die Firmware; WLAN-Zugangsdaten und Entwicklermodus im Gerät bleiben. " +
                        "Wurde das WLAN beim Bauen eingetragen statt über „WLAN …“, danach über „WLAN …“ neu einrichten.") + "\n\n" +
                     Tr("Nicht abziehen, bis die Statuszeile „geprüft“ meldet (etwa 20 s).");
         string? file = null;
         var other = new Button { Content = Tr("Andere Datei …"), MinWidth = 80 };
-        var w = Make(owner, Tr("Firmware aktualisieren"), text, out var ok, out _, other);
+        var w = Make(owner, Tr("Firmware aktualisieren"), panel, out var ok, out _, other);
         ok.Content = Tr("Aktualisieren");
         if (bundled == null) { ok.IsEnabled = false; ok.IsDefault = false; other.IsDefault = true; }
         other.Click += (_, _) =>
@@ -59,7 +67,9 @@ internal static class Dialogs
             var dlg = new Microsoft.Win32.OpenFileDialog { Filter = Tr("Firmware") + " (firmware.bin)|*.bin", Title = Tr("Firmware wählen") };
             if (dlg.ShowDialog(w) == true) { file = dlg.FileName; w.DialogResult = true; }
         };
-        return w.ShowDialog() == true ? file ?? "" : null;
+        w.Loaded += (_, _) => (ok.IsEnabled ? ok : other).Focus();
+        if (w.ShowDialog() != true || portBox.SelectedItem is not ComboBoxItem { Tag: string port }) return null;
+        return (port, file ?? "");
     }
 
     /// <summary>Frage mit Ja-Knopf (Enter) und Abbrechen (Esc).</summary>

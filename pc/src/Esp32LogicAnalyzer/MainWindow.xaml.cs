@@ -293,14 +293,17 @@ public partial class MainWindow : Window
     private async Task ToggleDevMode()
     {
         if (_runCts != null) { Status(Tr("Erst die Aufnahme stoppen, dann den Entwicklermodus umschalten.")); return; }
-        if (_identity is not { Dev: >= 0 } id || _device is not FirstChannels { Inner: SumpDevice } || _deviceKey is not { } port)
+        string? port = await FindUsbPort();
+        var id = port != null && _portIds.TryGetValue(port, out var pid) ? pid : port != null && port == _deviceKey ? _identity : null;
+        if (port == null || id is not { Dev: >= 0 })
         {
-            Status(Tr("Den Entwicklermodus gibt es nur über USB und ab Firmware 0.3."));
+            Status(Tr("Den Entwicklermodus gibt es nur über USB (Buchse „COM“) und ab Firmware 0.3."));
             return;
         }
         int want = id.Dev == 1 ? 0 : 1;
         Status(TrF($"Entwicklermodus {(want == 1 ? Tr("an") : Tr("aus"))} – das Gerät startet neu …"));
-        await _device.DisposeAsync(); _device = null; _deviceKey = null;
+        bool current = PortOf(DeviceBox.SelectedItem as string) == port;
+        if (_device != null) { await _device.DisposeAsync(); _device = null; _deviceKey = null; } // das Gerät startet neu, auch im WLAN
         bool ok = await Task.Run(() =>
         {
             try
@@ -314,6 +317,17 @@ public partial class MainWindow : Window
         });
         if (!ok) { Status(Tr("Entwicklermodus umschalten hat nicht geklappt.")); ShowIdentity(null); return; }
         await Task.Delay(2500); // Neustart abwarten
+        _portIds.Remove(port); _probed.Remove(port);
+        if (!current)
+        {
+            // Gerät im WLAN gewählt: Port neu fragen, die WLAN-Verbindung kommt beim nächsten Start
+            await ScanPortsAsync(selectFound: false);
+            bool now = _portIds.TryGetValue(port, out var nid) && nid.Dev == 1;
+            Status(now ? Tr("Entwicklermodus an: Testsignale I²C auf GPIO1/2, SPI auf GPIO42/41/39, 1 kHz auf GPIO38, UART auf GPIO47.")
+                       : Tr("Entwicklermodus aus: keine Testsignale."));
+            ShowIdentity(null);
+            return;
+        }
         try
         {
             await EnsureDevice(CancellationToken.None);
@@ -342,15 +356,56 @@ public partial class MainWindow : Window
 
     private void HostBox_TextChanged(object sender, TextChangedEventArgs e) { }
 
-    private async void WifiButton_Click(object sender, RoutedEventArgs e)
+    // ---------- Menüs Einstellungen und Update ----------
+
+    private void SettingsMenu_Click(object sender, RoutedEventArgs e)
     {
-        string? port = PortOf(DeviceBox.SelectedItem as string);
-        if (port == null || !port.StartsWith("COM"))
+        var menu = new ContextMenu { PlacementTarget = (UIElement)sender, Placement = PlacementMode.Bottom };
+        menu.Items.Add(MenuItem(Tr("WLAN des ESP32 einrichten …"), () => WifiSetup_Click(this, e)));
+        menu.Items.Add(MenuItem(Tr("Entwicklermodus an/aus (Strg+Umschalt+D)"), () => _ = ToggleDevMode()));
+        menu.IsOpen = true;
+    }
+
+    private void UpdateMenu_Click(object sender, RoutedEventArgs e)
+    {
+        var menu = new ContextMenu { PlacementTarget = (UIElement)sender, Placement = PlacementMode.Bottom };
+        menu.Items.Add(MenuItem(_update != null ? TrF($"App-Version {_update.Version.ToString(3)} laden und installieren (Strg+U)")
+                                                : Tr("Nach neuer App-Version suchen (Strg+U)"), () => _ = OnUpdateRequested()));
+        menu.Items.Add(MenuItem(Tr("Firmware des ESP32 aktualisieren … (Strg+Umschalt+F)"), () => FirmwareUpdate_Click(this, e)));
+        menu.Items.Add(new Separator());
+        menu.Items.Add(new MenuItem { Header = TrF($"App {AppVersion.ToString(3)} · Firmware mitgeliefert {FirmwareUpdate.BundledVersion() ?? "–"}"), IsEnabled = false });
+        menu.IsOpen = true;
+    }
+
+    /// <summary>
+    /// COM-Port, an dem das Board über USB (Buchse „COM“) antwortet: der gewählte Port, sonst der Port mit derselben
+    /// Seriennummer wie das Gerät im WLAN, sonst der einzige gefundene. Ports, die noch nicht gefragt wurden, werden gefragt.
+    /// </summary>
+    private async Task<string?> FindUsbPort()
+    {
+        string? sel = PortOf(DeviceBox.SelectedItem as string);
+        if (sel != null && sel.StartsWith("COM")) return sel;
+        string? Match()
         {
-            Status(Tr("WLAN einrichten geht über USB: bitte zuerst den ESP32 an seinem COM-Port wählen"));
+            var now = SerialPort.GetPortNames();
+            var ids = _portIds.Where(kv => now.Contains(kv.Key)).ToList();
+            if (_identity != null && ids.FirstOrDefault(kv => kv.Value.Serial == _identity.Serial) is { Key: not null } m) return m.Key;
+            return ids.Count == 1 ? ids[0].Key : null;
+        }
+        if (Match() is { } p) return p;
+        await ScanPortsAsync(selectFound: false);
+        return Match();
+    }
+
+    private async void WifiSetup_Click(object sender, RoutedEventArgs e)
+    {
+        if (_runCts != null) { Status(Tr("Bitte zuerst die Aufnahme stoppen")); return; }
+        string? port = await FindUsbPort();
+        if (port == null)
+        {
+            Status(Tr("WLAN einrichten geht über USB: den ESP32 an seiner Buchse „COM“ anstecken (an der nativen USB-Buchse des S3 geht es nicht)"));
             return;
         }
-        if (_runCts != null) { Status(Tr("Bitte zuerst die Aufnahme stoppen")); return; }
         if (_device != null && _deviceKey == port) { await _device.DisposeAsync(); _device = null; _deviceKey = null; ShowIdentity(null); }
         string? msg = Dialogs.WifiSetup(this, port);
         if (msg != null) Status(msg);
@@ -1486,19 +1541,19 @@ public partial class MainWindow : Window
 
     private bool _flashing;
 
-    private async void FirmwareButton_Click(object sender, RoutedEventArgs e)
+    private async void FirmwareUpdate_Click(object sender, RoutedEventArgs e)
     {
         if (_flashing) return;
-        string? port = PortOf(DeviceBox.SelectedItem as string);
-        if (port == null || !port.StartsWith("COM"))
-        {
-            Status(Tr("Firmware aktualisieren geht über USB: bitte zuerst den ESP32 an seinem COM-Port wählen"));
-            return;
-        }
         if (_runCts != null) { Status(Tr("Bitte zuerst die Aufnahme stoppen")); return; }
-        string? device = _deviceKey == port ? _identity?.Version : null;
-        var choice = Dialogs.FirmwareUpdate(this, port, device, FirmwareUpdate.BundledVersion());
-        if (choice == null) return;
+        var ports = SerialPort.GetPortNames().Distinct().OrderBy(p => p.Length).ThenBy(p => p).ToList();
+        if (ports.Count == 0) { Status(Tr("Kein COM-Port: den ESP32 per USB anstecken (Buchse „COM“ oder native USB-Buchse des S3)")); return; }
+        // vorgewählt: der Port des Geräts, sonst der zuletzt dazugekommene (meist der gerade gesteckte ESP32)
+        string pre = await FindUsbPort() is { } fp && ports.Contains(fp) ? fp : ports[^1];
+        var labels = ports.ToDictionary(p => p, p => _portIds.TryGetValue(p, out var pi) ? $"{p} – {pi.Name} · FW {pi.Version}" : p);
+        string? device = _identity?.Version ?? (_portIds.TryGetValue(pre, out var di) ? di.Version : null);
+        var result = Dialogs.FirmwareUpdate(this, labels, pre, device, FirmwareUpdate.BundledVersion());
+        if (result is not { } r) return;
+        string port = r.Port, choice = r.File;
         Func<EspChip, (FirmwareImage, byte[]?)?> pick;
         if (choice == "")
             pick = c => FirmwareUpdate.Bundled(c) is { } b ? (b.Image, b.Partitions) : null;
@@ -1512,9 +1567,9 @@ public partial class MainWindow : Window
             byte[]? p = File.Exists(parts) ? File.ReadAllBytes(parts) : null;
             pick = _ => (img, p);
         }
-        if (_device != null && _deviceKey == port) { await _device.DisposeAsync(); _device = null; _deviceKey = null; ShowIdentity(null); }
+        if (_device != null) { await _device.DisposeAsync(); _device = null; _deviceKey = null; ShowIdentity(null); } // das Gerät startet neu, auch im WLAN
         _flashing = true;
-        FirmwareButton.IsEnabled = false; RunButton.IsEnabled = false;
+        UpdateMenuButton.IsEnabled = false; RunButton.IsEnabled = false;
         try
         {
             var progress = new Progress<string>(Status);
@@ -1528,7 +1583,7 @@ public partial class MainWindow : Window
         finally
         {
             _flashing = false;
-            FirmwareButton.IsEnabled = true; RunButton.IsEnabled = true;
+            UpdateMenuButton.IsEnabled = true; RunButton.IsEnabled = true;
             _portIds.Remove(port); _probed.Remove(port); // nach dem Neustart neu fragen
         }
     }
@@ -1615,7 +1670,7 @@ public partial class MainWindow : Window
             case Key.L when Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift):
                 ThemeBox.SelectedIndex = (ThemeBox.SelectedIndex + 1) % ThemeBox.Items.Count; break; // Hell → Dunkel → System
             case Key.U when ctrl: _ = OnUpdateRequested(); break;
-            case Key.F when Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift): FirmwareButton_Click(this, e); break;
+            case Key.F when Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift): FirmwareUpdate_Click(this, e); break;
             case Key.C when Keyboard.Modifiers == ModifierKeys.None:
                 CursorToggle.IsChecked = !(CursorToggle.IsChecked == true); View.SetCursors(CursorToggle.IsChecked == true); break;
             default: return;
