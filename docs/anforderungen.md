@@ -53,7 +53,7 @@ Priorität: **jetzt** = Version 1, **später** = danach.
 | F-DEK-002 | UART: Baudrate, Datenbits, Parität, Stoppbits, Ruhepegel | Test dekodiert „Hallo“ fehlerfrei | O | jetzt |
 | F-DEK-003 | I²C: Start, Stopp, Adresse mit R/W, ACK/NACK, Datenbytes | Test dekodiert Schreibzugriff auf 0x3C | O | jetzt |
 | F-DEK-004 | SPI: CLK, MOSI, MISO, CS (optional), Modus 0–3, MSB/LSB zuerst | Test dekodiert MOSI- und MISO-Bytes | O | jetzt |
-| F-DEK-005 | Weitere Dekoder (1-Wire, CAN, WS2812 …) | – | D | später |
+| F-DEK-005 | Weitere Dekoder (1-Wire, CAN, WS2812 …) | 1-Wire und WS2812 dekodiert und erkannt | D | jetzt (1-Wire, WS2812), CAN später |
 | F-DEK-006 | Beim Hinzufügen Kanäle nach Namen vorschlagen (z. B. „SCK“ → CLK, „UART TX“ → RX, „CS“ → CS) | Demo: alle drei Dekoder ohne Nacharbeit richtig zugeordnet | O | jetzt |
 | F-DEK-007 | Zusätzliche Dekoderzeilen für Einzelbits und ganze Übertragungen (z. B. SPI „FF EF 40“ je CS-Rahmen), Start/Stopp/ACK als eigene Marken | Bitzeile zeigt 8 Bits je Byte | O | jetzt |
 

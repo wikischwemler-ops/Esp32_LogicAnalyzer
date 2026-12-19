@@ -610,6 +610,66 @@ public class DecoderTests
         Assert.Equal(["Addr 0x3C W: 00 AF"], d.Extra.Where(a => a.Row == 2).Select(a => a.Text));
     }
 
+    [Fact] // F-DEK-005
+    public void OneWire_dekodiert_Reset_Presence_und_Bytes()
+    {
+        var w = new SignalWriter(new ushort[3000], 1e6);
+        w.OneWire(2, 100, [0xCC, 0x44]);
+        var d = Make("onewire", new() { ["dq"] = 2 }, new() { ["rows"] = "alle" });
+        d.Run(new Capture(w.Samples, 1e6, 8));
+        Assert.Null(d.Error);
+        Assert.Equal(["Reset", "Presence", "Skip ROM 0xCC", "0x44"], d.Result.Select(a => a.Text));
+        // auf der Leitung LSB zuerst: 0xCC = 0011 0011, 0x44 = 0010 0010
+        Assert.Equal("0011001100100010", string.Concat(d.Extra.Where(a => a.Row == 1).Select(a => a.Text)));
+        Assert.Equal(["Skip ROM: 44"], d.Extra.Where(a => a.Row == 2).Select(a => a.Text));
+    }
+
+    [Fact] // F-DEK-005
+    public void OneWire_ohne_Presence_und_Erkennen()
+    {
+        var w = new SignalWriter(new ushort[3000], 1e6);
+        w.OneWire(5, 100, [0x33]);
+        var d = DecoderInstance.Auto(DecoderRegistry.Find("onewire")!);
+        d.Run(new Capture(w.Samples, 1e6, 8));
+        Assert.Null(d.Error);
+        Assert.Equal(5, d.RowChannel(0));
+        Assert.Equal(["Reset", "Presence", "Read ROM 0x33"], d.Result.Select(a => a.Text));
+
+        var w2 = new SignalWriter(new ushort[3000], 1e6);
+        w2.OneWire(5, 100, [0x33], presence: false);
+        var d2 = Make("onewire", new() { ["dq"] = 5 });
+        d2.Run(new Capture(w2.Samples, 1e6, 8));
+        Assert.DoesNotContain(d2.Result, a => a.Text == "Presence");
+    }
+
+    [Fact] // F-DEK-005
+    public void Ws2812_dekodiert_Farben_und_findet_Leitung()
+    {
+        var w = new SignalWriter(new ushort[2000], 10e6);
+        w.Ws2812(6, 50, [(255, 128, 0), (0, 0, 255), (1, 2, 3)]);
+        var d = DecoderInstance.Auto(DecoderRegistry.Find("ws2812")!);
+        d.Options["rows"] = "alle";
+        d.Run(new Capture(w.Samples, 10e6, 8));
+        Assert.Null(d.Error);
+        Assert.Equal(6, d.RowChannel(0));
+        Assert.Equal(["0: #FF8000", "1: #0000FF", "2: #010203"], d.Result.Select(a => a.Text));
+        Assert.Equal(72, d.Extra.Count(a => a.Row == 1));
+        Assert.Equal(["3 LEDs"], d.Extra.Where(a => a.Row == 2).Select(a => a.Text));
+    }
+
+    [Fact] // F-DEK-005
+    public void Ws2812_erkennt_keinen_Dauertakt_und_meldet_kleine_Abtastrate()
+    {
+        var w = new SignalWriter(new ushort[2000], 10e6);
+        for (int i = 0; i < 100; i++) w.Set(1, 100 + i * 12, 100 + i * 12 + 6, true); // 833 kHz Rechteck
+        var d = DecoderInstance.Auto(DecoderRegistry.Find("ws2812")!);
+        d.Run(new Capture(w.Samples, 10e6, 8));
+        Assert.NotNull(d.Error);
+        var slow = Make("ws2812", new() { ["din"] = 1 });
+        slow.Run(new Capture(new ushort[100], 1e6, 8));
+        Assert.Contains("4 MHz", slow.Error);
+    }
+
     [Fact]
     public void Fehlender_Kanal_ergibt_Meldung()
     {

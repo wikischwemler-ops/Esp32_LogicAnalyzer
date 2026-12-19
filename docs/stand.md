@@ -5,10 +5,10 @@
 Stand: PC-Programm 0.2.0 (letztes Release), Firmware 0.4.0.
 
 ## Fertig
-- Projektmappe `pc/Esp32LogicAnalyzer.slnx`: Kern (`LogicAnalyzer.Core`), App (`Esp32LogicAnalyzer`, WPF), Tests (xUnit, 109 grün)
+- Projektmappe `pc/Esp32LogicAnalyzer.slnx`: Kern (`LogicAnalyzer.Core`), App (`Esp32LogicAnalyzer`, WPF), Tests (xUnit, 114 grün)
 - Geräte: Demo, SUMP über COM, Websocket über WLAN; über WLAN auch lange Aufnahmen im Tief-Modus bis etwa 5 Mio. Samples (8 Kanäle, bis 32 MHz): die Firmware meldet ihn mit `dep00` und vergrößert den Ring auf `drg00`; am S3 8 von 8 Aufnahmen von 0,2 bis 5 Mio. Samples vollständig, 1,3–1,4 MB/s (5 Mio. in 3,5–3,9 s) mit 64-KB-Stücken statt 2 KB
 - Ansicht mit Lineal, Zoom, Verschieben, Cursor (Zeiten auch im Lineal), Trigger-Markierung, Dekoderzeilen
-- Dekoder UART, I²C, SPI; Kanäle werden beim Hinzufügen nach Namen vorgeschlagen; auf Wunsch Bit- und Übertragungszeilen (Option „Zeilen“, F-DEK-007)
+- Dekoder UART, I²C, SPI, 1-Wire, WS2812; Kanäle werden beim Hinzufügen nach Namen vorgeschlagen; auf Wunsch Bit- und Übertragungszeilen (Option „Zeilen“, F-DEK-007)
 - Speichern/Laden `.lacap`, `.sr` von sigrok/PulseView öffnen und speichern, VCD- und CSV-Export (Signale oder dekodierte Daten), HTML-Export: JSON-Daten und eine Seite für den Browser mit Kanalwahl, Scrollen, Zoom, Cursorn und Pulsmessung (Startoption `--export-html datei.html`)
 - Startoptionen für Vorführung und Bilder: `--demo`, `--view von bis`, `--cursor a b`, `--snapshot bild.png` (Sekunden), `--run --wait s` (Bild aus dem Lauf nach s Sekunden), `--select a b`, `--trigger-text`/`--trigger-hex`, `--export-vcd datei.vcd`, `--export-csv datei.csv` (Signale), `--export-decoded datei.csv` (dekodierte Daten), `--rows alle` (Dekoderzeilen), `--show 1,2` (nur diese Kanäle)
 - README-Bilder aus `--demo` und einer echten Aufnahme erzeugt (`docs/images/`)
@@ -49,7 +49,7 @@ Reihenfolge: erst Oberfläche und USB, danach WLAN.
 7. Trägerplatine fertigen.
 
 **Später**
-8. Weitere Dekoder, Quad-SPI.
+8. Weitere Dekoder (CAN), Quad-SPI; 1-Wire und WS2812 an echter Hardware prüfen.
 
 Erledigt und darum hier gestrichen: Vergleich mit dem Vorbild (`docs/nachweise.md`), Installer (`tools/build_installer.ps1`), erste Tests des ESP32-S3 über USB und WLAN.
 
