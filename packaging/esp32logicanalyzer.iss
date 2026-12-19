@@ -3,7 +3,7 @@
 ; Bauen: tools\build_installer.ps1
 
 #ifndef AppVersion
-  #define AppVersion "0.1.1"
+  #define AppVersion "0.2.0"
 #endif
 #define AppName "Esp32 LogicAnalyzer"
 #define AppExe "Esp32LogicAnalyzer.exe"
