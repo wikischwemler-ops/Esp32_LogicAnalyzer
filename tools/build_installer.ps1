@@ -11,10 +11,17 @@ Write-Host "Tests ..."
 dotnet test pc\tests\LogicAnalyzer.Tests -c Release --nologo
 if ($LASTEXITCODE -ne 0) { throw 'Tests fehlgeschlagen.' }
 
+Write-Host "Firmware (ohne WLAN-Zugangsdaten) ..."
+& (Join-Path $PSScriptRoot 'build_firmware.ps1')
+foreach ($c in 'esp32s3', 'esp32') {
+    if (-not (Test-Path "artifacts\firmware\$c\firmware.bin")) { throw "Firmware $c fehlt." }
+}
+
 Write-Host "Veroeffentliche Esp32 LogicAnalyzer $version ..."
 if (Test-Path artifacts\publish) { Remove-Item -Recurse -Force artifacts\publish }
 dotnet publish pc\src\Esp32LogicAnalyzer -c Release -r win-x64 --self-contained true -p:PublishReadyToRun=true -o artifacts\publish --nologo
 if ($LASTEXITCODE -ne 0) { throw 'Veroeffentlichen fehlgeschlagen.' }
+if (-not (Test-Path artifacts\publish\firmware\esp32s3\firmware.bin)) { throw 'Firmware fehlt in der Veroeffentlichung.' }
 
 $iscc = @(
     "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe",
