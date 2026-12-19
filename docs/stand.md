@@ -2,7 +2,7 @@
 
 [English](en/status.md) · **Deutsch**
 
-Stand: PC-Programm 0.2.0 (letztes Release), Firmware 0.4.0.
+Stand: PC-Programm 0.3.0 (letztes Release), Firmware 0.5.0.
 
 ## Fertig
 - Projektmappe `pc/Esp32LogicAnalyzer.slnx`: Kern (`LogicAnalyzer.Core`), App (`Esp32LogicAnalyzer`, WPF), Tests (xUnit, 119 grün)
@@ -21,7 +21,7 @@ Stand: PC-Programm 0.2.0 (letztes Release), Firmware 0.4.0.
 - Automatische Erkennung UART (Kanal, Baudrate), I²C (SCL/SDA), SPI (CLK/MOSI/MISO/CS, Modus); einzelne Pins festlegbar; Suchlauf für Leitungen mit langen Sendepausen setzt den Trigger selbst
 - Helle oder dunkle Oberfläche (Standard Dunkel, dazu Hell und System; Strg+Umschalt+L; Startoption `--theme light|dark|system`): Kanal-Fähnchen, getönte Spuren mit Fläche unter High, Kopfzeile je Dekoder, zweizeilige Werkzeugleiste
 - Firmware-Profil `esp32-4mb` für den normalen ESP32 mit eingebauten Testsignalen (GPIO23 UART, GPIO22 Takt), abschaltbar mit `CONFIG_LA_TESTSIGNAL=n`
-- Release 0.2.0 mit Installer für Windows (davor 0.1.1)
+- Release 0.3.0 mit Installer für Windows (davor 0.2.0 und 0.1.1)
 - ESP32-S3: Tief-Modus (Stufe 2 des Speicherkonzepts) mit 2-MB-PSRAM-Ring, bis 2 Mio. Samples mit Vorlauf, am Board geprüft
 - ESP32-S3: Auslesen auf Abruf (Schritt 3): Aufnahme bleibt im Gerät, PC zeigt sofort die Übersicht und lädt die Daten in Stücken mit CRC-32; Speicher bis 2 M, Zeit/Feld bis 2 s; am Board geprüft
 - ESP32-S3: schnelleres Auslesen (Schritt 4): Lauflänge je Stück, nur wenn kleiner, und 2 Mbaud mit Handschlag während des Auslesens; 2 Mio. Samples in 0,6–2,6 s statt 24 s; am Board geprüft
