@@ -21,6 +21,24 @@ public class SumpTests
         Assert.Equal(140_000, info.MaxSamples);
     }
 
+    [Fact] // Öffnen des Ports startet das Board neu: erst Startmeldungen, dann Stille, dann die Kennung
+    public async Task Verbinden_wartet_auf_Neustart_des_Boards()
+    {
+        var fake = new FakeSumpStream(8, i => (ushort)i) { BootingQueries = 3 };
+        await using var dev = new SumpDevice(fake, "Test");
+        var info = await dev.ConnectAsync(CancellationToken.None);
+        Assert.Equal("ESP32", info.Name);
+    }
+
+    [Fact]
+    public async Task Verbinden_gibt_nach_Wartezeit_auf()
+    {
+        var fake = new FakeSumpStream(8, i => (ushort)i) { BootingQueries = int.MaxValue };
+        await using var dev = new SumpDevice(fake, "Test") { IdTimeout = TimeSpan.FromSeconds(1) };
+        var e = await Assert.ThrowsAnyAsync<DeviceException>(() => dev.ConnectAsync(CancellationToken.None));
+        Assert.Contains("ets", e.Message);
+    }
+
     [Fact] // Herauszoomen über die Aufnahme hinaus: länger aufnehmen, solange der UART lesbar bleibt
     public void Herauszoomen_verlaengert_die_Aufnahme()
     {

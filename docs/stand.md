@@ -5,7 +5,7 @@
 Stand: PC-Programm 0.2.0 (letztes Release), Firmware 0.4.0.
 
 ## Fertig
-- Projektmappe `pc/Esp32LogicAnalyzer.slnx`: Kern (`LogicAnalyzer.Core`), App (`Esp32LogicAnalyzer`, WPF), Tests (xUnit, 114 grün)
+- Projektmappe `pc/Esp32LogicAnalyzer.slnx`: Kern (`LogicAnalyzer.Core`), App (`Esp32LogicAnalyzer`, WPF), Tests (xUnit, 119 grün)
 - Geräte: Demo, SUMP über COM, Websocket über WLAN; über WLAN auch lange Aufnahmen im Tief-Modus bis etwa 5 Mio. Samples (8 Kanäle, bis 32 MHz): die Firmware meldet ihn mit `dep00` und vergrößert den Ring auf `drg00`; am S3 8 von 8 Aufnahmen von 0,2 bis 5 Mio. Samples vollständig, 1,3–1,4 MB/s (5 Mio. in 3,5–3,9 s) mit 64-KB-Stücken statt 2 KB
 - Ansicht mit Lineal, Zoom, Verschieben, Cursor (Zeiten auch im Lineal), Trigger-Markierung, Dekoderzeilen
 - Dekoder UART, I²C, SPI, 1-Wire, WS2812; Kanäle werden beim Hinzufügen nach Namen vorgeschlagen; auf Wunsch Bit- und Übertragungszeilen (Option „Zeilen“, F-DEK-007)
@@ -32,6 +32,8 @@ Stand: PC-Programm 0.2.0 (letztes Release), Firmware 0.4.0.
 - ESP32-S3: Testsignale I²C/SPI/PWM/UART auf freien Pins im Entwicklermodus (im Gerät gespeichert, `dev 0|1`)
 - Hold-off wie am Oszilloskop (Feld „Hold-off“ neben der Trigger-Position, Befehl `hoff`): die erste Flanke nach dem Scharfschalten startet die Sperrzeit, ausgelöst wird auf die erste Flanke danach. Am S3 mit dem UART-Paket (2,7 ms, alle 500 ms) bei 50 und 200 ms Hold-off 24 von 24 Aufnahmen am Paketanfang; ohne Hold-off meist mitten im Paket. Dabei behoben: der schnelle Ring war bei 50 % Vorlauf um einen Block zu knapp
 - Startoptionen `--trigger <kanal> rise|fall`, `--holdoff <s>` und `--mode auto|normal|single`; Auto mit 0,2 und 0,5 s und Normal mit 50 ms Hold-off am S3 geprüft, jedes Bild am Paketanfang. Kann das Gerät keinen Hold-off (WLAN, ältere Firmware), ist das Feld gesperrt
+- Lange WLAN-Aufnahme mit gestecktem Prüfsignal gegen USB verglichen (S3, Testsignale SPI und PWM 1 kHz, 5 Mio. Samples bei 1, 10 und 20 MHz): über WLAN wie über USB jede PWM-Periode genau 1000 µs bis zum Ende der Aufnahme und jedes SPI-Paket mit fortlaufendem Zähler, keine Lücke; 5 Mio. Samples über WLAN bei 10 und 20 MHz in 5–6 s, bei 1 MHz in 11–16 s (die Aufnahme selbst dauert dort 5 s), über USB in 1,3–1,7 s
+- Erste USB-Verbindung nach dem Einstecken: das Öffnen des COM-Ports startet das Board neu; die App fragt die Kennung jetzt bis zu 4 s lang wiederholt ab, statt einmal 2 s zu warten (vorher „Keine Antwort“ oder „Unbekannte Antwort auf Kennung“)
 
 ## Offen
 Reihenfolge: erst Oberfläche und USB, danach WLAN.
@@ -41,15 +43,14 @@ Reihenfolge: erst Oberfläche und USB, danach WLAN.
 2. Normaler ESP32: Firmware mit den neuen Befehlen baut, ist am Gerät aber nicht erneut getestet.
 
 **Danach WLAN**
-3. Lange WLAN-Aufnahme mit gestecktem Prüfsignal gegen USB vergleichen (bisher nur offene Eingänge: gleiches Bild wie über USB).
-4. Betrieb an der Powerbank, WLAN-Dialog von Hand.
+3. Betrieb an der Powerbank, WLAN-Dialog von Hand.
 
 **Hardware**
-6. Gehäuse: Sitzhöhe des ESP32-S3-Boards in den Buchsen messen (erwartet 8,4 mm), dann drucken.
-7. Trägerplatine fertigen.
+4. Gehäuse: Sitzhöhe des ESP32-S3-Boards in den Buchsen messen (erwartet 8,4 mm), dann drucken.
+5. Trägerplatine fertigen.
 
 **Später**
-8. Weitere Dekoder (CAN), Quad-SPI; 1-Wire und WS2812 an echter Hardware prüfen.
+6. Weitere Dekoder (CAN), Quad-SPI; 1-Wire und WS2812 an echter Hardware prüfen.
 
 Erledigt und darum hier gestrichen: Vergleich mit dem Vorbild (`docs/nachweise.md`), Installer (`tools/build_installer.ps1`), erste Tests des ESP32-S3 über USB und WLAN.
 

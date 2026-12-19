@@ -5,7 +5,7 @@
 As of PC app 0.2.0 (latest release), firmware 0.4.0.
 
 ## Done
-- Solution `pc/Esp32LogicAnalyzer.slnx`: core (`LogicAnalyzer.Core`), app (`Esp32LogicAnalyzer`, WPF), tests (xUnit, 114 passing)
+- Solution `pc/Esp32LogicAnalyzer.slnx`: core (`LogicAnalyzer.Core`), app (`Esp32LogicAnalyzer`, WPF), tests (xUnit, 119 passing)
 - Devices: demo, SUMP over COM, websocket over Wi-Fi; over Wi-Fi also long deep-mode captures up to about 5 million samples (8 channels, up to 32 MHz): the firmware reports it with `dep00` and enlarges the ring on `drg00`; on the S3 8 of 8 captures from 0.2 to 5 million samples complete, 1.3–1.4 MB/s (5 million in 3.5–3.9 s) with 64 KB pieces instead of 2 KB
 - View with ruler, zoom, panning, cursors (times also in the ruler), trigger marker, decoder rows
 - UART, I²C, SPI, 1-Wire and WS2812 decoders; channels are suggested by name when adding one; bit and transfer rows on request (option “Rows”, F-DEK-007)
@@ -32,6 +32,8 @@ As of PC app 0.2.0 (latest release), firmware 0.4.0.
 - ESP32-S3: test signals I²C/SPI/PWM/UART on free pins in developer mode (stored in the device, `dev 0|1`)
 - Hold-off as on an oscilloscope (“Hold-off” box next to the trigger position, command `hoff`): the first edge after arming starts the hold-off time, the trigger fires on the first edge after it. On the S3 with the UART packet (2.7 ms, every 500 ms), 50 and 200 ms hold-off gave 24 of 24 captures at the start of the packet; without hold-off mostly in the middle of a packet. Fixed along the way: the fast ring was one block too small at 50 % pre-trigger
 - Start options `--trigger <channel> rise|fall`, `--holdoff <s>` and `--mode auto|normal|single`; Auto with 0.2 and 0.5 s and Normal with 50 ms hold-off tested on the S3, every screen at the start of a packet. If the device has no hold-off (Wi-Fi, older firmware), the box is disabled
+- Long Wi-Fi capture with a connected test signal compared against USB (S3, SPI and 1 kHz PWM test signals, 5 M samples at 1, 10 and 20 MHz): over Wi-Fi as over USB every PWM period exactly 1000 µs up to the end of the capture and every SPI packet with a running counter, no gap; 5 M samples over Wi-Fi at 10 and 20 MHz in 5–6 s, at 1 MHz in 11–16 s (the capture itself takes 5 s there), over USB in 1.3–1.7 s
+- First USB connection after plugging in: opening the COM port restarts the board; the app now repeats the ID request for up to 4 s instead of waiting once for 2 s (before: "No reply" or "Unknown reply to ID request")
 
 ## Open
 Order: interface and USB first, Wi-Fi afterwards.
@@ -41,15 +43,14 @@ Order: interface and USB first, Wi-Fi afterwards.
 2. Ordinary ESP32: the firmware with the new commands builds, but has not been tested on the board again.
 
 **Wi-Fi afterwards**
-3. Compare a long Wi-Fi capture with a connected test signal against USB (so far only open inputs: same picture as over USB).
-4. Running on a power bank, Wi-Fi dialog by hand.
+3. Running on a power bank, Wi-Fi dialog by hand.
 
 **Hardware**
-6. Enclosure: measure the seat height of the ESP32-S3 board in its sockets (expected 8.4 mm), then print.
-7. Manufacture the carrier board.
+4. Enclosure: measure the seat height of the ESP32-S3 board in its sockets (expected 8.4 mm), then print.
+5. Manufacture the carrier board.
 
 **Later**
-8. More decoders (CAN), Quad SPI; check 1-Wire and WS2812 on real hardware.
+6. More decoders (CAN), Quad SPI; check 1-Wire and WS2812 on real hardware.
 
 Done and therefore removed here: comparison with the original ([evidence.md](evidence.md)), installer (`tools/build_installer.ps1`), first tests of the ESP32-S3 over USB and Wi-Fi.
 
