@@ -78,7 +78,7 @@ Written in C# (WPF, .NET 10) in `pc/`, modelled on the well-known open-source lo
 - **Channels:** D0 to D7. Double-click a name to rename it, right-click to hide it or set the trigger.
 - **Files:** own format `.lacap` with channel names and decoders, export as VCD and CSV (signals, one row per change, or the decoded data of all decoders; time in seconds as on the time axis; comma separator and decimal point – in Excel with a comma-decimal locale use *Data → From Text/CSV*).
 - **Language:** English (default) or German, switchable at the top right at any time.
-- **Light or dark:** next to the language, “Light” (default), “Dark” or “System” (follows the Windows setting, also when it changes); Ctrl+Shift+L switches through them. Only the colors change, nothing moves; the title bar and the dialogs follow.
+- **Light or dark:** next to the language, “Dark” (default), “Light” or “System” (follows the Windows setting, also when it changes); Ctrl+Shift+L switches through them. Only the colors change, nothing moves; the title bar and the dialogs follow.
 
 | Key | Action |
 |---|---|

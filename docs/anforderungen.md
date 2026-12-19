@@ -43,7 +43,7 @@ Priorität: **jetzt** = Version 1, **später** = danach.
 | F-ANS-005 | Zwei Cursor mit Zeitdifferenz und Frequenz | Δt und 1/Δt in der Statuszeile | O | jetzt |
 | F-ANS-006 | Flüssig bei 1 Mio. Samples und mehr | Neuzeichnen < 50 ms bei 1M Samples, 16 Kanälen | V | jetzt |
 | F-ANS-007 | Cursorzeiten zusätzlich als Marken im Zeitlineal | Zeit von A und B am Lineal ablesbar | O | jetzt |
-| F-ANS-008 | Helle oder dunkle Oberfläche, auch wie Windows; Umschalten im Betrieb | Alle Teile (Leisten, Ansicht, Listen, Menüs, Dialoge, Titelleiste) passen; nichts verschiebt sich | V | jetzt |
+| F-ANS-008 | Helle oder dunkle Oberfläche (Standard dunkel), auch wie Windows; Umschalten im Betrieb | Alle Teile (Leisten, Ansicht, Listen, Menüs, Dialoge, Titelleiste) passen; nichts verschiebt sich | V | jetzt |
 
 ## Dekoder (DEK)
 
