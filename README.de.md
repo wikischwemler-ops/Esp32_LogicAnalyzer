@@ -68,7 +68,7 @@ Abschalten mit `CONFIG_LA_TESTSIGNAL=n` in `firmware/sdkconfig.defaults.esp32`; 
 | GPIO | 4 | 5 | 6 | 7 | 15 | 16 | 17 | 18 |
 
 - GPIO40 bleibt frei (interner Abtasttakt PCLK).
-- **Testsignale (Entwicklermodus):** I²C auf GPIO1 (SDA) / GPIO2 (SCL), SPI auf GPIO42 (SCLK) / GPIO41 (MOSI) / GPIO39 (CS), ein Takt mit 1 kHz auf GPIO38 und „Hello World, this is packet n“ mit 115200 Baud auf GPIO47. Zum Ansehen mit einem Draht auf einen Kanal legen. D0–D7 werden nie angesteuert. Der Entwicklermodus ist im Gerät gespeichert. In der App über USB fünfmal auf die Gerätezeile unten rechts klicken (oder Strg+Umschalt+D); das Gerät startet neu, danach endet die Zeile mit „· Dev“. Der Erweiterungsbefehl dazu ist `dev 0` / `dev 1` (siehe [Speicherkonzept](docs/konzept-speicher.md), Abschnitt 14).
+- **Testsignale (Entwicklermodus):** I²C auf GPIO1 (SDA) / GPIO2 (SCL), SPI auf GPIO42 (SCLK) / GPIO41 (MOSI) / GPIO39 (CS), ein Takt mit 1 kHz auf GPIO38 und „Hello World, this is packet n“ mit 115200 Baud auf GPIO47. Zum Ansehen mit einem Draht auf einen Kanal legen. D0–D7 werden nie angesteuert. Jeder Eingang hat einen internen Pull-down (etwa 45 kΩ): Ein offener Kanal zeigt eine ruhige Low-Linie statt aufgefangenem Netzbrummen. Der Entwicklermodus ist im Gerät gespeichert. In der App über USB fünfmal auf die Gerätezeile unten rechts klicken (oder Strg+Umschalt+D); das Gerät startet neu, danach endet die Zeile mit „· Dev“. Der Erweiterungsbefehl dazu ist `dev 0` / `dev 1` (siehe [Speicherkonzept](docs/konzept-speicher.md), Abschnitt 14).
 - Buchse „COM“ (UART0, GPIO43/44, 921600 Baud): PulseView über SUMP
 - Buchse „USB“ (USB-Serial-JTAG): Meldungen des ESP32
 - Eingänge nur 3,3 V. Für 5-V-Signale einen 74LVC245 an 3,3 V vorschalten.

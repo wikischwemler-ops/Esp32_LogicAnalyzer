@@ -225,7 +225,7 @@ Still open: Wi-Fi under heavy traffic while copying; ring size 1–5 MB configur
 
 ## 14. Test signals and developer mode (ESP32-S3)
 
-With `CONFIG_LA_TESTSIGNAL` the firmware drives free pins that are not channel inputs. D0–D7 are never driven.
+With `CONFIG_LA_TESTSIGNAL` the firmware drives free pins that are not channel inputs. D0–D7 are never driven; they have an internal pull-down (about 45 kΩ): open on the S3, 0 edges in 2 s, previously 50 Hz hum.
 
 | Signal | GPIO | Content |
 |---|---|---|
