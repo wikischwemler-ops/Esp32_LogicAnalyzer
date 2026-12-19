@@ -73,13 +73,13 @@ const TXT = {
         inT:"Zoom in (+)", outT:"Zoom out (−)", light:"Light", dark:"Dark", themeT:"Light or dark",
         ch:"Channels", allCh:"All", none:"None", chT:"Show or hide (key {0})",
         drop:"Drop the JSON file here", bad:"Not a capture of the ESP32 Logic Analyzer", noData:"No data – open a JSON file (button or drag it here)",
-        help:"Wheel: zoom · Shift+wheel or drag: scroll · Click: cursor A · Shift+click or right click: B · Double-click: measure pulse · Esc: clear",
+        help:"Wheel: zoom · Shift+wheel or drag: scroll · Click: cursor A, next click B · Drag a cursor to move it · Double-click: measure pulse · Esc: clear",
         samples:"samples", high:"high", low:"low", width:"width", period:"period", duty:"duty", trig:"T" },
   de: { open:"Öffnen …", openT:"Andere JSON-Datei dieses Formats öffnen (oder ins Fenster ziehen)", all:"Alles", allT:"Ganze Aufnahme zeigen (Pos1)",
         inT:"Hineinzoomen (+)", outT:"Herauszoomen (−)", light:"Hell", dark:"Dunkel", themeT:"Hell oder dunkel",
         ch:"Kanäle", allCh:"Alle", none:"Keine", chT:"Zeigen oder ausblenden (Taste {0})",
         drop:"JSON-Datei hier ablegen", bad:"Keine Aufnahme des ESP32 Logic Analyzer", noData:"Keine Daten – JSON-Datei öffnen (Knopf oder hierher ziehen)",
-        help:"Mausrad: Zoom · Umschalt+Rad oder Ziehen: scrollen · Klick: Cursor A · Umschalt+Klick oder Rechtsklick: B · Doppelklick: Puls messen · Esc: löschen",
+        help:"Mausrad: Zoom · Umschalt+Rad oder Ziehen: scrollen · Klick: Cursor A, nächster Klick B · Cursor lässt sich ziehen · Doppelklick: Puls messen · Esc: löschen",
         samples:"Samples", high:"High", low:"Low", width:"Breite", period:"Periode", duty:"Tastgrad", trig:"T" }
 };
 const COLORS = {
@@ -93,6 +93,7 @@ const NAME_W = 110, RULER_H = 28, LANE_H = 44, SIG_H = 24, ANN_H = 20, SNAP_PX =
 const $ = id => document.getElementById(id);
 const cv = $("cv"), ctx = cv.getContext("2d"), wrap = $("wrap"), hs = $("hs");
 let D = null, T = TXT.en, lanes = [], view = { start: 0, spp: 1 }, cur = { a: null, b: null }, mouse = null, drag = null;
+let nextCursor = "a"; // ein Klick setzt abwechselnd A und B
 
 function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
 function theme() { return document.documentElement.dataset.theme === "light" ? "light" : "dark"; }
@@ -124,7 +125,7 @@ function load(d) {
       const c = D.channels.find(c => c.index === ch);
       if (c) c.ann.push(lane); else (D.loose = D.loose || []).push(lane);
     });
-  cur = { a: null, b: null };
+  cur = { a: null, b: null }; nextCursor = "a";
   texts(); chips(); fit(); layout();
 }
 
@@ -367,14 +368,17 @@ window.addEventListener("mousemove", ev => {
 });
 window.addEventListener("mouseup", ev => {
   if (!drag) return; const p = pos(ev);
-  if (!drag.moved && !drag.cursor) cur[drag.shift ? "b" : "a"] = snap(p.x, p.y);
+  if (!drag.moved && !drag.cursor) {
+    const k = drag.shift ? "b" : nextCursor; // Umschalt+Klick: immer B
+    cur[k] = snap(p.x, p.y); nextCursor = k === "a" ? "b" : "a";
+  }
   drag = null; draw();
 });
 cv.addEventListener("mouseleave", () => { if (!drag) { mouse = null; draw(); } });
-cv.addEventListener("contextmenu", ev => { ev.preventDefault(); if (!D) return; const p = pos(ev); if (p.x > NAME_W) { cur.b = snap(p.x, p.y); draw(); } });
+cv.addEventListener("contextmenu", ev => { ev.preventDefault(); if (!D) return; const p = pos(ev); if (p.x > NAME_W) { cur.b = snap(p.x, p.y); nextCursor = "a"; draw(); } });
 cv.addEventListener("dblclick", ev => {
   if (!D) return; const p = pos(ev), L = laneAt(p.y); if (!L || L.kind !== "ch") return;
-  const r = pulse(L.c, sOf(p.x)); if (r.prev !== null && r.next !== null) { cur.a = r.prev; cur.b = r.next; draw(); }
+  const r = pulse(L.c, sOf(p.x)); if (r.prev !== null && r.next !== null) { cur.a = r.prev; cur.b = r.next; nextCursor = "a"; draw(); }
 });
 cv.addEventListener("wheel", ev => {
   if (!D) return; ev.preventDefault(); const p = pos(ev);
@@ -392,7 +396,7 @@ window.addEventListener("keydown", ev => {
   else if (k === "ArrowRight") { view.start += page / 10; clampView(); syncScroll(); draw(); }
   else if (k === "PageUp") { view.start -= page; clampView(); syncScroll(); draw(); }
   else if (k === "PageDown") { view.start += page; clampView(); syncScroll(); draw(); }
-  else if (k === "Escape") { cur = { a: null, b: null }; draw(); }
+  else if (k === "Escape") { cur = { a: null, b: null }; nextCursor = "a"; draw(); }
   else if ((k === "a" || k === "b") && mouse) { cur[k] = snap(mouse.x, mouse.y); draw(); }
   else if (/^[0-9]$/.test(k)) { const c = D.channels[+k]; if (c) { c.visible = !c.visible; chips(); layout(); } }
   else return;
