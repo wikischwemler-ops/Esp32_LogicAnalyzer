@@ -1,7 +1,8 @@
 // Testsignale zum Prüfen mit Drahtbrücke auf einen Analysatoreingang (dauernd aktiv, CONFIG_LA_TESTSIGNAL):
 //   UART  UART1 TX, 115200 8N1: alle 500 ms "Hello World, this is packet n" (n = 0–9, für den Text-Trigger)
 //   PWM   LEDC, 1 kHz, 50 %  (la_testsig_pwm ändert die Frequenz für Prüfaufnahmen)
-//   I2C   100 kHz, alle 50 ms Schreiben an Adresse 0x3C: 0x00, Zähler (kein Empfänger → NACK)
+//   I2C   100 kHz, alle 50 ms Schreiben an Adresse 0x3C: 0x00, Zähler; per GPIO erzeugt, ACK nachgebildet
+//         (der I2C-Treiber blieb ohne Empfänger nach dem ersten NACK mit ESP_ERR_INVALID_STATE stehen)
 //   SPI   1 MHz, Modus 0, alle 50 ms 4 Byte A5 5A Zähler ~Zähler, CS aktiv low
 // Nur im Entwicklermodus: dauerhaft im ESP gespeichert (NVS "la_dev"/"on"), Befehl "dev 0|1" (danach Neustart).
 // Ohne gespeicherten Wert gilt CONFIG_LA_DEV_MODE_DEFAULT.
@@ -21,7 +22,7 @@
 #ifdef CONFIG_LA_TESTSIGNAL
 #if CONFIG_LA_TEST_I2C_SDA_PIN >= 0 && CONFIG_LA_TEST_I2C_SCL_PIN >= 0
 #define TS_I2C 1
-#include "driver/i2c_master.h"
+#include "esp_rom_sys.h"
 #endif
 #if CONFIG_LA_TEST_SPI_CLK_PIN >= 0 && CONFIG_LA_TEST_SPI_MOSI_PIN >= 0
 #define TS_SPI 1
@@ -34,6 +35,39 @@
 
 static int pwm_hz = 0;
 static volatile int ts_stage, ts_loops, ts_i2c_err, ts_spi_err; // Zustand für "dev" (Fehlersuche)
+
+#ifdef TS_I2C
+// I2C-Schreibzugriff per GPIO (Gegentakt), 100 kHz: Start, Adresse+W, Bytes je mit ACK (SDA low im 9. Takt), Stopp.
+// Die Pausen dürfen sich durch Unterbrechungen dehnen: I2C ist getaktet, der Dekoder liest bei steigendem SCL.
+#define TS_SDA CONFIG_LA_TEST_I2C_SDA_PIN
+#define TS_SCL CONFIG_LA_TEST_I2C_SCL_PIN
+static void ts_i2c_bit(int v)
+{
+    gpio_set_level(TS_SDA, v);
+    esp_rom_delay_us(5);
+    gpio_set_level(TS_SCL, 1);
+    esp_rom_delay_us(5);
+    gpio_set_level(TS_SCL, 0);
+}
+static void ts_i2c_write(uint8_t addr7, const uint8_t *data, int n)
+{
+    gpio_set_level(TS_SDA, 0); // Start: SDA fällt bei hohem SCL
+    esp_rom_delay_us(5);
+    gpio_set_level(TS_SCL, 0);
+    for (int k = -1; k < n; k++)
+    {
+        uint8_t b = k < 0 ? (uint8_t)(addr7 << 1) : data[k];
+        for (int i = 7; i >= 0; i--)
+            ts_i2c_bit((b >> i) & 1);
+        ts_i2c_bit(0); // ACK
+    }
+    gpio_set_level(TS_SDA, 0); // Stopp: SDA steigt bei hohem SCL
+    esp_rom_delay_us(5);
+    gpio_set_level(TS_SCL, 1);
+    esp_rom_delay_us(5);
+    gpio_set_level(TS_SDA, 1);
+}
+#endif
 
 void la_testsig_status(int *v)
 {
@@ -91,20 +125,10 @@ static void testsig_task(void *arg)
 #endif
     ts_stage = 1;
 #ifdef TS_I2C
-    i2c_master_bus_handle_t bus = NULL;
-    i2c_master_dev_handle_t dev = NULL;
-    i2c_master_bus_config_t bc = {.i2c_port = -1, .sda_io_num = CONFIG_LA_TEST_I2C_SDA_PIN, .scl_io_num = CONFIG_LA_TEST_I2C_SCL_PIN,
-                                  .clk_source = I2C_CLK_SRC_DEFAULT, .glitch_ignore_cnt = 7, .flags.enable_internal_pullup = true};
-    i2c_device_config_t dc = {.dev_addr_length = I2C_ADDR_BIT_LEN_7, .device_address = 0x3C, .scl_speed_hz = 100000};
-    esp_log_level_set("i2c.master", ESP_LOG_NONE); // ohne Empfänger kommt jedes Mal NACK: nicht ins Protokoll
-    if (i2c_new_master_bus(&bc, &bus) == ESP_OK && i2c_master_bus_add_device(bus, &dc, &dev) == ESP_OK)
-    {
-        gpio_set_direction(CONFIG_LA_TEST_I2C_SDA_PIN, GPIO_MODE_INPUT_OUTPUT); // Gegentakt: steile Flanken auch gegen 100 kΩ am Eingang
-        gpio_set_direction(CONFIG_LA_TEST_I2C_SCL_PIN, GPIO_MODE_INPUT_OUTPUT);
-    }
-    else
-        dev = NULL;
-    ts_i2c_err = dev ? 0 : -1;
+    gpio_config_t io = {.pin_bit_mask = (1ULL << TS_SDA) | (1ULL << TS_SCL), .mode = GPIO_MODE_OUTPUT};
+    ts_i2c_err = gpio_config(&io) == ESP_OK ? 0 : -1; // Gegentakt: steile Flanken auch gegen 100 kΩ am Eingang
+    gpio_set_level(TS_SDA, 1); // Ruhe: beide High
+    gpio_set_level(TS_SCL, 1);
 #endif
     ts_stage = 2;
 #ifdef TS_SPI
@@ -123,13 +147,11 @@ static void testsig_task(void *arg)
     for (int tick = 0;; tick++)
     {
 #ifdef TS_I2C
-        if (dev)
+        if (ts_i2c_err == 0)
         {
             uint8_t b[2] = {0x00, cnt};
             ts_stage = 4;
-            esp_err_t e = i2c_master_transmit(dev, b, sizeof(b), 20);
-            if (e != ESP_OK && e != ESP_ERR_INVALID_RESPONSE && e != ESP_ERR_INVALID_STATE)
-                ts_i2c_err = e;
+            ts_i2c_write(0x3C, b, sizeof(b));
         }
 #endif
 #ifdef TS_SPI
