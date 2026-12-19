@@ -10,7 +10,7 @@ Turn an ESP32 into a logic analyzer: a Windows app that captures 8 digital signa
 ## Download and first steps
 1. Download the installer `Esp32LogicAnalyzer-Setup-<version>.exe` from the [latest release](https://github.com/wikischwemler-ops/Esp32_LogicAnalyzer/releases/latest) (Windows x64, no administrator rights, no .NET installation needed). The installer is not code-signed, so Windows SmartScreen may show a warning.
 2. No hardware at hand? Choose “Demo” as the device and press **▶ Start**.
-3. For real signals, flash the firmware onto an ESP32 (see [Build the firmware](#build-the-firmware-windows-powershell)), connect it over USB and press **▶ Start**. The app finds the board by itself.
+3. For real signals, flash the firmware onto an ESP32 (see [Build the firmware](#build-the-firmware-windows-powershell)), connect it over USB and press **▶ Start**. The app finds the board by itself. Later firmware updates come with the installer and are written from the app (**Update ▾**).
 
 > **3.3 V only:** the inputs of the ESP32 and ESP32-S3 do not tolerate 5 V. For 5 V signals, put a 74LVC245 powered from 3.3 V in front.
 
