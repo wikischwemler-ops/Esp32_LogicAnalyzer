@@ -9,9 +9,66 @@ public sealed class I2cDecoder : Decoder
     public override DecoderOption[] Options { get; } =
     [
         new("addr", "Adressformat", "7 Bit", ["7 Bit", "8 Bit"]),
+        RowsChoice,
     ];
     public override string[] Rows { get; } = ["I²C"];
     public override string[] RowChannels { get; } = ["sda"];
+    public override string[] BitRows => [Tr("Bits")];
+    public override string[] BitRowChannels => ["sda"];
+    public override string[] TransferRows => [Tr("Übertragung")];
+    public override string[] TransferRowChannels => ["sda"];
+
+    /// <summary>
+    /// Bits: SDA an jeder steigenden SCL-Flanke eines Bytes (MSB zuerst). Übertragung: Start bis Stopp,
+    /// Adresse und Datenbytes zusammen, z. B. „0x3C W: 00 AF“.
+    /// </summary>
+    public override List<Annotation> DecodeExtras(Capture c, IReadOnlyDictionary<string, int> channels,
+        IReadOnlyDictionary<string, string> options, IReadOnlyList<Annotation> data)
+    {
+        int scl = Ch(channels, "scl"), sda = Ch(channels, "sda");
+        var e = c.Edges(scl);
+        var result = new List<Annotation>();
+        foreach (var a in data.Where(a => a.Kind is AnnotationKind.Data or AnnotationKind.Address))
+        {
+            var rises = new List<int>();
+            for (int k = Capture.FirstEdgeAtOrAfter(e, a.Start); k < e.Length && e[k] < a.End; k++)
+                if (c.Bit(scl, e[k])) rises.Add(e[k]);
+            if (rises.Count == 0) continue;
+            long half = rises.Count > 1 ? Math.Max(1, (rises[^1] - rises[0]) / (rises.Count - 1) / 2) : 1;
+            for (int b = 0; b < rises.Count; b++)
+            {
+                // letztes Bit der Adresse: Lesen/Schreiben
+                string t = c.Bit(sda, rises[b]) ? "1" : "0";
+                var kind = a.Kind == AnnotationKind.Address && b == 7 ? AnnotationKind.Control : AnnotationKind.Data;
+                result.Add(new Annotation(Math.Max(a.Start, rises[b] - half), rises[b] + half, kind == AnnotationKind.Control ? (t == "1" ? "R" : "W") : t, 0, kind));
+            }
+        }
+        // Übertragungen: von S/Sr bis zum nächsten Sr/P
+        long start = -1;
+        var parts = new List<string>();
+        bool nack = false;
+        void Close(long end)
+        {
+            if (start >= 0 && parts.Count > 0)
+                result.Add(new Annotation(start, end, parts[0] + (parts.Count > 1 ? ": " + string.Join(" ", parts.Skip(1)) : "") + (nack ? " NACK" : ""), 1,
+                    nack ? AnnotationKind.Error : AnnotationKind.Data));
+            start = -1; parts.Clear(); nack = false;
+        }
+        foreach (var a in data)
+        {
+            if (a.Kind == AnnotationKind.Control)
+            {
+                Close(a.Start);
+                if (a.Text != "P") start = a.Start;
+            }
+            else if (start < 0) continue;
+            else if (a.Kind == AnnotationKind.Address) parts.Add(a.Text);
+            else if (a.Text == "NACK") nack = true;
+            else if (a.Kind == AnnotationKind.Data) parts.Add(a.Text.Split(' ')[^1].Replace("0x", ""));
+        }
+        if (data.Count > 0) Close(data[^1].End);
+        return result;
+    }
 
     public override bool SupportsAutoChannel => true;
 

@@ -16,9 +16,58 @@ public sealed class UartDecoder : Decoder
         new("stop", "Stoppbits", "1", ["1", "1.5", "2"]),
         new("idle", "Ruhepegel", "high", ["high", "low"]),
         new("format", "Anzeige", "hex+ascii", ["hex+ascii", "hex", "ascii", "dez"]),
+        RowsChoice,
     ];
     public override string[] Rows { get; } = ["RX"];
     public override string[] RowChannels { get; } = ["rx"];
+    public override string[] BitRows => [Tr("Bits")];
+    public override string[] BitRowChannels => ["rx"];
+    public override string[] TransferRows => [Tr("Übertragung")];
+    public override string[] TransferRowChannels => ["rx"];
+
+    /// <summary>
+    /// Bits: Start, Datenbits (LSB zuerst, so wie sie auf der Leitung kommen), Parität, Stopp.
+    /// Übertragung: Zeichen ohne Pause dazwischen (Pause länger als zwei Zeichen trennt).
+    /// </summary>
+    public override List<Annotation> DecodeExtras(Capture c, IReadOnlyDictionary<string, int> channels,
+        IReadOnlyDictionary<string, string> options, IReadOnlyList<Annotation> data)
+    {
+        int ch = Ch(channels, "rx");
+        int bits = int.Parse(Opt(options, "bits"), CultureInfo.InvariantCulture);
+        int parityBits = Opt(options, "parity") == "keine" ? 0 : 1;
+        double stop = double.Parse(Opt(options, "stop"), CultureInfo.InvariantCulture);
+        bool idleHigh = Opt(options, "idle") == "high";
+        double slots = 1 + bits + parityBits + stop;
+        var result = new List<Annotation>();
+        foreach (var a in data)
+        {
+            double bit = (a.End - a.Start) / slots;
+            long At(double k) => a.Start + (long)Math.Round(k * bit);
+            bool One(double k) => c.Bit(ch, (int)Math.Min(At(k), c.Length - 1)) == idleHigh;
+            result.Add(new Annotation(At(0), At(1), "Start", 0, AnnotationKind.Control));
+            for (int i = 0; i < bits; i++)
+                result.Add(new Annotation(At(1 + i), At(2 + i), One(1.5 + i) ? "1" : "0", 0));
+            if (parityBits == 1)
+                result.Add(new Annotation(At(1 + bits), At(2 + bits), "P" + (One(1.5 + bits) ? "1" : "0"), 0, AnnotationKind.Address));
+            result.Add(new Annotation(At(1 + bits + parityBits), a.End, "Stop", 0,
+                One(1.5 + bits + parityBits) ? AnnotationKind.Control : AnnotationKind.Error));
+        }
+        double frame = data.Count > 0 ? data.Min(a => a.End - a.Start) : 0;
+        foreach (var g in Group(data, 2 * frame))
+            result.Add(new Annotation(g[0].Start, g[^1].End, TransferText(g), 1));
+        return result;
+    }
+
+    /// <summary>Text einer Übertragung: lesbarer Text in Anführungszeichen, sonst Hex-Bytes.</summary>
+    internal static string TransferText(IReadOnlyList<Annotation> g)
+    {
+        string body;
+        if (g.All(a => a.Value is >= 0x20 and < 0x7F or 0x0D or 0x0A or 0x09))
+            body = "\"" + string.Concat(g.Select(a => a.Value switch { 0x0D => "\\r", 0x0A => "\\n", 0x09 => "\\t", _ => ((char)a.Value).ToString() })) + "\"";
+        else
+            body = string.Join(" ", g.Select(a => a.Value >= 0 ? a.Value.ToString("X2") : "??"));
+        return $"{body} ({g.Count} B)";
+    }
 
     public override List<Annotation> Decode(Capture c, IReadOnlyDictionary<string, int> channels, IReadOnlyDictionary<string, string> options)
     {

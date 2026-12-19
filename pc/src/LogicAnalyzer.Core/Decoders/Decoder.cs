@@ -73,6 +73,44 @@ public abstract class Decoder
     /// <summary>Kurzinfo zur Zeile, z. B. erkannte Baudrate.</summary>
     public virtual string Summary(Capture c, IReadOnlyDictionary<string, int> channels, IReadOnlyDictionary<string, string> options) => "";
 
+    // ---------- Zusatzzeilen (F-DEK-007): Einzelbits und ganze Übertragungen, je Dekoder über die Option „Zeilen“ ----------
+
+    public const string RowsOption = "rows";
+    public static readonly string[] RowChoices = ["Daten", "Daten + Bits", "Daten + Übertragung", "alle"];
+    protected static DecoderOption RowsChoice => new(RowsOption, "Zeilen", "Daten", RowChoices);
+
+    /// <summary>Namen der Bitzeilen (übersetzt), z. B. „MOSI Bits“.</summary>
+    public virtual string[] BitRows => [];
+    public virtual string[] BitRowChannels => [];
+    /// <summary>Namen der Übertragungszeilen (übersetzt), z. B. „MOSI Übertragung“.</summary>
+    public virtual string[] TransferRows => [];
+    public virtual string[] TransferRowChannels => [];
+
+    /// <summary>
+    /// Bits und Übertragungen zu den fertig dekodierten Daten. Row zählt hier für sich: erst die Bitzeilen (0 …),
+    /// dahinter die Übertragungszeilen. Value bleibt -1 (keine Zeichen zum Markieren oder Übernehmen).
+    /// </summary>
+    public virtual List<Annotation> DecodeExtras(Capture c, IReadOnlyDictionary<string, int> channels,
+        IReadOnlyDictionary<string, string> options, IReadOnlyList<Annotation> data) => [];
+
+    /// <summary>Datenwörter zu Übertragungen zusammenfassen: neu ab einer Pause über <paramref name="maxGap"/> Samples oder an einer Grenze.</summary>
+    protected static List<List<Annotation>> Group(IEnumerable<Annotation> words, double maxGap, int[]? bounds = null)
+    {
+        var groups = new List<List<Annotation>>();
+        foreach (var a in words.OrderBy(a => a.Start))
+        {
+            var g = groups.Count > 0 ? groups[^1] : null;
+            bool cut = g == null || a.Start - g[^1].End > maxGap;
+            if (!cut && bounds != null)
+            {
+                int k = Capture.FirstEdgeAtOrAfter(bounds, g![^1].End);
+                cut = k < bounds.Length && bounds[k] <= a.Start;
+            }
+            if (cut) groups.Add([a]); else g!.Add(a);
+        }
+        return groups;
+    }
+
     /// <param name="channels">Zuordnung Schlüssel → Kanalnummer; optionale Kanäle fehlen oder sind -1.</param>
     public abstract List<Annotation> Decode(Capture c, IReadOnlyDictionary<string, int> channels, IReadOnlyDictionary<string, string> options);
 
@@ -123,13 +161,50 @@ public sealed class DecoderInstance(Decoder decoder)
     /// <summary>Ist mindestens ein Kanal auf „Auto“?</summary>
     public bool IsAuto => Channels.ContainsValue(AutoChannel);
     public List<Annotation> Result { get; private set; } = [];
+    /// <summary>Bits und Übertragungen (Row ab Decoder.Rows.Length, wie in <see cref="RowNames"/>), nach Start sortiert.</summary>
+    public List<Annotation> Extra { get; private set; } = [];
     public string? Error { get; private set; }
+
+    private string RowsSetting => Options.TryGetValue(Decoder.RowsOption, out var v) ? v : "Daten";
+    public bool ShowBits => RowsSetting is "Daten + Bits" or "alle";
+    public bool ShowTransfers => RowsSetting is "Daten + Übertragung" or "alle";
+    /// <summary>Sind Bit- oder Übertragungszeilen eingeschaltet? Dann steht der Dekoder als Block unter den Signalen.</summary>
+    public bool HasExtraRows => ShowBits && Decoder.BitRows.Length > 0 || ShowTransfers && Decoder.TransferRows.Length > 0;
+
+    /// <summary>Alle Zeilen, die gezeigt werden: Daten, dann Bits, dann Übertragungen.</summary>
+    public string[] RowNames => [.. Decoder.Rows, .. ShowBits ? Decoder.BitRows : [], .. ShowTransfers ? Decoder.TransferRows : []];
+    private string[] RowChannelKeys => [.. Decoder.RowChannels, .. ShowBits ? Decoder.BitRowChannels : [], .. ShowTransfers ? Decoder.TransferRowChannels : []];
+
+    /// <summary>Ergebnisse der Zeile: Daten aus <see cref="Result"/>, Zusatzzeilen aus <see cref="Extra"/>.</summary>
+    public List<Annotation> ListFor(int row) => row < Decoder.Rows.Length ? Result : Extra;
 
     /// <summary>Kanal, unter dessen Signal die Ergebniszeile gehört, oder -1 (nicht belegt bzw. noch nicht gefunden).</summary>
     public int RowChannel(int row)
     {
         var map = Effective.Count > 0 ? Effective : Channels;
-        return map.TryGetValue(Decoder.RowChannels[row], out var v) && v >= 0 ? v : -1;
+        var keys = RowChannelKeys;
+        return row < keys.Length && map.TryGetValue(keys[row], out var v) && v >= 0 ? v : -1;
+    }
+
+    /// <summary>Zusatzzeilen zu den Daten berechnen und auf die gezeigten Zeilen umnummerieren.</summary>
+    private void MakeExtras(Capture capture, IReadOnlyDictionary<string, int> map)
+    {
+        Extra = [];
+        if (!HasExtraRows || Result.Count == 0) return;
+        try
+        {
+            int nb = Decoder.BitRows.Length, baseRows = Decoder.Rows.Length;
+            var list = new List<Annotation>();
+            foreach (var a in Decoder.DecodeExtras(capture, map, Options, Result))
+            {
+                int row = a.Row < nb ? (ShowBits ? baseRows + a.Row : -1)
+                                     : (ShowTransfers ? baseRows + (ShowBits ? nb : 0) + a.Row - nb : -1);
+                if (row >= 0) list.Add(a with { Row = row });
+            }
+            list.Sort((x, y) => x.Start.CompareTo(y.Start));
+            Extra = list;
+        }
+        catch { Extra = []; }
     }
 
     public string Title
@@ -202,6 +277,7 @@ public sealed class DecoderInstance(Decoder decoder)
             if (r.Count == 0 || r.Count(a => a.Kind == AnnotationKind.Error) * 2 > r.Count) return false;
             Result = r;
             Summary = Decoder.Summary(capture, map, Options);
+            MakeExtras(capture, map);
             return true;
         }
         catch { return false; }
@@ -223,6 +299,7 @@ public sealed class DecoderInstance(Decoder decoder)
                 {
                     // schon einmal gefunden, in dieser Aufnahme aber nichts: Pins behalten, Zeile bleibt leer
                     Result = Decoder.Decode(capture, Effective, Options);
+                    MakeExtras(capture, Effective);
                     return;
                 }
                 if (found == null) throw new InvalidOperationException(TrF($"Kein {Decoder.Name}-Signal in dieser Aufnahme"));
@@ -236,10 +313,12 @@ public sealed class DecoderInstance(Decoder decoder)
             Result = Decoder.Decode(capture, map, Options);
             Summary = Decoder.Summary(capture, map, Options);
             Error = null;
+            MakeExtras(capture, map);
         }
         catch (Exception e)
         {
             Result = [];
+            Extra = [];
             Summary = "";
             Effective = new();
             Error = e.Message;

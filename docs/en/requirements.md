@@ -53,7 +53,7 @@ Priority: **now** = version 1, **later** = afterwards.
 | F-DEK-004 | SPI: CLK, MOSI, MISO, CS (optional), mode 0–3, MSB/LSB first | Test decodes MOSI and MISO bytes | O | now |
 | F-DEK-005 | More decoders (1-Wire, CAN, WS2812 …) | – | D | later |
 | F-DEK-006 | Suggest channels by name when adding a decoder (e.g. “SCK” → CLK, “UART TX” → RX, “CS” → CS) | Demo: all three decoders assigned correctly without rework | O | now |
-| F-DEK-007 | Additional decoder rows for single bits and whole transfers (e.g. SPI “FF EF 40” per CS frame), start/stop/ACK as separate marks | Bit row shows 8 bits per byte | O | later |
+| F-DEK-007 | Additional decoder rows for single bits and whole transfers (e.g. SPI “FF EF 40” per CS frame), start/stop/ACK as separate marks | Bit row shows 8 bits per byte | O | now |
 
 ## Files (DAT)
 

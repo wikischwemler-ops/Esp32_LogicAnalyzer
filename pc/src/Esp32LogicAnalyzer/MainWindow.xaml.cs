@@ -1169,6 +1169,10 @@ public partial class MainWindow : Window
     private HashSet<int> DecoderChannels() =>
         new(_decoders.Where(d => d.Error == null).SelectMany(d => d.Effective.Values).Where(v => v >= 0));
 
+    /// <summary>Startoption --show: nur diese Kanäle zeigen, z. B. „3,4,5,6“.</summary>
+    public void ShowChannels(string list) =>
+        ShowOnly(list.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(int.Parse).ToArray());
+
     /// <summary>Nur die genannten Kanäle zeigen, alle anderen ausblenden.</summary>
     private void ShowOnly(IReadOnlyCollection<int> keep)
     {
@@ -1274,6 +1278,14 @@ public partial class MainWindow : Window
         SetCapture(DemoDevice.Generate(100_000, 10e6), keepNames: true);
         DetectProtocols(quiet: true); // Pins, Baudrate und SPI-Modus findet die App selbst
         Status(Tr("Demo-Sitzung geladen") + DecoderStatus());
+    }
+
+    /// <summary>Startoption --rows: Zeilen aller Dekoder („Daten“, „Daten + Bits“, „Daten + Übertragung“, „alle“).</summary>
+    public void SetDecoderRows(string rows)
+    {
+        foreach (var d in _decoders) d.Options[LogicAnalyzer.Core.Decoders.Decoder.RowsOption] = rows;
+        RunDecoders();
+        View.Refresh();
     }
 
     public void ShowSeconds(double from, double to)

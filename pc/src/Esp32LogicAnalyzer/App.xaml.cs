@@ -60,6 +60,8 @@ public partial class App : Application
             else if (a[i] == "--holdoff" && i + 1 < a.Length) w.SetHoldoff(Num(a[++i]));
             else if (a[i] == "--mode" && i + 1 < a.Length) w.SetMode(a[++i]);
             else if (a[i] == "--theme" && i + 1 < a.Length) w.SetTheme(a[++i]);
+            else if (a[i] == "--rows" && i + 1 < a.Length) w.SetDecoderRows(a[++i]);
+            else if (a[i] == "--show" && i + 1 < a.Length) w.ShowChannels(a[++i]);
             else if (a[i] == "--select" && i + 2 < a.Length) select = (Num(a[++i]), Num(a[++i]));
             else if (a[i] == "--snapshot" && i + 1 < a.Length) snapshot = a[++i];
             else if (a[i] == "--wait" && i + 1 < a.Length) wait = Num(a[++i]);
