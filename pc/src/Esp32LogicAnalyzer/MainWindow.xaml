@@ -306,6 +306,10 @@
         <Border DockPanel.Dock="Bottom" Background="{DynamicResource StatusBg}" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="10,5">
             <DockPanel>
                 <TextBlock x:Name="CursorText" DockPanel.Dock="Right" Foreground="{DynamicResource Ink}" FontFamily="Consolas"/>
+                <!-- neue Version auf GitHub: erscheint einmal nach dem Start, Klick oder Strg+U installiert -->
+                <TextBlock x:Name="UpdateText" DockPanel.Dock="Right" Margin="0,0,16,0" Visibility="Collapsed" Cursor="Hand"
+                           Foreground="{DynamicResource AccentInk}" FontWeight="SemiBold" TextDecorations="Underline"
+                           MouseLeftButtonUp="UpdateText_MouseLeftButtonUp"/>
                 <TextBlock x:Name="DeviceInfoText" DockPanel.Dock="Right" Foreground="{DynamicResource InkStatus}" Margin="0,0,16,0"
                            MouseLeftButtonUp="DeviceInfoText_MouseLeftButtonUp"
                            ToolTip="Name, Seriennummer und Firmware-Version des verbundenen ESP32"/>
