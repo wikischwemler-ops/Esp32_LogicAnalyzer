@@ -99,7 +99,10 @@ public partial class MainWindow : Window
         TriggerText.LostKeyboardFocus += (_, _) => ApplyTriggerText();
         TriggerText.PreviewKeyDown += (_, e) => { if (e.Key == Key.Enter) { ApplyTriggerText(); e.Handled = true; } };
         // Autoscale holt die ganze Aufnahme samt Triggerlinie sofort zurück, nicht erst mit der nächsten
-        AutoscaleToggle.Checked += (_, _) => { CenterTrigger(); View.ZoomActivity(); };
+        // Autoscale wirkt sofort: auch eine zu grob abgetastete Aufnahme stellt gleich die Zeitbasis um
+        AutoscaleToggle.Checked += (_, _) => { _minRate = 0; CenterTrigger(); if (_capture != null && _runCts != null) RaiseRate(_capture); View.ZoomActivity(); };
+        // neue Lage (anderer Speicher, anderer Trigger): die gelernte Mindestrate gilt nicht mehr
+        TriggerBox.SelectionChanged += (_, _) => _minRate = 0;
         View.TriggerMoved += (_, f) => MoveTrigger(f);
         View.AutoScaled += (_, perDiv) => AlignTimeBase(perDiv);
         foreach (var box in new[] { TriggerBox, EdgeBox, PositionBox, HoldoffBox, TimeBox, SamplesBox })
@@ -439,6 +442,7 @@ public partial class MainWindow : Window
 
     private void SamplesBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        _minRate = 0;
         if (SamplesBox.SelectedItem != null && TimeBox != null) FillTimes();
     }
 
@@ -467,8 +471,37 @@ public partial class MainWindow : Window
         var steps = TimeBox.Items.Cast<ComboBoxItem>().Select(i => (double)i.Tag).ToList();
         double? want = perDiv < 0 ? steps.Where(t => t > now * 1.01).Cast<double?>().FirstOrDefault()
                                   : steps.Where(t => t >= perDiv * 0.995).Cast<double?>().FirstOrDefault();
+        // länger nur, solange die Abtastrate für das Signal reicht (sonst pendelte es mit RaiseRate hin und her)
+        if (want is double l && l > now && !TimeBase.MeetsRate(l, RateAt, _minRate)) return;
         if (want is double w && Math.Abs(w / now - 1) > 0.01) Select(TimeBox, w);
     }
+
+    /// <summary>
+    /// Kleinste Abtastrate, die Autoscale halten muss: gelernt aus einer zu grob abgetasteten Aufnahme
+    /// (das Vierfache ihrer Rate). 0 = keine Grenze; neu beim Einschalten von Autoscale.
+    /// </summary>
+    private double _minRate;
+
+    /// <summary>
+    /// Autoscale: ein Kanal ist zu grob abgetastet (Pegel nur 1 Sample lang). Grenze merken und Zeit/Feld so weit
+    /// verkleinern, dass der Speicher die nötige Rate erreicht. true, wenn die Zeitbasis umgestellt wurde.
+    /// </summary>
+    private bool RaiseRate(Capture cap)
+    {
+        if (AutoscaleToggle.IsChecked != true || TimeBox.SelectedItem is not ComboBoxItem { Tag: double now }) return false;
+        var steps = TimeBox.Items.Cast<ComboBoxItem>().Select(i => (double)i.Tag).ToList();
+        if (cap.Undersampled(ShownChannels(cap)) != null)
+            _minRate = TimeBase.ReachableFloor(Math.Max(_minRate, cap.SampleRate * 4), steps, RateAt);
+        if (TimeBase.FastEnough(now, steps, RateAt, _minRate) is not double f) return false; // reicht schon oder schneller geht es nicht
+        Select(TimeBox, f);
+        return true;
+    }
+
+    private double RateAt(double perDiv) => Choose(perDiv, Memory)?.Rate ?? 0;
+
+    /// <summary>Kanäle, die geprüft werden: gezeigt und vom Gerät geliefert.</summary>
+    private IEnumerable<int> ShownChannels(Capture cap) =>
+        Enumerable.Range(0, Math.Min(cap.ChannelCount, DeviceChannels)).Where(ch => _visible[ch]);
 
     /// <summary>Weiter herauszoomen als die Aufnahme lang ist: im Lauf eine Stufe länger aufnehmen.</summary>
     private void RecordLonger()
@@ -572,6 +605,7 @@ public partial class MainWindow : Window
                     bool same = round > 1 && !atOnce && _capture != null &&
                                 cap.LooksLike(_capture, Enumerable.Range(0, cap.ChannelCount).Where(ch => _visible[ch]));
                     bool whole = _showWholeNext; _showWholeNext = false;
+                    bool raise = RaiseRate(cap); // vor SetCapture: Autoscale darf dann nicht wieder auf eine zu lange Zeitbasis gehen
                     SetCapture(cap, keepNames: true, fit: View.Capture == null || AutoscaleToggle.IsChecked == true);
                     // die Aufnahme ist schon mit der neuen Einstellung (eine laufende wird bei Änderungen abgebrochen)
                     if (whole && AutoscaleToggle.IsChecked != true) View.ZoomFit();
@@ -579,7 +613,7 @@ public partial class MainWindow : Window
                     if (detect && !_decoders.Any(d => d.Error == null)) DetectProtocols(quiet: true);
                     _filePath = null;
                     UpdateTitle();
-                    Status(TrF($"Aufnahme{(Running ? $" {round}" : "")}: {Units.Count(cap.Length)} Samples mit {Units.Frequency(cap.SampleRate)} = {Units.Time(cap.Duration)}{DecoderStatus()}"));
+                    Status(TrF($"Aufnahme{(Running ? $" {round}" : "")}: {Units.Count(cap.Length)} Samples mit {Units.Frequency(cap.SampleRate)} = {Units.Time(cap.Duration)}{DecoderStatus()}") + (raise ? " · " + TrF($"Autoscale: Abtastrate zu niedrig, Zeit/Feld jetzt {(TimeBox.SelectedItem as ComboBoxItem)?.Content}") : RateStatus(cap)));
                     if (await SearchIfNeeded(dev, ct)) { detect = true; continue; } // Trigger sitzt jetzt auf der Leitung: gleich neu aufnehmen
                     if (!Running) break;
                     // ruhiges Bild: alle 5 s eine Aufnahme
@@ -925,6 +959,9 @@ public partial class MainWindow : Window
     /// <summary>Auto und Normal laufen wie am Oszilloskop dauernd, Einzel nimmt einmal auf.</summary>
     private bool Running => ModeSingle.IsChecked != true;
 
+    /// <summary>Zu grob abgetastet: in der Statuszeile sagen, was zu tun ist (auch ohne Dekoder).</summary>
+    private string RateStatus(Capture cap) => cap.RateWarning(ShownChannels(cap)) is string w ? " · ⚠ " + w : "";
+
     private string DecoderStatus()
     {
         var ok = _decoders.Where(d => d.Error == null && d.Result.Count > 0).Select(d => $"{d.Decoder.Name} ({d.Summary})").ToList();
@@ -984,7 +1021,7 @@ public partial class MainWindow : Window
         return hidden;
     }
 
-    private void Detect_Click(object sender, RoutedEventArgs e) => DetectNow();
+    private void Detect_Click(object sender, RoutedEventArgs e) { _minRate = 0; DetectNow(); }
 
     /// <summary>Erst im Bild suchen; ist dort nichts, am Gerät lauschen (nicht bei geöffneten Dateien).</summary>
     private void DetectNow()

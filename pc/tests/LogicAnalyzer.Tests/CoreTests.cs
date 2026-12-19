@@ -570,6 +570,66 @@ public class DecoderTests
         Assert.Equal(4, d.Result.Count); // Daten unverändert
     }
 
+    [Fact] // SPI 1 MHz mit nur 2 MHz abgetastet: kein „kein Signal“, sondern ein klarer Hinweis auf die Abtastrate
+    public void Zu_niedrige_Abtastrate_wird_gemeldet()
+    {
+        Capture Spi(double rate)
+        {
+            var w = new SignalWriter(new ushort[(int)(rate * 0.002)], rate);
+            // ein Rahmen (Spi() setzt den Takt für die ganze Aufnahme zurück)
+            w.Spi(0, 2, 5, 1, (long)(rate * 100e-6), 1_000_000, [0xA5, 0x5A, 0x07, 0xF8], [0xFF, 0xFF, 0xFF, 0xFF]);
+            return new Capture(w.Samples, rate, 8);
+        }
+        var low = Spi(2e6);
+        Assert.Equal(0, low.Undersampled(Enumerable.Range(0, 8)));
+        Assert.NotNull(low.RateWarning(Enumerable.Range(0, 8)));
+        // ein Dekoder, der nichts findet, nennt statt „kein Signal“ die Abtastrate
+        var d = DecoderInstance.Auto(new I2cDecoder());
+        d.Run(low);
+        Assert.Empty(d.Result);
+        Assert.Contains("2 MHz", d.RateWarning); // Text je nach Sprache
+        Assert.Contains("D0", d.RateWarning);
+        Assert.Contains("8 MHz", d.RateWarning);
+
+        var ok = Spi(10e6);
+        Assert.Null(ok.Undersampled(Enumerable.Range(0, 8)));
+        d.Run(ok);
+        Assert.Null(d.RateWarning); // findet weiter kein I²C, aber ohne Hinweis auf die Rate
+        d = DecoderInstance.Auto(new SpiDecoder());
+        d.Run(ok);
+        Assert.Null(d.RateWarning);
+        Assert.Null(d.Error);
+        Assert.Equal(["0xA5", "0x5A", "0x07", "0xF8"], d.Result.Where(a => a.Row == 0).Select(a => a.Text));
+    }
+
+    [Fact] // Autoscale: 50 ms/div mit 1 M Speicher ergibt 2 MHz; für 8 MHz nötig geht es auf 10 ms/div (10 MHz)
+    public void Autoscale_waehlt_schnell_genug_und_bleibt_dort()
+    {
+        double[] steps = [1e-6, 5e-6, 1e-5, 1e-4, 1e-3, 5e-3, 1e-2, 5e-2, 1e-1];
+        double[] rates = [2e6, 5e6, 10e6, 20e6, 40e6];
+        double RateAt(double perDiv) => TimeBase.Choose(perDiv, 1_000_000, rates)?.Rate ?? 0;
+        Assert.Equal(2e6, RateAt(5e-2));
+        Assert.Equal(1e-2, TimeBase.FastEnough(5e-2, steps, RateAt, 8e6)); // längste Stufe, die reicht
+        Assert.Null(TimeBase.FastEnough(1e-2, steps, RateAt, 8e6)); // reicht schon
+        // länger nur, solange die Rate reicht: kein Pendeln zurück auf 50 ms/div
+        Assert.False(TimeBase.MeetsRate(5e-2, RateAt, 8e6));
+        Assert.True(TimeBase.MeetsRate(5e-2, RateAt, 0)); // ohne Grenze frei
+        // unerreichbare Grenze (80 MHz) wird auf das Mögliche gekappt und sperrt nicht alles
+        double floor = TimeBase.ReachableFloor(80e6, steps, RateAt);
+        Assert.Equal(40e6, floor);
+        Assert.Equal(1e-3, TimeBase.FastEnough(5e-2, steps, RateAt, floor));
+    }
+
+    [Fact] // ein einzelner kurzer Störpuls oder ein langsames Signal ist kein Grund zur Warnung
+    public void Abtastrate_Warnung_nur_bei_vielen_kurzen_Pegeln()
+    {
+        var w = new SignalWriter(new ushort[20000], 1e6);
+        w.Uart(0, 100, 115200, System.Text.Encoding.ASCII.GetBytes("Hello World"));
+        var c = new Capture(w.Samples, 1e6, 8);
+        Assert.Null(c.Undersampled(Enumerable.Range(0, 8)));
+        Assert.Null(c.RateWarning(Enumerable.Range(0, 8)));
+    }
+
     [Fact] // F-DEK-007
     public void Uart_zeigt_Bits_und_Uebertragung()
     {
