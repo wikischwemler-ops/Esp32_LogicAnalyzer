@@ -4,10 +4,10 @@ Windows-Oberfläche für den Logic Analyzer auf dem ESP32 oder ESP32-S3.
 
 - Aufnehmen über USB (COM-Port, SUMP) oder WLAN (Websocket)
 - Kurvenansicht mit Zoom, Verschieben und zwei Messcursorn
-- Dekoder für UART, I²C und SPI
+- Dekoder für UART, I²C, SPI, 1-Wire und WS2812
 - Trigger auf eine Flanke oder eine Zeichenfolge (Text oder Hex), Hold-off wie am Oszilloskop
 - ESP32-S3: Tief-Modus bis 5 Mio. Samples, Auslesen auf Abruf
-- Aufnahmen speichern (.lacap), als VCD oder CSV exportieren
+- Aufnahmen speichern (.lacap), sigrok-Dateien (.sr) öffnen und speichern, als VCD, CSV oder HTML exportieren
 - Helle oder dunkle Oberfläche (Standard dunkel), Deutsch oder Englisch
 - Demo-Gerät zum Ausprobieren ohne Hardware
 

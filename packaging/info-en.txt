@@ -4,10 +4,10 @@ Windows interface for the logic analyzer on the ESP32 or ESP32-S3.
 
 - Capture over USB (COM port, SUMP) or Wi-Fi (websocket)
 - Waveform view with zoom, panning and two measuring cursors
-- Decoders for UART, I²C and SPI
+- Decoders for UART, I²C, SPI, 1-Wire and WS2812
 - Trigger on an edge or on a character sequence (text or hex), hold-off like an oscilloscope
 - ESP32-S3: deep mode up to 5 million samples, read out on demand
-- Save captures (.lacap), export them as VCD or CSV
+- Save captures (.lacap), open and save sigrok files (.sr), export as VCD, CSV or HTML
 - Light or dark interface (dark by default), English or German
 - Demo device for trying it out without hardware
 

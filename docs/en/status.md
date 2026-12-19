@@ -2,7 +2,7 @@
 
 **English** · [Deutsch](../stand.md)
 
-As of PC app 0.2.0 (latest release), firmware 0.4.0.
+As of PC app 0.3.0 (latest release), firmware 0.5.0.
 
 ## Done
 - Solution `pc/Esp32LogicAnalyzer.slnx`: core (`LogicAnalyzer.Core`), app (`Esp32LogicAnalyzer`, WPF), tests (xUnit, 119 passing)
@@ -21,7 +21,7 @@ As of PC app 0.2.0 (latest release), firmware 0.4.0.
 - Automatic detection of UART (channel, baud rate), I²C (SCL/SDA) and SPI (CLK/MOSI/MISO/CS, mode); single pins can be fixed; a search for lines with long pauses sets the trigger by itself
 - Light or dark interface (Dark by default, also Light and System; Ctrl+Shift+L; start option `--theme light|dark|system`): channel flags, tinted traces with the area below high filled, a header per decoder, two-row toolbar
 - Firmware profile `esp32-4mb` for the ordinary ESP32 with built-in test signals (GPIO23 UART, GPIO22 clock), switched off with `CONFIG_LA_TESTSIGNAL=n`
-- Release 0.2.0 with an installer for Windows (before: 0.1.1)
+- Release 0.3.0 with an installer for Windows (before: 0.2.0 and 0.1.1)
 - ESP32-S3: deep mode (stage 2 of the memory concept) with a 2 MB PSRAM ring, up to 2 million samples with pre-trigger, tested on the board
 - ESP32-S3: read-out on request (step 3): the capture stays in the device, the PC shows the overview at once and loads the data in blocks with CRC-32; memory up to 2 M, time/div up to 2 s; tested on the board
 - ESP32-S3: faster read-out (step 4): run-length encoding per block, only when smaller, and 2 Mbaud with a handshake during the read-out; 2 million samples in 0.6–2.6 s instead of 24 s; tested on the board
