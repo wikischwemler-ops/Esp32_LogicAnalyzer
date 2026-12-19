@@ -9,7 +9,7 @@ As of PC app 0.2.0 (latest release), firmware 0.4.0.
 - Devices: demo, SUMP over COM, websocket over Wi-Fi
 - View with ruler, zoom, panning, cursors (times also in the ruler), trigger marker, decoder rows
 - UART, I²C and SPI decoders; channels are suggested by name when adding one
-- Save/load `.lacap`, VCD and CSV export (signals or decoded data), HTML export: JSON data and a browser page with channel selection, scrolling, zoom, cursors and pulse measurement (start option `--export-html file.html`)
+- Save/load `.lacap`, open and save `.sr` from sigrok/PulseView, VCD and CSV export (signals or decoded data), HTML export: JSON data and a browser page with channel selection, scrolling, zoom, cursors and pulse measurement (start option `--export-html file.html`)
 - Start options for demos and images: `--demo`, `--view from to`, `--cursor a b`, `--snapshot image.png` (seconds), `--run --wait s` (image from a live run after s seconds), `--select a b`, `--trigger-text`/`--trigger-hex`, `--export-vcd file.vcd`, `--export-csv file.csv` (signals), `--export-decoded file.csv` (decoded data)
 - README images generated from `--demo` and real captures (`docs/images/`)
 - Finds the device on the COM port by itself (SUMP ID “1ALS”, from firmware 0.2 with name, serial number and version) and searches for it in Wi-Fi
@@ -50,7 +50,7 @@ Order: interface and USB first, Wi-Fi afterwards.
 7. Manufacture the carrier board.
 
 **Later**
-8. More decoders, bit and transfer rows (F-DEK-007), Quad SPI, `.sr` import.
+8. More decoders, bit and transfer rows (F-DEK-007), Quad SPI.
 
 Done and therefore removed here: comparison with the original ([evidence.md](evidence.md)), installer (`tools/build_installer.ps1`), first tests of the ESP32-S3 over USB and Wi-Fi.
 

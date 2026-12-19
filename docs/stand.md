@@ -9,7 +9,7 @@ Stand: PC-Programm 0.2.0 (letztes Release), Firmware 0.4.0.
 - Geräte: Demo, SUMP über COM, Websocket über WLAN
 - Ansicht mit Lineal, Zoom, Verschieben, Cursor (Zeiten auch im Lineal), Trigger-Markierung, Dekoderzeilen
 - Dekoder UART, I²C, SPI; Kanäle werden beim Hinzufügen nach Namen vorgeschlagen
-- Speichern/Laden `.lacap`, VCD- und CSV-Export (Signale oder dekodierte Daten), HTML-Export: JSON-Daten und eine Seite für den Browser mit Kanalwahl, Scrollen, Zoom, Cursorn und Pulsmessung (Startoption `--export-html datei.html`)
+- Speichern/Laden `.lacap`, `.sr` von sigrok/PulseView öffnen und speichern, VCD- und CSV-Export (Signale oder dekodierte Daten), HTML-Export: JSON-Daten und eine Seite für den Browser mit Kanalwahl, Scrollen, Zoom, Cursorn und Pulsmessung (Startoption `--export-html datei.html`)
 - Startoptionen für Vorführung und Bilder: `--demo`, `--view von bis`, `--cursor a b`, `--snapshot bild.png` (Sekunden), `--run --wait s` (Bild aus dem Lauf nach s Sekunden), `--select a b`, `--trigger-text`/`--trigger-hex`, `--export-vcd datei.vcd`, `--export-csv datei.csv` (Signale), `--export-decoded datei.csv` (dekodierte Daten)
 - README-Bilder aus `--demo` und einer echten Aufnahme erzeugt (`docs/images/`)
 - Gerät am COM-Port selbst finden (SUMP-Kennung „1ALS“, ab Firmware 0.2 mit Name, Seriennummer und Version) und im WLAN suchen
@@ -50,7 +50,7 @@ Reihenfolge: erst Oberfläche und USB, danach WLAN.
 7. Trägerplatine fertigen.
 
 **Später**
-8. Weitere Dekoder, Bit- und Übertragungszeilen (F-DEK-007), Quad-SPI, `.sr`-Import.
+8. Weitere Dekoder, Bit- und Übertragungszeilen (F-DEK-007), Quad-SPI.
 
 Erledigt und darum hier gestrichen: Vergleich mit dem Vorbild (`docs/nachweise.md`), Installer (`tools/build_installer.ps1`), erste Tests des ESP32-S3 über USB und WLAN.
 
