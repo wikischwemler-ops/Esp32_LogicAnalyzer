@@ -176,10 +176,6 @@
                         <TextBox x:Name="HostBox" Style="{StaticResource PlainBox}"
                                  ToolTip="IP-Adresse oder Name des ESP32 im WLAN" TextChanged="HostBox_TextChanged"/>
                     </Border>
-                    <Button x:Name="WifiButton" Style="{StaticResource Tool}" Content="WLAN …" Click="WifiButton_Click"
-                            ToolTip="WLAN des ESP32 über USB einrichten: Netz wählen, Passwort eingeben. Danach startet er neu und verbindet sich selbst."/>
-                    <Button x:Name="FirmwareButton" Style="{StaticResource Tool}" Content="Firmware …" Click="FirmwareButton_Click"
-                            ToolTip="Firmware des ESP32 über USB aktualisieren: die mitgelieferte Version oder eine eigene firmware.bin (Strg+Umschalt+F). WLAN-Einstellungen im Gerät bleiben."/>
                     <Rectangle Style="{StaticResource Divider}"/>
                     <TextBlock Style="{StaticResource Label}" Text="Zeit/Feld"/>
                     <ComboBox x:Name="TimeBox" Width="76" SelectionChanged="TimeBox_SelectionChanged"
@@ -262,6 +258,11 @@
         <Border DockPanel.Dock="Top" Background="{DynamicResource Bar2Bg}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="8,4">
             <DockPanel LastChildFill="True">
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="SettingsMenuButton" Style="{StaticResource Tool}" Content="Einstellungen ▾" Click="SettingsMenu_Click"
+                            ToolTip="WLAN des ESP32 einrichten, Entwicklermodus umschalten"/>
+                    <Button x:Name="UpdateMenuButton" Style="{StaticResource Tool}" Content="Update ▾" Click="UpdateMenu_Click"
+                            ToolTip="Neue App-Version suchen und installieren (Strg+U), Firmware des ESP32 aktualisieren (Strg+Umschalt+F)"/>
+                    <Rectangle Style="{StaticResource Divider}"/>
                     <Button Style="{StaticResource Tool}" Content="Öffnen" Click="Open_Click" ToolTip="Aufnahme öffnen (Strg+O)"/>
                     <Button Style="{StaticResource Tool}" Content="Speichern" Click="Save_Click" ToolTip="Aufnahme speichern (Strg+S)"/>
                     <Button Style="{StaticResource Tool}" Content="VCD" Click="ExportVcd_Click" ToolTip="Als Value Change Dump exportieren (Strg+E)"/>
