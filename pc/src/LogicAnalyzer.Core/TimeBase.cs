@@ -38,6 +38,28 @@ public static class TimeBase
     }
 
     /// <summary>
+    /// Mindestrate für Autoscale, höchstens so hoch, wie eine Stufe mit diesem Speicher erreicht: eine
+    /// unerreichbare Grenze würde sonst jedes Herauszoomen sperren.
+    /// </summary>
+    public static double ReachableFloor(double minRate, IEnumerable<double> steps, Func<double, double> rateAt) =>
+        Math.Min(minRate, steps.Select(rateAt).DefaultIfEmpty(0).Max());
+
+    /// <summary>Reicht die Rate dieser Stufe für die Mindestrate (0 = keine Grenze)?</summary>
+    public static bool MeetsRate(double perDiv, Func<double, double> rateAt, double minRate) =>
+        minRate <= 0 || rateAt(perDiv) >= minRate * 0.999;
+
+    /// <summary>
+    /// Zu grob abgetastet: die längste Stufe unter <paramref name="perDiv"/>, deren Rate die Mindestrate erreicht.
+    /// null, wenn die jetzige Stufe schon reicht oder keine kürzere es schafft.
+    /// </summary>
+    public static double? FastEnough(double perDiv, IEnumerable<double> steps, Func<double, double> rateAt, double minRate)
+    {
+        if (MeetsRate(perDiv, rateAt, minRate)) return null;
+        var ok = steps.Where(s => s < perDiv * 0.99 && MeetsRate(s, rateAt, minRate)).ToList();
+        return ok.Count == 0 ? null : ok.Max();
+    }
+
+    /// <summary>
     /// Herauszoomen über die Aufnahme hinaus: nächstgröbere Stufe und der Speicher dafür. Der Speicher wächst nur,
     /// wenn die Abtastrate sonst unter <paramref name="needRate"/> fiele. null, wenn es nicht weiter geht.
     /// </summary>

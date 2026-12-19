@@ -602,6 +602,24 @@ public class DecoderTests
         Assert.Equal(["0xA5", "0x5A", "0x07", "0xF8"], d.Result.Where(a => a.Row == 0).Select(a => a.Text));
     }
 
+    [Fact] // Autoscale: 50 ms/div mit 1 M Speicher ergibt 2 MHz; für 8 MHz nötig geht es auf 10 ms/div (10 MHz)
+    public void Autoscale_waehlt_schnell_genug_und_bleibt_dort()
+    {
+        double[] steps = [1e-6, 5e-6, 1e-5, 1e-4, 1e-3, 5e-3, 1e-2, 5e-2, 1e-1];
+        double[] rates = [2e6, 5e6, 10e6, 20e6, 40e6];
+        double RateAt(double perDiv) => TimeBase.Choose(perDiv, 1_000_000, rates)?.Rate ?? 0;
+        Assert.Equal(2e6, RateAt(5e-2));
+        Assert.Equal(1e-2, TimeBase.FastEnough(5e-2, steps, RateAt, 8e6)); // längste Stufe, die reicht
+        Assert.Null(TimeBase.FastEnough(1e-2, steps, RateAt, 8e6)); // reicht schon
+        // länger nur, solange die Rate reicht: kein Pendeln zurück auf 50 ms/div
+        Assert.False(TimeBase.MeetsRate(5e-2, RateAt, 8e6));
+        Assert.True(TimeBase.MeetsRate(5e-2, RateAt, 0)); // ohne Grenze frei
+        // unerreichbare Grenze (80 MHz) wird auf das Mögliche gekappt und sperrt nicht alles
+        double floor = TimeBase.ReachableFloor(80e6, steps, RateAt);
+        Assert.Equal(40e6, floor);
+        Assert.Equal(1e-3, TimeBase.FastEnough(5e-2, steps, RateAt, floor));
+    }
+
     [Fact] // ein einzelner kurzer Störpuls oder ein langsames Signal ist kein Grund zur Warnung
     public void Abtastrate_Warnung_nur_bei_vielen_kurzen_Pegeln()
     {

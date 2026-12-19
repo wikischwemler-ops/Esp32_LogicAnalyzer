@@ -37,6 +37,7 @@ public sealed class Capture
     /// </summary>
     public int? Undersampled(IEnumerable<int> channels)
     {
+        if (IsPreview) return null; // Übersicht aus Min/Max-Spalten: kurze Pegel sind dort normal
         foreach (int ch in channels)
         {
             if (ch < 0 || ch >= ChannelCount) continue;
@@ -52,7 +53,7 @@ public sealed class Capture
 
     /// <summary>Hinweis für den Nutzer, wenn <see cref="Undersampled"/> anschlägt.</summary>
     public string? RateWarning(IEnumerable<int> channels) => Undersampled(channels) is int ch
-        ? Loc.TrF($"Abtastrate {Units.Frequency(SampleRate)} zu niedrig für D{ch}: Pegel nur 1 Sample lang, nötig mindestens {Units.Frequency(SampleRate * 4)} – Zeit/Feld kleiner oder Speicher größer wählen")
+        ? Loc.TrF($"Abtastrate {Units.Frequency(SampleRate)} zu niedrig für D{ch}: Pegel nur 1 Sample lang, nötig mindestens {Units.Frequency(SampleRate * 4)} – Autoscale drücken, Zeit/Feld kleiner oder Speicher größer wählen")
         : null;
 
     /// <summary>Indizes, an denen sich der Kanal ändert (Sample i unterscheidet sich von i-1).</summary>
