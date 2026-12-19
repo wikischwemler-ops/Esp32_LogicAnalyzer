@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ESP32 Logic Analyzer – Pinout (ESP32-S3)</title>
+<style>
+  :root { --bg:#fff; --fg:#1c2128; --mut:#5b6573; --line:#d5dbe2; --head:#eef2f6; --acc:#0f6e74; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#16191d; --fg:#e4e8ec; --mut:#9aa4ae; --line:#2e353d; --head:#20262c; --acc:#4fc1c7; }
+  }
+  body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.5 "Segoe UI", system-ui, sans-serif; }
+  main { max-width:860px; margin:0 auto; padding:32px 24px 48px; }
+  h1 { font-size:22px; margin:0 0 4px; }
+  .sub { color:var(--mut); margin:0 0 28px; }
+  h2 { font-size:16px; margin:32px 0 10px; color:var(--acc); }
+  table { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; }
+  th, td { text-align:left; padding:7px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { background:var(--head); font-weight:600; }
+  td.k { font-weight:600; white-space:nowrap; width:1%; }
+  td.g { font-family:Consolas, "Cascadia Mono", monospace; white-space:nowrap; width:1%; }
+  .ch { display:inline-block; min-width:28px; padding:1px 6px; border-radius:4px; color:#111; font-weight:700; font-size:13px; text-align:center; }
+  ul { padding-left:20px; } li { margin:4px 0; }
+  .note { color:var(--mut); font-size:13.5px; }
+  @media print { :root { --bg:#fff; --fg:#000; --mut:#444; --line:#bbb; --head:#eee; --acc:#000; } main { padding:0; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>ESP32 Logic Analyzer – Pinout</h1>
+  <p class="sub">Board: ESP32-S3 (diymore N16R8). The pinout is fixed. Deutsch: <a href="../pinbelegung.html">pinbelegung.html</a></p>
+
+  <h2>Inputs D0–D7</h2>
+  <table>
+    <tr><th>Channel</th><th>GPIO</th><th>Note</th></tr>
+    <tr><td class="k"><span class="ch" style="background:#e8b931">D0</span></td><td class="g">GPIO4</td><td rowspan="8">Input only, never driven. Internal pull-down (about 45 kΩ): an unconnected channel shows a quiet low line. 3.3 V logic, not 5 V tolerant.</td></tr>
+    <tr><td class="k"><span class="ch" style="background:#b48ae0">D1</span></td><td class="g">GPIO5</td></tr>
+    <tr><td class="k"><span class="ch" style="background:#4ea6e6">D2</span></td><td class="g">GPIO6</td></tr>
+    <tr><td class="k"><span class="ch" style="background:#3fbf7f">D3</span></td><td class="g">GPIO7</td></tr>
+    <tr><td class="k"><span class="ch" style="background:#f0913a">D4</span></td><td class="g">GPIO15</td></tr>
+    <tr><td class="k"><span class="ch" style="background:#35c2a8">D5</span></td><td class="g">GPIO16</td></tr>
+    <tr><td class="k"><span class="ch" style="background:#e9605a">D6</span></td><td class="g">GPIO17</td></tr>
+    <tr><td class="k"><span class="ch" style="background:#c9a57a">D7</span></td><td class="g">GPIO18</td></tr>
+  </table>
+
+  <p class="note">Leave GPIO40 unconnected: internal sampling clock (PCLK).</p>
+
+  <h2>Test signals (developer mode only)</h2>
+  <table>
+    <tr><th>GPIO</th><th>Signal</th><th>Content</th><th>Wire to</th></tr>
+    <tr><td class="g">GPIO47</td><td>UART TX</td><td>115200 baud 8N1, “Hello World, this is packet n” every 500 ms</td><td class="k">D0</td></tr>
+    <tr><td class="g">GPIO2</td><td>I²C SCL</td><td>100 kHz, one write access every 50 ms</td><td class="k">D1</td></tr>
+    <tr><td class="g">GPIO1</td><td>I²C SDA</td><td>address 0x3C, data 0x00 and counter, ACK imitated</td><td class="k">D2</td></tr>
+    <tr><td class="g">GPIO42</td><td>SPI CLK</td><td>1 MHz, mode 0, every 50 ms</td><td class="k">D3</td></tr>
+    <tr><td class="g">GPIO41</td><td>SPI MOSI</td><td>A5 5A counter ~counter</td><td class="k">D4</td></tr>
+    <tr><td class="g">GPIO39</td><td>SPI CS</td><td>active low, one frame per transfer</td><td class="k">D6</td></tr>
+    <tr><td class="g">GPIO38</td><td>PWM</td><td>1 kHz, 50 %</td><td class="k">D7</td></tr>
+  </table>
+  <p class="note">The “Wire to” column is a suggestion. Any test pin may go to any channel; <b>Detect</b> in the app assigns the lines by itself.</p>
+
+  <h2>Switching developer mode on and off</h2>
+  <ul>
+    <li>App connected over USB: click five times on the device line at the bottom right, or press <b>Ctrl+Shift+D</b>.</li>
+    <li>The device restarts; the device line then ends with “· Dev”.</li>
+    <li>The mode stays stored in the device, also after power-off.</li>
+  </ul>
+</main>
+</body>
+</html>
