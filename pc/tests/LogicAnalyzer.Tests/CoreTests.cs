@@ -529,6 +529,76 @@ public class DecoderTests
         Assert.Equal(["0xFF", "0xEF"], d.Result.Where(a => a.Row == 1).Select(a => a.Text));
     }
 
+    [Fact] // F-DEK-007
+    public void Zusatzzeilen_sind_aus_wenn_nicht_gewaehlt()
+    {
+        var w = new SignalWriter(new ushort[5000], 10e6);
+        w.Spi(3, 4, 5, 6, 100, 1_000_000, [0x9F, 0x12], [0xFF, 0xEF]);
+        var d = Make("spi", new() { ["clk"] = 3, ["mosi"] = 4, ["miso"] = 5, ["cs"] = 6 });
+        d.Run(new Capture(w.Samples, 10e6, 8));
+        Assert.False(d.HasExtraRows);
+        Assert.Empty(d.Extra);
+        Assert.Equal(["MOSI", "MISO"], d.RowNames);
+        Assert.Equal(4, d.Result.Count);
+    }
+
+    [Fact] // F-DEK-007
+    public void Spi_zeigt_Bits_und_Uebertragung()
+    {
+        var w = new SignalWriter(new ushort[5000], 10e6);
+        w.Spi(3, 4, 5, 6, 100, 1_000_000, [0x9F, 0x12], [0xFF, 0xEF]);
+        var d = Make("spi", new() { ["clk"] = 3, ["mosi"] = 4, ["miso"] = 5, ["cs"] = 6 }, new() { ["rows"] = "alle" });
+        d.Run(new Capture(w.Samples, 10e6, 8));
+        Assert.Null(d.Error);
+        Assert.Equal(["MOSI", "MISO", "MOSI Bits", "MISO Bits", "MOSI Transfer", "MISO Transfer"], d.RowNames);
+        Assert.Equal("1001111100010010", string.Concat(d.Extra.Where(a => a.Row == 2).Select(a => a.Text)));
+        Assert.Equal("1111111111101111", string.Concat(d.Extra.Where(a => a.Row == 3).Select(a => a.Text)));
+        Assert.Equal(["9F 12 (2)"], d.Extra.Where(a => a.Row == 4).Select(a => a.Text));
+        Assert.Equal(["FF EF (2)"], d.Extra.Where(a => a.Row == 5).Select(a => a.Text));
+        Assert.All(d.Extra, a => Assert.Equal(-1, a.Value)); // nichts davon ist ein Zeichen zum Markieren
+        Assert.Equal(4, d.Result.Count); // Daten unverändert
+    }
+
+    [Fact] // F-DEK-007
+    public void Uart_zeigt_Bits_und_Uebertragung()
+    {
+        var w = new SignalWriter(new ushort[2000], 1e6);
+        w.Uart(0, 100, 115200, Encoding.ASCII.GetBytes("Hi"));
+        var d = Make("uart", new() { ["rx"] = 0 }, new() { ["baud"] = "115200", ["rows"] = "alle" });
+        d.Run(new Capture(w.Samples, 1e6, 8));
+        Assert.Null(d.Error);
+        Assert.Equal(["RX", "Bits", "Transfer"], d.RowNames);
+        var bits = d.Extra.Where(a => a.Row == 1).Select(a => a.Text).ToList();
+        // 'H' = 0x48, auf der Leitung LSB zuerst
+        Assert.Equal(["Start", "0", "0", "0", "1", "0", "0", "1", "0", "Stop"], bits.Take(10));
+        Assert.Equal(20, bits.Count);
+        Assert.Equal(["\"Hi\" (2 B)"], d.Extra.Where(a => a.Row == 2).Select(a => a.Text));
+    }
+
+    [Fact] // F-DEK-007
+    public void Uart_nur_Uebertragung_ohne_Bits()
+    {
+        var w = new SignalWriter(new ushort[2000], 1e6);
+        w.Uart(0, 100, 115200, [0x01, 0xFF]);
+        var d = Make("uart", new() { ["rx"] = 0 }, new() { ["baud"] = "115200", ["rows"] = "Daten + Übertragung" });
+        d.Run(new Capture(w.Samples, 1e6, 8));
+        Assert.Equal(["RX", "Transfer"], d.RowNames);
+        Assert.Equal(["01 FF (2 B)"], d.Extra.Select(a => a.Text));
+        Assert.All(d.Extra, a => Assert.Equal(1, a.Row));
+    }
+
+    [Fact] // F-DEK-007
+    public void I2c_zeigt_Bits_und_Uebertragung()
+    {
+        var w = new SignalWriter(new ushort[20000], 10e6);
+        w.I2cWrite(1, 2, 500, 100_000, 0x3C, [0x00, 0xAF]);
+        var d = Make("i2c", new() { ["scl"] = 1, ["sda"] = 2 }, new() { ["rows"] = "alle" });
+        d.Run(new Capture(w.Samples, 10e6, 8));
+        Assert.Null(d.Error);
+        Assert.Equal("0111100W" + "00000000" + "10101111", string.Concat(d.Extra.Where(a => a.Row == 1).Select(a => a.Text)));
+        Assert.Equal(["Addr 0x3C W: 00 AF"], d.Extra.Where(a => a.Row == 2).Select(a => a.Text));
+    }
+
     [Fact]
     public void Fehlender_Kanal_ergibt_Meldung()
     {

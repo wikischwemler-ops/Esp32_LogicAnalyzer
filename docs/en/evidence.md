@@ -30,6 +30,7 @@ The test names are German because they are named that way in the source code.
 | F-DAT-002 | met | Test `Vcd_Export_enthaelt_Kanaele_und_Wechsel`; the original opens the exported demo file without errors (all 8 channels, same times) |
 | F-DAT-003 | met | Tests `Sigrok_Speichern_und_Laden_ergibt_dasselbe`, `Sigrok_Version1_mit_zwei_Bytes_je_Sample`, `Sigrok_Abtastrate_lesen`; a test file (1 MHz, 200,000 samples, two chunks) opens in the app with the right names, 10 kHz clock and 25 % PWM. Not yet checked with a file saved by PulseView itself |
 | F-DAT-004 | met | Tests `Html_Export_JSON_mit_Flanken_und_Dekodern`, `Html_Export_bettet_JSON_sicher_ein`; demo export in the browser: 8 channels with UART, I²C and SPI rows, double-click on the 5 kHz clock measures 100 µs, readout “period 200 µs · 5 kHz · duty 50 %”, hiding channels and light/dark checked |
+| F-DEK-007 | met | Option “Rows” per decoder; tests `Spi_zeigt_Bits_und_Uebertragung` (“9F 12” per CS frame), `Uart_zeigt_Bits_und_Uebertragung`, `Uart_nur_Uebertragung_ohne_Bits`, `I2c_zeigt_Bits_und_Uebertragung`, `Zusatzzeilen_sind_aus_wenn_nicht_gewaehlt`; demo image `images/bits.png`. Exports (CSV, HTML) still contain the data only |
 | F-DEK-006 | met | Tests `Kanaele_werden_nach_Namen_zugeordnet`, `Ohne_passende_Namen_der_Reihe_nach` |
 
 ## Comparison with the original
@@ -46,5 +47,5 @@ Procedure: a demo capture was written with `Esp32LogicAnalyzer.exe --demo --expo
 | Zoom/pan | Mouse wheel zooms at the mouse position, dragging pans, also before the start (negative time) | Mouse wheel and dragging, limited to the capture | met; limit is intentional |
 | Adding decoders | Selection list with search; clicking the decoder name opens a panel with name, colour, channels, options | Menu “Decoders ▾”, dialog with channels and options | met (different operation) |
 | Channel assignment | assigns by name: UART TX, SCL/SDA, MOSI/MISO; “SCK” and “CS” stayed empty, SPI reported missing channels | also by name, including SCK → CLK and CS | met (F-DEK-006, goes slightly further) |
-| Decoder rows | several rows per decoder (bits, data, transfers), rows without hits collapse | one row per decoder or per direction | deviation → F-DEK-007 (later) |
+| Decoder rows | several rows per decoder (bits, data, transfers), rows without hits collapse | data, on request bits and transfers (option “Rows”); rows do not collapse | met (F-DEK-007) |
 | Design | light background, coloured channel labels, trace areas in the channel colour | dark theme at the time of the comparison, colour mark per channel (the interface is light now) | intentional deviation |

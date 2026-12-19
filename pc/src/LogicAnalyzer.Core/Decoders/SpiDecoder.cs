@@ -15,9 +15,53 @@ public sealed class SpiDecoder : Decoder
         new("order", "Bitfolge", "MSB zuerst", ["MSB zuerst", "LSB zuerst"]),
         new("bits", "Wortbreite", "8", ["4", "8", "16", "24", "32"]),
         new("cspol", "CS aktiv", "low", ["low", "high"]),
+        RowsChoice,
     ];
     public override string[] Rows { get; } = ["MOSI", "MISO"];
     public override string[] RowChannels { get; } = ["mosi", "miso"];
+    public override string[] BitRows => ["MOSI " + Tr("Bits"), "MISO " + Tr("Bits")];
+    public override string[] BitRowChannels => ["mosi", "miso"];
+    public override string[] TransferRows => ["MOSI " + Tr("Übertragung"), "MISO " + Tr("Übertragung")];
+    public override string[] TransferRowChannels => ["mosi", "miso"];
+
+    /// <summary>
+    /// Bits: der Pegel an jeder Abtastflanke eines Worts. Übertragung: alle Wörter eines CS-Rahmens,
+    /// ohne CS die Wörter ohne längere Pause (länger als ein Wort) dazwischen.
+    /// </summary>
+    public override List<Annotation> DecodeExtras(Capture c, IReadOnlyDictionary<string, int> channels,
+        IReadOnlyDictionary<string, string> options, IReadOnlyList<Annotation> data)
+    {
+        int clk = Ch(channels, "clk"), mosi = Ch(channels, "mosi"), miso = Ch(channels, "miso"), cs = Ch(channels, "cs");
+        string modeText = Opt(options, "mode");
+        int mode = modeText == "auto" ? DetectMode(c, clk, mosi, miso, cs) : int.Parse(modeText, CultureInfo.InvariantCulture);
+        bool sampleOnRising = (mode >= 2) == ((mode & 1) == 1);
+        var e = c.Edges(clk);
+        var result = new List<Annotation>();
+        int[] lines = [mosi, miso];
+        foreach (var a in data)
+        {
+            int line = a.Row is 0 or 1 ? lines[a.Row] : -1;
+            if (line < 0) continue;
+            // Abtastflanken des Worts: vom Wortanfang bis vor das Ende
+            var samples = new List<int>();
+            for (int k = Capture.FirstEdgeAtOrAfter(e, a.Start); k < e.Length && e[k] < a.End; k++)
+                if (c.Bit(clk, e[k]) == sampleOnRising) samples.Add(e[k]);
+            if (samples.Count == 0) continue;
+            long half = samples.Count > 1 ? Math.Max(1, (samples[^1] - samples[0]) / (samples.Count - 1) / 2) : Math.Max(1, (a.End - a.Start) / 2);
+            foreach (int s in samples)
+                result.Add(new Annotation(Math.Max(a.Start, s - half), s + half, c.Bit(line, s) ? "1" : "0", a.Row));
+        }
+        double word = data.Count > 0 ? data.Min(a => a.End - a.Start) : 0;
+        int[]? bounds = cs >= 0 ? c.Edges(cs) : null;
+        for (int row = 0; row < 2; row++)
+        {
+            if (lines[row] < 0) continue;
+            foreach (var g in Group(data.Where(a => a.Row == row), cs >= 0 ? double.MaxValue : word, bounds))
+                result.Add(new Annotation(g[0].Start, g[^1].End,
+                    string.Join(" ", g.Select(a => a.Text.StartsWith("0x") ? a.Text[2..] : a.Text)) + $" ({g.Count})", 2 + row));
+        }
+        return result;
+    }
 
     public override bool SupportsAutoChannel => true;
 

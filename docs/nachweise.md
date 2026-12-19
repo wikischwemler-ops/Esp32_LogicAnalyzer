@@ -28,6 +28,7 @@
 | F-DAT-002 | erfüllt | Test `Vcd_Export_enthaelt_Kanaele_und_Wechsel`; die exportierte Demo-Datei öffnet das Vorbild ohne Fehler (alle 8 Kanäle, gleiche Zeiten) |
 | F-DAT-003 | erfüllt | Tests `Sigrok_Speichern_und_Laden_ergibt_dasselbe`, `Sigrok_Version1_mit_zwei_Bytes_je_Sample`, `Sigrok_Abtastrate_lesen`; Probedatei (1 MHz, 200 000 Samples, zwei Stücke) öffnet in der App mit Namen, 10-kHz-Takt und 25-%-PWM richtig. Mit einer von PulseView selbst gespeicherten Datei noch nicht geprüft |
 | F-DAT-004 | erfüllt | Tests `Html_Export_JSON_mit_Flanken_und_Dekodern`, `Html_Export_bettet_JSON_sicher_ein`; Demo-Export im Browser: 8 Kanäle mit UART-, I²C- und SPI-Zeilen, Doppelklick auf den 5-kHz-Takt misst 100 µs, Anzeige „Periode 200 µs · 5 kHz · Tastgrad 50 %“, Ausblenden und Hell/Dunkel geprüft |
+| F-DEK-007 | erfüllt | Option „Zeilen“ je Dekoder; Tests `Spi_zeigt_Bits_und_Uebertragung` („9F 12“ je CS-Rahmen), `Uart_zeigt_Bits_und_Uebertragung`, `Uart_nur_Uebertragung_ohne_Bits`, `I2c_zeigt_Bits_und_Uebertragung`, `Zusatzzeilen_sind_aus_wenn_nicht_gewaehlt`; Demo-Bild `images/bits.png`. Export (CSV, HTML) enthält weiter nur die Daten |
 | F-DEK-006 | erfüllt | Tests `Kanaele_werden_nach_Namen_zugeordnet`, `Ohne_passende_Namen_der_Reihe_nach` |
 
 ## Vergleich mit dem Vorbild
@@ -48,6 +49,6 @@ hinzugefügt, gleiche Ausschnitte angesehen: ganze Aufnahme, 0,69–1,55 ms (UAR
 | Zoom/Verschieben | Mausrad zoomt an der Mausposition, Ziehen verschiebt, auch vor den Anfang (negative Zeit) | Mausrad und Ziehen, begrenzt auf die Aufnahme | erfüllt; Begrenzung bewusst |
 | Dekoder hinzufügen | Auswahlliste mit Suche; Klick auf den Dekodernamen öffnet ein Feld mit Name, Farbe, Kanälen, Optionen | Menü „Dekoder ▾“, Dialog mit Kanälen und Optionen | erfüllt (andere Bedienung) |
 | Kanalzuordnung | ordnet nach Namen zu: UART TX, SCL/SDA, MOSI/MISO; „SCK“ und „CS“ blieben leer, SPI meldete fehlende Kanäle | jetzt ebenfalls nach Namen, einschließlich SCK → CLK und CS | erfüllt (F-DEK-006, hier etwas weiter) |
-| Dekoderzeilen | je Dekoder mehrere Zeilen (Bits, Daten, Übertragungen), Zeilen ohne Treffer klappen zusammen | eine Zeile je Dekoder bzw. je Richtung | Abweichung → F-DEK-007 (später) |
+| Dekoderzeilen | je Dekoder mehrere Zeilen (Bits, Daten, Übertragungen), Zeilen ohne Treffer klappen zusammen | Daten, auf Wunsch Bits und Übertragungen (Option „Zeilen“); Zeilen klappen nicht zusammen | erfüllt (F-DEK-007) |
 | Gestaltung | heller Hintergrund, farbige Kanalschilder, Spurflächen in Kanalfarbe | dunkles Thema, Farbmarke je Kanal | Abweichung gewollt |
 

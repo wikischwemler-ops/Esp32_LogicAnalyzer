@@ -55,6 +55,9 @@ Written in C# (WPF, .NET 10) in `pc/`, modelled on the well-known open-source lo
 ![HTML export in the browser](docs/images/html.png)
 *HTML export of the demo capture in the browser: channels on or off at the top, the pulse under the mouse is measured at the bottom.*
 
+![Bit and transfer rows](docs/images/bits.png)
+*Decoder rows “all”: under the I²C and UART data each bit (start, R/W, stop as marks) and the whole transfer, e.g. `Addr 0x3C W: 00 AF 81` or `"Hallo ESP32!" (12 B)`.*
+
 ### Capturing
 - **Devices:** demo device without hardware, ESP32 over a COM port (SUMP, 921600 baud) or over Wi-Fi (websocket `ws://<IP>/la/ws`). At start-up and when the device list is opened, the app queries all COM ports and the Wi-Fi network and selects a logic analyzer it finds.
 - **Time/div:** 5 µs to 50 ms, with the ESP32-S3 up to 2 s; the screen is 10 divisions wide. The highest suitable sample rate is chosen automatically.
@@ -76,7 +79,7 @@ Written in C# (WPF, .NET 10) in `pc/`, modelled on the well-known open-source lo
 
 ### Decoding and viewing
 - **Detect** finds UART, I²C and SPI in the capture, including pins, baud rate and SPI mode (up to 8 decoders). In a continuous run this happens by itself. If a line sends only now and then, the app listens on all channels for half a second and sets the trigger to the line it found. Pins can be fixed by double-clicking the decoder header.
-- **Decoders:** UART (baud rate automatic or fixed, data bits, parity, stop bits, idle level), I²C (start, stop, address, ACK/NACK), SPI (mode automatic or 0–3, MSB/LSB first, word size, CS).
+- **Decoders:** UART (baud rate automatic or fixed, data bits, parity, stop bits, idle level), I²C (start, stop, address, ACK/NACK), SPI (mode automatic or 0–3, MSB/LSB first, word size, CS). Option **Rows** per decoder (double-click its header): data only, + bits, + transfers or all; with extra rows the decoder is shown as a block below the signals.
 - **View:** zoom with the mouse wheel, drag to move, two cursors with Δt and 1/Δt; the times of A and B are also in the time ruler, Δt between them when there is room. **Autoscale** shows every capture in full; zooming switches it off. Zooming out beyond the capture makes the next capture longer, as long as the sample rate is still sufficient for the decoders.
 - **Channels:** D0 to D7. Double-click a name to rename it, right-click to hide it or set the trigger.
 - **Files:** own format `.lacap` with channel names and decoders; sigrok/PulseView sessions `.sr` open with “Open” and can be saved with “Save” (channel names and samples, without decoders); export as VCD and CSV (signals, one row per change, or the decoded data of all decoders; time in seconds as on the time axis; comma separator and decimal point – in Excel with a comma-decimal locale use *Data → From Text/CSV*).

@@ -175,7 +175,7 @@ public sealed class WaveformView : FrameworkElement
     }
 
     /// <summary>Höhe eines Dekoders: Abstand, Kopfzeile, Ergebniszeilen.</summary>
-    private static double DecoderHeight(DecoderInstance d) => DecoderGap + DecoderHeader + d.Decoder.Rows.Length * DecoderRowHeight;
+    private static double DecoderHeight(DecoderInstance d) => DecoderGap + DecoderHeader + d.RowNames.Length * DecoderRowHeight;
 
     /// <summary>Datenpakete, die direkt unter ihrem Signal stehen: Kanal → Dekoder und Ergebniszeile.</summary>
     private Dictionary<int, (int Decoder, int Row)> Lanes()
@@ -185,6 +185,7 @@ public sealed class WaveformView : FrameworkElement
         for (int d = 0; d < _decoders.Count; d++)
         {
             var dec = _decoders[d];
+            if (dec.HasExtraRows) continue; // mit Bits/Übertragungen: als Block unten, alle Zeilen untereinander
             var rows = Enumerable.Range(0, dec.Decoder.Rows.Length).Select(r => (Row: r, Ch: dec.RowChannel(r))).Where(t => t.Ch >= 0).ToList();
             // ganz oder gar nicht: ist eine Zeile belegt oder ausgeblendet, kommt der Dekoder als Block nach unten
             if (rows.Any(t => !shown.Contains(t.Ch) || lanes.ContainsKey(t.Ch)) || rows.Select(t => t.Ch).Distinct().Count() != rows.Count) continue;
@@ -440,6 +441,20 @@ public sealed class WaveformView : FrameworkElement
                 return (hit.End - hit.Start) / _spp >= 6 ? (lane.Decoder, ch, hit) : null;
             y += TraceHeight;
         }
+        // Dekoder als Block unten (z. B. mit Bit- und Übertragungszeilen): dort zählen nur die Datenzeilen
+        if (_capture?.IsPreview == true) return null;
+        foreach (int d in Below())
+        {
+            var dec = _decoders[d];
+            y += DecoderGap + DecoderHeader;
+            for (int r = 0; r < dec.RowNames.Length; r++, y += DecoderRowHeight)
+            {
+                if (p.Y < y || p.Y >= y + DecoderRowHeight) continue;
+                if (r >= dec.Decoder.Rows.Length || dec.RowChannel(r) is var ch && ch < 0) return null;
+                var hit = dec.Result.FirstOrDefault(a => a.Row == r && a.Value >= 0 && a.Start <= s && s < a.End);
+                return hit != null && (hit.End - hit.Start) / _spp >= 6 ? (d, ch, hit) : null;
+            }
+        }
         return null;
     }
 
@@ -510,15 +525,16 @@ public sealed class WaveformView : FrameworkElement
         {
             var dec = _decoders[d];
             y += DecoderGap;
-            double blockH = DecoderHeader + dec.Decoder.Rows.Length * DecoderRowHeight;
+            var rowNames = dec.RowNames;
+            double blockH = DecoderHeader + rowNames.Length * DecoderRowHeight;
             double bx0 = Math.Clamp(X(0), NameWidth, w), bx1 = Math.Clamp(X(_capture.Length), NameWidth, w);
             dc.DrawRectangle(Theme.DecoderBand, null, new Rect(bx0, y, Math.Max(0, bx1 - bx0), blockH));
             dc.DrawLine(Theme.Separator, new Point(0, y - 0.5), new Point(w, y - 0.5));
             DrawDecoderHeader(dc, dec, y, w);
             y += DecoderHeader;
-            for (int r = 0; r < dec.Decoder.Rows.Length; r++)
+            for (int r = 0; r < rowNames.Length; r++)
             {
-                string rowName = dec.Decoder.Rows[r] == dec.Decoder.Name ? Tr("Daten") : dec.Decoder.Rows[r];
+                string rowName = rowNames[r] == dec.Decoder.Name ? Tr("Daten") : rowNames[r];
                 DrawText(dc, rowName, 14, y + 5, Theme.TextDim, 11.5, maxWidth: NameWidth - 18);
                 dc.PushClip(traceClip);
                 if (r == 0 && dec.Error != null)
@@ -730,7 +746,7 @@ public sealed class WaveformView : FrameworkElement
 
     private void DrawAnnotations(DrawingContext dc, DecoderInstance dec, int row, double top)
     {
-        var list = dec.Result;
+        var list = dec.ListFor(row);
         if (list.Count == 0) return;
         double vs = _viewStart, ve = _viewStart + VisibleSamples;
         // erstes Element, das rechts vom linken Rand endet (Liste nach Start sortiert)
