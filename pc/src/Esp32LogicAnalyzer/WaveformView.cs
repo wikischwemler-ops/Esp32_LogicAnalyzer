@@ -441,6 +441,20 @@ public sealed class WaveformView : FrameworkElement
                 return (hit.End - hit.Start) / _spp >= 6 ? (lane.Decoder, ch, hit) : null;
             y += TraceHeight;
         }
+        // Dekoder als Block unten (z. B. mit Bit- und Übertragungszeilen): dort zählen nur die Datenzeilen
+        if (_capture?.IsPreview == true) return null;
+        foreach (int d in Below())
+        {
+            var dec = _decoders[d];
+            y += DecoderGap + DecoderHeader;
+            for (int r = 0; r < dec.RowNames.Length; r++, y += DecoderRowHeight)
+            {
+                if (p.Y < y || p.Y >= y + DecoderRowHeight) continue;
+                if (r >= dec.Decoder.Rows.Length || dec.RowChannel(r) is var ch && ch < 0) return null;
+                var hit = dec.Result.FirstOrDefault(a => a.Row == r && a.Value >= 0 && a.Start <= s && s < a.End);
+                return hit != null && (hit.End - hit.Start) / _spp >= 6 ? (d, ch, hit) : null;
+            }
+        }
         return null;
     }
 

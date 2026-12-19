@@ -163,6 +163,9 @@ public sealed class DecoderInstance(Decoder decoder)
     public List<Annotation> Result { get; private set; } = [];
     /// <summary>Bits und Übertragungen (Row ab Decoder.Rows.Length, wie in <see cref="RowNames"/>), nach Start sortiert.</summary>
     public List<Annotation> Extra { get; private set; } = [];
+    /// <summary>Dieselben Zusatzmarken je Zeile, jede Liste nach Start sortiert (zum Zeichnen: lange Übertragungen
+    /// mitten zwischen vielen kurzen Bits würden sonst beim Suchen des linken Bildrands übersprungen).</summary>
+    private List<Annotation>[] _extraRows = [];
     public string? Error { get; private set; }
 
     private string RowsSetting => Options.TryGetValue(Decoder.RowsOption, out var v) ? v : "Daten";
@@ -176,7 +179,8 @@ public sealed class DecoderInstance(Decoder decoder)
     private string[] RowChannelKeys => [.. Decoder.RowChannels, .. ShowBits ? Decoder.BitRowChannels : [], .. ShowTransfers ? Decoder.TransferRowChannels : []];
 
     /// <summary>Ergebnisse der Zeile: Daten aus <see cref="Result"/>, Zusatzzeilen aus <see cref="Extra"/>.</summary>
-    public List<Annotation> ListFor(int row) => row < Decoder.Rows.Length ? Result : Extra;
+    public List<Annotation> ListFor(int row) =>
+        row < Decoder.Rows.Length ? Result : row - Decoder.Rows.Length < _extraRows.Length ? _extraRows[row - Decoder.Rows.Length] : [];
 
     /// <summary>Kanal, unter dessen Signal die Ergebniszeile gehört, oder -1 (nicht belegt bzw. noch nicht gefunden).</summary>
     public int RowChannel(int row)
@@ -190,6 +194,7 @@ public sealed class DecoderInstance(Decoder decoder)
     private void MakeExtras(Capture capture, IReadOnlyDictionary<string, int> map)
     {
         Extra = [];
+        _extraRows = [];
         if (!HasExtraRows || Result.Count == 0) return;
         try
         {
@@ -203,8 +208,10 @@ public sealed class DecoderInstance(Decoder decoder)
             }
             list.Sort((x, y) => x.Start.CompareTo(y.Start));
             Extra = list;
+            _extraRows = Enumerable.Range(0, RowNames.Length - baseRows)
+                .Select(r => list.Where(a => a.Row == baseRows + r).ToList()).ToArray();
         }
-        catch { Extra = []; }
+        catch { Extra = []; _extraRows = []; }
     }
 
     public string Title
@@ -319,6 +326,7 @@ public sealed class DecoderInstance(Decoder decoder)
         {
             Result = [];
             Extra = [];
+            _extraRows = [];
             Summary = "";
             Effective = new();
             Error = e.Message;
