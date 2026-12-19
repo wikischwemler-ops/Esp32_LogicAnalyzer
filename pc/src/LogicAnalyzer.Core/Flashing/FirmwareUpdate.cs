@@ -40,7 +40,7 @@ public static class FirmwareUpdate
     /// Partitionstabelle, null = nicht prüfen). Gibt eine Meldung für die Statuszeile zurück.
     /// </summary>
     public static string Run(string portName, Func<EspChip, (FirmwareImage Image, byte[]? Partitions)?> pick,
-        IProgress<string>? progress, CancellationToken ct)
+        IProgress<string>? progress, CancellationToken ct, IProgress<double>? fraction = null)
     {
         progress?.Report(Tr("Starte den ESP32 in den Bootloader …"));
         var (port, esp) = OpenAndConnect(portName, ct);
@@ -60,8 +60,9 @@ public static class FirmwareUpdate
                     throw new EspLoaderException(Tr("Die Partitionstabelle im Gerät passt nicht zu dieser Firmware: nichts geschrieben. Bitte einmal mit PlatformIO flashen (siehe README)."));
             }
             esp.TryChangeBaud(921600);
-            var p = new Progress<double>(f => progress?.Report(TrF($"Schreibe Firmware {sel.Image.Version} … {f * 100:F0} %")));
-            esp.WriteFlash(FirmwareImage.AppOffset, sel.Image.Data, p, ct);
+            // Text einmal, den Fortschritt zeigt der Balken (die Statuszeile flackert nicht bei jedem Prozent)
+            progress?.Report(TrF($"Schreibe Firmware {sel.Image.Version} …"));
+            esp.WriteFlash(FirmwareImage.AppOffset, sel.Image.Data, fraction, ct);
             progress?.Report(Tr("Geprüft, starte den ESP32 neu …"));
             esp.Restart();
             return TrF($"Firmware {sel.Image.Version} auf {FirmwareImage.ChipName(chip)} geschrieben und geprüft (MD5); der ESP32 startet neu");

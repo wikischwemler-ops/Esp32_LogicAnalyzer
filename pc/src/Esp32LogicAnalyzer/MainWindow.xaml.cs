@@ -262,7 +262,7 @@ public partial class MainWindow : Window
     {
         // ältere Firmware am Gerät: einmal je Verbindung darauf hinweisen
         if (id != null && id.Serial != _identity?.Serial && FirmwareUpdate.IsOlder(id.Version, FirmwareUpdate.BundledVersion()))
-            Status(TrF($"Firmware {id.Version} im Gerät, {FirmwareUpdate.BundledVersion()} liegt bei – „Firmware …“ oder Strg+Umschalt+F aktualisiert"));
+            Status(TrF($"Firmware {id.Version} im Gerät, {FirmwareUpdate.BundledVersion()} liegt bei – „Update ▾“ oder Strg+Umschalt+F aktualisiert"));
         _identity = id;
         DeviceInfoText.Text = id?.Summary ?? "";
         DeviceInfoText.ToolTip = id == null ? null
@@ -1555,8 +1555,14 @@ public partial class MainWindow : Window
         if (result is not { } r) return;
         string port = r.Port, choice = r.File;
         Func<EspChip, (FirmwareImage, byte[]?)?> pick;
+        string? written = null; // Version, die geschrieben wird: nach dem Neustart damit vergleichen
         if (choice == "")
-            pick = c => FirmwareUpdate.Bundled(c) is { } b ? (b.Image, b.Partitions) : null;
+            pick = c =>
+            {
+                if (FirmwareUpdate.Bundled(c) is not { } b) return null;
+                written = b.Image.Version;
+                return (b.Image, b.Partitions);
+            };
         else
         {
             FirmwareImage img;
@@ -1565,7 +1571,7 @@ public partial class MainWindow : Window
             // eigene Datei: Partitionstabelle daneben (wie im Build-Ordner von PlatformIO) prüfen, falls vorhanden
             string parts = Path.Combine(Path.GetDirectoryName(choice) ?? "", "partitions.bin");
             byte[]? p = File.Exists(parts) ? File.ReadAllBytes(parts) : null;
-            pick = _ => (img, p);
+            pick = _ => { written = img.Version; return (img, p); };
         }
         if (_device != null) { await _device.DisposeAsync(); _device = null; _deviceKey = null; ShowIdentity(null); } // das Gerät startet neu, auch im WLAN
         _flashing = true;
@@ -1573,8 +1579,10 @@ public partial class MainWindow : Window
         try
         {
             var progress = new Progress<string>(Status);
-            string msg = await Task.Run(() => FirmwareUpdate.Run(port, pick, progress, CancellationToken.None));
-            Status(msg);
+            var fraction = ShowProgress();
+            await Task.Run(() => FirmwareUpdate.Run(port, pick, progress, CancellationToken.None, fraction));
+            HideProgress();
+            await CheckAfterFlashAsync(port, written);
         }
         catch (Exception ex) when (ex is EspLoaderException or IOException or UnauthorizedAccessException or InvalidOperationException or TimeoutException)
         {
@@ -1582,11 +1590,66 @@ public partial class MainWindow : Window
         }
         finally
         {
+            HideProgress();
             _flashing = false;
             UpdateMenuButton.IsEnabled = true; RunButton.IsEnabled = true;
             _portIds.Remove(port); _probed.Remove(port); // nach dem Neustart neu fragen
         }
     }
+
+    /// <summary>
+    /// Nach dem Schreiben: warten, bis der ESP32 neu gestartet ist, und ihn nach seiner Version fragen –
+    /// an der Buchse „COM“ über USB, an der nativen USB-Buchse über das WLAN. Erst dann „Bereit“.
+    /// </summary>
+    private async Task CheckAfterFlashAsync(string port, string? written)
+    {
+        Status(Tr("Firmware geschrieben und geprüft (MD5), warte auf den Neustart des ESP32 …"));
+        _portIds.Remove(port); _probed.Remove(port);
+        var known = new[] { _settings.Host }.Concat(_settings.KnownHosts).Where(h => !string.IsNullOrWhiteSpace(h)).ToList();
+        string? serial = _identity?.Serial;
+        await Task.Delay(2500); // Bootloader und Start der Firmware
+        DeviceIdentity? id = null;
+        var until = DateTime.UtcNow.AddSeconds(20);
+        while (id == null && DateTime.UtcNow < until)
+        {
+            if (SerialPort.GetPortNames().Contains(port))
+                id = await Task.Run(() => DeviceCommands.QueryPort(port, TimeSpan.FromMilliseconds(700)));
+            if (id == null && known.Count > 0)
+            {
+                var list = await DeviceCommands.DiscoverAsync(known, TimeSpan.FromSeconds(1));
+                // nur dasselbe Board: bekannte Seriennummer, sonst das einzige im WLAN
+                id = list.Select(x => x.Id).FirstOrDefault(i => serial != null && i.Serial == serial)
+                     ?? (serial == null && list.Count == 1 ? list[0].Id : null);
+            }
+            if (id == null) await Task.Delay(1000);
+        }
+        if (id != null)
+        {
+            if (SerialPort.GetPortNames().Contains(port) && id.Wifi == "off") { _portIds[port] = id; _probed[port] = true; }
+            Remember(id);
+            _identity = null; // Hinweis „ältere Firmware“ nicht mehr zeigen
+            ShowIdentity(id);
+            Status(written == null || id.Version == written
+                ? TrF($"Bereit – Firmware {id.Version} läuft auf {id.Name} (geprüft)")
+                : TrF($"Firmware {written} wurde geschrieben, im Gerät meldet sich aber {id.Version}"));
+        }
+        else
+            Status(Tr("Bereit – Firmware geschrieben und geprüft (MD5), der ESP32 hat neu gestartet. Seine Version zeigt er an der Buchse „COM“ oder im WLAN."));
+    }
+
+    /// <summary>Balken in der Statuszeile zeigen; Rückgabe meldet 0…1.</summary>
+    private IProgress<double> ShowProgress()
+    {
+        ProgressBarStatus.Value = 0; ProgressPercent.Text = "0 %";
+        ProgressBox.Visibility = Visibility.Visible;
+        return new Progress<double>(f =>
+        {
+            ProgressBarStatus.Value = Math.Clamp(f, 0, 1);
+            ProgressPercent.Text = $"{Math.Clamp(f, 0, 1) * 100:F0} %";
+        });
+    }
+
+    private void HideProgress() => ProgressBox.Visibility = Visibility.Collapsed;
 
     // ---------- Update der App ----------
 
@@ -1634,8 +1697,9 @@ public partial class MainWindow : Window
         _updating = true;
         try
         {
-            var progress = new Progress<double>(f => Status(TrF($"Lade Version {u.Version.ToString(3)} … {f * 100:F0} %")));
-            string path = await AppUpdate.DownloadAsync(u, progress, CancellationToken.None);
+            Status(TrF($"Lade Version {u.Version.ToString(3)} …"));
+            string path = await AppUpdate.DownloadAsync(u, ShowProgress(), CancellationToken.None);
+            HideProgress();
             Status(Tr("Starte das Setup …"));
             SaveSettings();
             Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
@@ -1645,7 +1709,7 @@ public partial class MainWindow : Window
         {
             Status(Tr("Update fehlgeschlagen: ") + ex.Message);
         }
-        finally { _updating = false; }
+        finally { _updating = false; HideProgress(); }
     }
 
     // ---------- Sonstiges ----------
