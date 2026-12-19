@@ -9,7 +9,7 @@ As of PC app 0.2.0 (latest release), firmware 0.4.0.
 - Devices: demo, SUMP over COM, websocket over Wi-Fi
 - View with ruler, zoom, panning, cursors (times also in the ruler), trigger marker, decoder rows
 - UART, I²C and SPI decoders; channels are suggested by name when adding one
-- Save/load `.lacap`, VCD and CSV export (signals or decoded data)
+- Save/load `.lacap`, VCD and CSV export (signals or decoded data), HTML export: JSON data and a browser page with channel selection, scrolling, zoom, cursors and pulse measurement (start option `--export-html file.html`)
 - Start options for demos and images: `--demo`, `--view from to`, `--cursor a b`, `--snapshot image.png` (seconds), `--run --wait s` (image from a live run after s seconds), `--select a b`, `--trigger-text`/`--trigger-hex`, `--export-vcd file.vcd`, `--export-csv file.csv` (signals), `--export-decoded file.csv` (decoded data)
 - README images generated from `--demo` and real captures (`docs/images/`)
 - Finds the device on the COM port by itself (SUMP ID “1ALS”, from firmware 0.2 with name, serial number and version) and searches for it in Wi-Fi

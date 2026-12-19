@@ -28,6 +28,7 @@ The test names are German because they are named that way in the source code.
 | F-DEK-004 | met | Test `Spi_dekodiert_MOSI_und_MISO` |
 | F-DAT-001 | met | Test `Speichern_und_Laden_ergibt_dasselbe` |
 | F-DAT-002 | met | Test `Vcd_Export_enthaelt_Kanaele_und_Wechsel`; the original opens the exported demo file without errors (all 8 channels, same times) |
+| F-DAT-004 | met | Tests `Html_Export_JSON_mit_Flanken_und_Dekodern`, `Html_Export_bettet_JSON_sicher_ein`; demo export in the browser: 8 channels with UART, I²C and SPI rows, double-click on the 5 kHz clock measures 100 µs, readout “period 200 µs · 5 kHz · duty 50 %”, hiding channels and light/dark checked |
 | F-DEK-006 | met | Tests `Kanaele_werden_nach_Namen_zugeordnet`, `Ohne_passende_Namen_der_Reihe_nach` |
 
 ## Comparison with the original

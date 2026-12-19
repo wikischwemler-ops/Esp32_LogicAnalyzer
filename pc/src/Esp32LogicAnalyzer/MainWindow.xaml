@@ -264,6 +264,7 @@
                     <Button Style="{StaticResource Tool}" Content="Speichern" Click="Save_Click" ToolTip="Aufnahme speichern (Strg+S)"/>
                     <Button Style="{StaticResource Tool}" Content="VCD" Click="ExportVcd_Click" ToolTip="Als Value Change Dump exportieren (Strg+E)"/>
                     <Button Style="{StaticResource Tool}" Content="CSV" Click="ExportCsv_Click" ToolTip="Signale oder dekodierte Daten als CSV exportieren (Strg+Umschalt+E)"/>
+                    <Button Style="{StaticResource Tool}" Content="HTML" Click="ExportHtml_Click" ToolTip="Als HTML-Seite mit JSON-Daten exportieren: im Browser Kanäle wählen, scrollen und messen (Strg+Umschalt+H)"/>
                     <ComboBox x:Name="ThemeBox" Width="84" Margin="8,0,2,0" ToolTip="Hell, dunkel oder wie in Windows eingestellt (Strg+Umschalt+L)">
                         <ComboBoxItem Content="Hell" Tag="light"/>
                         <ComboBoxItem Content="Dunkel" Tag="dark"/>

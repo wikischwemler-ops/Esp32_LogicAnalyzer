@@ -7,6 +7,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="Files\viewer.html" LogicalName="LogicAnalyzer.Core.Files.viewer.html" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="System.IO.Ports" Version="11.0.1" />
   </ItemGroup>
 

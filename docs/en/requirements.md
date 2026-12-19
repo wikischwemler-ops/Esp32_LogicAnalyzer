@@ -62,3 +62,4 @@ Priority: **now** = version 1, **later** = afterwards.
 | F-DAT-001 | Save and load captures (own format `.lacap`, with decoders) | Loading gives the same samples and decoders | I | now |
 | F-DAT-002 | Export as VCD | File is valid VCD with all channels | O | now |
 | F-DAT-003 | Import `.sr`, export CSV | – | D | later |
+| F-DAT-004 | Export as JSON and an HTML page: choose channels, scroll, zoom and measure in the browser; the page reads JSON files | Page opens without internet, shows all channels and decoder rows, measures width and period | V | now |

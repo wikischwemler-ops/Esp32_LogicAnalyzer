@@ -66,6 +66,7 @@ public partial class App : Application
             else if (a[i] == "--export-vcd" && i + 1 < a.Length) w.ExportVcd(a[++i]);
             else if (a[i] == "--export-csv" && i + 1 < a.Length) w.ExportCsv(a[++i], decoded: false);
             else if (a[i] == "--export-decoded" && i + 1 < a.Length) w.ExportCsv(a[++i], decoded: true);
+            else if (a[i] == "--export-html" && i + 1 < a.Length) w.ExportHtml(a[++i]);
             else if (a[i] == "--view" && i + 2 < a.Length) view = (Num(a[++i]), Num(a[++i]));
             else if (a[i] == "--cursor" && i + 2 < a.Length) cursor = (Num(a[++i]), Num(a[++i]));
             else if (File.Exists(a[i])) w.OpenFile(a[i]);

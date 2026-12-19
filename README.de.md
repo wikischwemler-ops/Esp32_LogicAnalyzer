@@ -101,6 +101,9 @@ Open-Source-Oberflächen für Logic Analyzer. Kein fremder Code, eigene Gestaltu
 ![Dunkle Oberfläche](docs/images/dunkel.png)
 *Dunkle Oberfläche mit I²C und den Cursorn: Die Kanalfarben sind heller, alles andere bleibt an seinem Platz.*
 
+![HTML-Export im Browser](docs/images/html.png)
+*HTML-Export der Demo-Aufnahme im Browser: oben Kanäle ein und aus, unten wird der Puls unter der Maus gemessen.*
+
 - **Geräte:** Demo-Gerät ohne Hardware, ESP32 über COM (SUMP, 921600 Baud) oder über WLAN (Websocket `ws://<IP>/la/ws`). Beim Start und beim Aufklappen der Geräteliste fragt die App alle COM-Ports und das WLAN ab und wählt einen gefundenen Logic Analyzer selbst aus.
 - **Sprache:** Die Oberfläche ist Englisch (Standard) oder Deutsch, umschaltbar oben rechts, auch im laufenden Betrieb. Die Bilder zeigen Englisch, dieser Text nennt die deutschen Namen: Erkennen = Detect, Dekoder = Decoders, Kanäle = Channels, Zeit/Feld = Time/div, Speicher = Memory, Einzel = Single, Stopp = Stop, Hell/Dunkel = Light/Dark.
 - **Hell oder dunkel:** neben der Sprache „Dunkel“ (Standard), „Hell“ oder „System“ (wie in Windows eingestellt, auch wenn es sich ändert); Strg+Umschalt+L schaltet weiter. Es ändern sich nur die Farben, nichts verschiebt sich; Titelleiste und Dialoge machen mit.
@@ -114,7 +117,8 @@ Open-Source-Oberflächen für Logic Analyzer. Kein fremder Code, eigene Gestaltu
 - **Dekoder:** UART (Baudrate auto oder fest, Datenbits, Parität, Stoppbits, Ruhepegel), I²C (Start, Stopp, Adresse, ACK/NACK), SPI (Modus auto oder 0–3, MSB/LSB, Wortbreite, CS)
 - **Kanäle:** gezeigt werden die 8 Signale D0 bis D7; jede Zeile hat unter der Bezugslinie einen festen Platz, dort steht das dekodierte Datenpaket direkt unter seinem Signal (UART unter RX, I²C unter SDA, SPI unter MOSI und MISO). Ist die Leitung noch nicht gefunden, ausgeblendet oder schon belegt, steht der Dekoder als Block unter den Signalen (sendet die Firmware 16 Kanäle, bleiben D8 bis D15 weg); Doppelklick auf den Namen zum Umbenennen, Rechtsklick für Ausblenden und Trigger
 - **Dateien:** eigenes Format `.lacap` mit Kanalnamen und Dekodern, Export als VCD und CSV (Signale, eine Zeile je Änderung, oder die dekodierten Daten aller Dekoder; Zeit in Sekunden wie auf der Zeitachse; Komma als Trenner und Punkt als Dezimalzeichen – in einem deutschen Excel über *Daten → Aus Text/CSV* öffnen, nicht per Doppelklick)
-- **Tasten:** Leertaste Start/Stopp, Strg+O/S/E, Strg+Umschalt+E = CSV, +/−, Pos1 = alles, C = Cursor
+- **HTML für den Browser:** „HTML“ schreibt `name.json` (je Kanal Startpegel und alle Flanken als Sample-Nummer, dazu die dekodierten Daten) und `name.html`, eine Seite mit den Daten darin. Sie öffnet per Doppelklick, braucht kein Internet und bietet: Kanäle ein und aus (Knöpfe oder Tasten 0–9), scrollen und zoomen (Mausrad, Ziehen, Bildlaufleiste, Pfeiltasten), zwei Cursor mit Δt und 1/Δt und unten den Puls unter der Maus mit Breite, Periode, Frequenz und Tastgrad. Doppelklick setzt die Cursor auf diesen Puls. Andere JSON-Dateien dieses Formats öffnet „Öffnen …“ oder Hineinziehen.
+- **Tasten:** Leertaste Start/Stopp, Strg+O/S/E, Strg+Umschalt+E = CSV, Strg+Umschalt+H = HTML, +/−, Pos1 = alles, C = Cursor
 
 Bauen und testen (PowerShell, .NET-10-SDK):
 ```powershell
