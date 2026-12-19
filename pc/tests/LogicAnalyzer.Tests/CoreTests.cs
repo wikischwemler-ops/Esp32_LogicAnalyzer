@@ -662,6 +662,48 @@ public class FileTests
         CsvExport.WriteAnnotations(sw, cap, [d]);
         Assert.Equal("start_s,end_s,decoder,row,text,value,error\n-0.0004,-0.0003,UART,RX,41 Rahmenfehler,,1\n0,0.0001,UART,RX,\"'\"\"' 22\",34,0\n", sw.ToString());
     }
+
+    [Fact] // F-DAT-004
+    public void Html_Export_JSON_mit_Flanken_und_Dekodern()
+    {
+        var cap = new Capture([0, 1, 1, 3, 3, 2], 1e6, 2, triggerIndex: 2);
+        var d = new DecoderInstance(new UartDecoder());
+        typeof(DecoderInstance).GetProperty("Result")!.SetValue(d, new List<Annotation> { new(1, 4, "'<'", 0) { Value = 60 } });
+        typeof(DecoderInstance).GetProperty("Effective")!.SetValue(d, new Dictionary<string, int> { ["rx"] = 1 });
+        var ms = new MemoryStream();
+        HtmlExport.WriteJson(ms, cap, ["TX", ""], [true, false], [d], "probe", english: false);
+        using var doc = System.Text.Json.JsonDocument.Parse(ms.ToArray());
+        var r = doc.RootElement;
+        Assert.Equal("esp32-logic-analyzer", r.GetProperty("format").GetString());
+        Assert.Equal(1e6, r.GetProperty("sampleRate").GetDouble());
+        Assert.Equal(2, r.GetProperty("origin").GetInt32());
+        var ch = r.GetProperty("channels");
+        Assert.Equal("TX", ch[0].GetProperty("name").GetString());
+        Assert.Equal("D1", ch[1].GetProperty("name").GetString());
+        Assert.False(ch[1].GetProperty("visible").GetBoolean());
+        Assert.Equal([1, 5], ch[0].GetProperty("edges").EnumerateArray().Select(e => e.GetInt32()));
+        Assert.Equal([3], ch[1].GetProperty("edges").EnumerateArray().Select(e => e.GetInt32()));
+        var dec = r.GetProperty("decoders")[0];
+        Assert.Equal(1, dec.GetProperty("rowChannels")[0].GetInt32());
+        Assert.Equal("'<'", dec.GetProperty("annotations")[0][4].GetString());
+    }
+
+    [Fact] // F-DAT-004
+    public void Html_Export_bettet_JSON_sicher_ein()
+    {
+        var cap = new Capture([0, 1], 1e6, 1);
+        string dir = Path.Combine(Path.GetTempPath(), $"la_html_{Guid.NewGuid():N}");
+        try
+        {
+            var (html, json) = HtmlExport.Write(Path.Combine(dir, "a.html"), cap, ["</script><b>"], [true], [], english: true, dark: true);
+            string page = File.ReadAllText(html), data = File.ReadAllText(json);
+            Assert.DoesNotContain("/*LA_DATA*/", page);
+            Assert.Contains(data, page);
+            Assert.DoesNotContain("</script><b>", data); // < und > maskiert: der Name kann das Skript nicht beenden
+            Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(page, "</script>").Count);
+        }
+        finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
+    }
 }
 
 public class PerformanceTests

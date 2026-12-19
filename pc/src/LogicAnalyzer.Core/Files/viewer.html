@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ESP32 Logic Analyzer</title>
+<style>
+:root[data-theme="dark"] {
+  --bg:#14171c; --bar:#1c2026; --view:#16191e; --panel:#1c2026; --ink:#e3e7ed; --dim:#9aa3b0; --line:#2e343d;
+  --field:#232830; --hover:#2a3039; --accent:#3a7dc9; --grid:#5a6370; --low:#8a93a0; --trig:#ff5a52; --ca:#2ec4d6; --cb:#f0954a;
+  --band:rgba(46,196,214,.13); --nodata:#22262d;
+}
+:root[data-theme="light"] {
+  --bg:#f5f6f8; --bar:#ffffff; --view:#ffffff; --panel:#f6f7f9; --ink:#1f242e; --dim:#6a7280; --line:#dde1e7;
+  --field:#ffffff; --hover:#ebeef3; --accent:#2b6cb0; --grid:#8c95a4; --low:#4a5260; --trig:#d32f2f; --ca:#0e8fa3; --cb:#d9772b;
+  --band:rgba(14,143,163,.10); --nodata:#eceef2;
+}
+* { box-sizing:border-box; }
+html, body { margin:0; height:100%; background:var(--bg); color:var(--ink); font:13px/1.3 "Segoe UI", system-ui, sans-serif; }
+body { display:flex; flex-direction:column; overflow:hidden; }
+header, .chips, footer { background:var(--bar); border-bottom:1px solid var(--line); padding:6px 10px; display:flex; align-items:center; gap:8px; flex-wrap:nowrap; white-space:nowrap; }
+footer { border-top:1px solid var(--line); border-bottom:0; font-variant-numeric:tabular-nums; }
+header .title { font-weight:600; overflow:hidden; text-overflow:ellipsis; min-width:0; }
+header .info { color:var(--dim); overflow:hidden; text-overflow:ellipsis; min-width:0; flex:1; }
+button, .chip { font:inherit; color:var(--ink); background:var(--field); border:1px solid var(--line); border-radius:4px; padding:3px 10px; cursor:pointer; }
+button:hover, .chip:hover { background:var(--hover); }
+button:focus-visible, .chip:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+.chips { gap:6px; overflow-x:auto; }
+.chips .lbl { color:var(--dim); margin-right:2px; }
+.chip { display:inline-flex; align-items:center; gap:6px; padding:3px 9px; min-width:58px; }
+.chip i { width:10px; height:10px; border-radius:2px; display:inline-block; border:2px solid; }
+.chip[aria-pressed="false"] { color:var(--dim); }
+.chip[aria-pressed="false"] i { background:transparent !important; }
+#wrap { flex:1; position:relative; overflow-y:auto; overflow-x:hidden; background:var(--view); }
+#cv { display:block; cursor:crosshair; }
+#hs { overflow-x:auto; overflow-y:hidden; height:16px; background:var(--bar); border-top:1px solid var(--line); }
+#hs div { height:1px; }
+footer span { min-width:0; }
+footer .sep { color:var(--line); }
+footer .m { flex:1; overflow:hidden; text-overflow:ellipsis; text-align:right; color:var(--dim); }
+footer .a { color:var(--ca); } footer .b { color:var(--cb); }
+#drop { position:fixed; inset:0; display:none; align-items:center; justify-content:center; background:rgba(0,0,0,.45); color:#fff; font-size:20px; z-index:9; }
+#err { color:var(--trig); }
+.help { color:var(--dim); overflow:hidden; text-overflow:ellipsis; min-width:0; flex:1; text-align:right; }
+</style>
+</head>
+<body>
+<header>
+  <span class="title" id="title">ESP32 Logic Analyzer</span>
+  <span class="info" id="info"></span>
+  <button id="bOpen" title="">Open …</button>
+  <button id="bAll" title="">All</button>
+  <button id="bOut" title="">−</button>
+  <button id="bIn" title="">+</button>
+  <button id="bTheme" title=""></button>
+  <input type="file" id="file" accept=".json,application/json" hidden>
+</header>
+<div class="chips" id="chips"></div>
+<div id="wrap"><canvas id="cv"></canvas></div>
+<div id="hs"><div></div></div>
+<footer>
+  <span class="a" id="fa">A –</span><span class="sep">|</span>
+  <span class="b" id="fb">B –</span><span class="sep">|</span>
+  <span id="fd">Δt –</span>
+  <span class="m" id="fm"></span>
+</footer>
+<div id="drop"></div>
+<script type="application/json" id="la-data">/*LA_DATA*/null</script>
+<script>
+"use strict";
+const TXT = {
+  en: { open:"Open …", openT:"Open another JSON file of this format (or drag it into the window)", all:"All", allT:"Show the whole capture (Home)",
+        inT:"Zoom in (+)", outT:"Zoom out (−)", light:"Light", dark:"Dark", themeT:"Light or dark",
+        ch:"Channels", allCh:"All", none:"None", chT:"Show or hide (key {0})",
+        drop:"Drop the JSON file here", bad:"Not a capture of the ESP32 Logic Analyzer", noData:"No data – open a JSON file (button or drag it here)",
+        help:"Wheel: zoom · Shift+wheel or drag: scroll · Click: cursor A · Shift+click or right click: B · Double-click: measure pulse · Esc: clear",
+        samples:"samples", high:"high", low:"low", width:"width", period:"period", duty:"duty", trig:"T" },
+  de: { open:"Öffnen …", openT:"Andere JSON-Datei dieses Formats öffnen (oder ins Fenster ziehen)", all:"Alles", allT:"Ganze Aufnahme zeigen (Pos1)",
+        inT:"Hineinzoomen (+)", outT:"Herauszoomen (−)", light:"Hell", dark:"Dunkel", themeT:"Hell oder dunkel",
+        ch:"Kanäle", allCh:"Alle", none:"Keine", chT:"Zeigen oder ausblenden (Taste {0})",
+        drop:"JSON-Datei hier ablegen", bad:"Keine Aufnahme des ESP32 Logic Analyzer", noData:"Keine Daten – JSON-Datei öffnen (Knopf oder hierher ziehen)",
+        help:"Mausrad: Zoom · Umschalt+Rad oder Ziehen: scrollen · Klick: Cursor A · Umschalt+Klick oder Rechtsklick: B · Doppelklick: Puls messen · Esc: löschen",
+        samples:"Samples", high:"High", low:"Low", width:"Breite", period:"Periode", duty:"Tastgrad", trig:"T" }
+};
+const COLORS = {
+  dark: ["#E8B53A","#B583E0","#5AA9E6","#4CC27A","#F08A3C","#3CCFB0","#EF6B5E","#C49A74","#F0609A","#7D8CE8","#33B8A8","#C9C84A","#3FB3F0","#B36BD6","#FF8A3D","#8FA6B3"],
+  light:["#C8960C","#8E44AD","#2471A3","#229954","#D35400","#17A589","#C0392B","#7D5A3C","#D81B60","#3949AB","#00897B","#9E9D24","#0288D1","#7B1FA2","#E65100","#546E7A"] };
+const BOX = { // Füllung, Rand, Text je Art: Daten, Adresse, Steuerung, ACK, Fehler
+  dark: [["#1E3550","#4A88C7","#CFE3F7"],["#1D3A29","#3C9A5F","#CDEFD9"],["#33264A","#8A5CB5","#E3D3F5"],["#2A3A1A","#6AA83A","#DCEFC6"],["#4A1F1C","#D34A3A","#F8D3CE"]],
+  light:[["#DCEBFA","#4A88C7","#143A5F"],["#DDF3E4","#3C9A5F","#144D2A"],["#ECE3F7","#8A5CB5","#45236B"],["#E6F4D9","#6AA83A","#345A14"],["#FBE0DD","#D34A3A","#8A1C12"]] };
+const NAME_W = 110, RULER_H = 28, LANE_H = 44, SIG_H = 24, ANN_H = 20, SNAP_PX = 6;
+
+const $ = id => document.getElementById(id);
+const cv = $("cv"), ctx = cv.getContext("2d"), wrap = $("wrap"), hs = $("hs");
+let D = null, T = TXT.en, lanes = [], view = { start: 0, spp: 1 }, cur = { a: null, b: null }, mouse = null, drag = null;
+
+function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+function theme() { return document.documentElement.dataset.theme === "light" ? "light" : "dark"; }
+function nf(x, d) { return x.toLocaleString(D && D.lang === "de" ? "de-DE" : "en-US", { maximumFractionDigits: d, minimumFractionDigits: 0 }); }
+function sig(x) { const a = Math.abs(x); return nf(x, a >= 100 ? 1 : a >= 10 ? 2 : 3); }
+function fmtT(s) {
+  const a = Math.abs(s);
+  if (a === 0) return "0 s";
+  if (a >= 1) return sig(s) + " s"; if (a >= 1e-3) return sig(s * 1e3) + " ms";
+  if (a >= 1e-6) return sig(s * 1e6) + " µs"; return sig(s * 1e9) + " ns";
+}
+function fmtF(f) { return f >= 1e6 ? sig(f / 1e6) + " MHz" : f >= 1e3 ? sig(f / 1e3) + " kHz" : sig(f) + " Hz"; }
+function tr(k, a) { return (T[k] || k).replace("{0}", a); }
+
+// erster Index mit e[i] >= v bzw. e[i] > v
+function lower(e, v) { let lo = 0, hi = e.length; while (lo < hi) { const m = (lo + hi) >>> 1; if (e[m] < v) lo = m + 1; else hi = m; } return lo; }
+function upper(e, v) { let lo = 0, hi = e.length; while (lo < hi) { const m = (lo + hi) >>> 1; if (e[m] <= v) lo = m + 1; else hi = m; } return lo; }
+
+function load(d) {
+  if (!d || d.format !== "esp32-logic-analyzer" || !Array.isArray(d.channels)) { $("info").innerHTML = '<span id="err">' + T.bad + "</span>"; return; }
+  D = d; T = TXT[d.lang] || TXT.en;
+  document.documentElement.lang = d.lang || "en";
+  for (const c of D.channels) { c.edges = Int32Array.from(c.edges || []); if (c.visible === undefined) c.visible = true; c.ann = []; }
+  for (const dec of D.decoders || [])
+    (dec.rowChannels || []).forEach((ch, r) => {
+      const list = (dec.annotations || []).filter(a => a[2] === r);
+      let max = 0; for (const a of list) max = Math.max(max, a[1] - a[0]);
+      const row = dec.rows[r] || "", lane = { label: !row || row === dec.name ? dec.name : dec.name + " · " + row, list, max };
+      const c = D.channels.find(c => c.index === ch);
+      if (c) c.ann.push(lane); else (D.loose = D.loose || []).push(lane);
+    });
+  cur = { a: null, b: null };
+  texts(); chips(); fit(); layout();
+}
+
+function texts() {
+  $("title").textContent = D ? D.title || "ESP32 Logic Analyzer" : "ESP32 Logic Analyzer";
+  document.title = $("title").textContent + " – ESP32 Logic Analyzer";
+  $("info").textContent = D ? fmtF(D.sampleRate) + " · " + nf(D.length, 0) + " " + T.samples + " = " + fmtT(D.length / D.sampleRate) : T.noData;
+  $("bOpen").textContent = T.open; $("bOpen").title = T.openT;
+  $("bAll").textContent = T.all; $("bAll").title = T.allT;
+  $("bIn").title = T.inT; $("bOut").title = T.outT;
+  $("bTheme").textContent = theme() === "dark" ? T.light : T.dark; $("bTheme").title = T.themeT;
+  $("drop").textContent = T.drop; $("fm").textContent = T.help;
+}
+
+function chips() {
+  const box = $("chips"); box.innerHTML = "";
+  if (!D) return;
+  const lbl = document.createElement("span"); lbl.className = "lbl"; lbl.textContent = T.ch; box.appendChild(lbl);
+  const col = COLORS[theme()];
+  D.channels.forEach((c, i) => {
+    const b = document.createElement("button"); b.className = "chip"; b.setAttribute("aria-pressed", c.visible);
+    b.title = tr("chT", i < 10 ? String(i) : "–");
+    b.innerHTML = '<i style="border-color:' + col[c.index % 16] + ';background:' + col[c.index % 16] + '"></i>';
+    b.appendChild(document.createTextNode(c.name));
+    b.onclick = () => { c.visible = !c.visible; chips(); layout(); };
+    box.appendChild(b);
+  });
+  for (const [k, v] of [["allCh", true], ["none", false]]) {
+    const b = document.createElement("button"); b.textContent = T[k];
+    b.onclick = () => { D.channels.forEach(c => c.visible = v); chips(); layout(); };
+    box.appendChild(b);
+  }
+}
+
+function plotW() { return Math.max(10, wrap.clientWidth - NAME_W); }
+function xOf(s) { return NAME_W + (s - view.start) / view.spp; }
+function sOf(x) { return view.start + (x - NAME_W) * view.spp; }
+function fit() { if (!D) return; view.spp = Math.max(D.length, 1) / plotW(); view.start = 0; }
+function clampView() {
+  if (!D) return;
+  const len = Math.max(D.length, 1);
+  view.spp = Math.min(Math.max(view.spp, 1 / 50), len / plotW() * 4);
+  const s = plotW() * view.spp;
+  view.start = s >= len ? (len - s) / 2 : Math.min(Math.max(view.start, 0), len - s);
+}
+function zoom(f, x) {
+  if (!D) return;
+  const at = sOf(x === undefined ? NAME_W + plotW() / 2 : x);
+  view.spp *= f; view.start = at - ((x === undefined ? NAME_W + plotW() / 2 : x) - NAME_W) * view.spp;
+  clampView(); syncScroll(); draw();
+}
+
+function layout() {
+  lanes = [];
+  let y = RULER_H;
+  if (D) {
+    for (const c of D.channels) {
+      if (!c.visible) continue;
+      lanes.push({ kind: "ch", c, y, h: LANE_H }); y += LANE_H;
+      for (const a of c.ann) { lanes.push({ kind: "ann", a, c, y, h: ANN_H + 6 }); y += ANN_H + 6; }
+    }
+    for (const a of D.loose || []) { lanes.push({ kind: "ann", a, c: null, y, h: ANN_H + 6 }); y += ANN_H + 6; }
+  }
+  const dpr = window.devicePixelRatio || 1, w = wrap.clientWidth, h = Math.max(y + 8, wrap.clientHeight);
+  cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+  cv.style.width = w + "px"; cv.style.height = h + "px";
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  clampView(); syncScroll(); draw();
+}
+
+// Bildlaufleiste: Breite des Inhalts im Verhältnis Aufnahme zu Ausschnitt
+let syncing = false;
+function syncScroll() {
+  if (!D) return;
+  const span = plotW() * view.spp, len = Math.max(D.length, 1), cw = hs.clientWidth;
+  const inner = Math.min(cw * Math.max(1, len / span), 30e6);
+  hs.firstElementChild.style.width = inner + "px";
+  syncing = true; hs.scrollLeft = len > span ? view.start / (len - span) * (inner - cw) : 0;
+  requestAnimationFrame(() => syncing = false);
+}
+hs.addEventListener("scroll", () => {
+  if (syncing || !D) return;
+  const span = plotW() * view.spp, len = Math.max(D.length, 1), inner = hs.firstElementChild.offsetWidth, cw = hs.clientWidth;
+  if (inner > cw) { view.start = hs.scrollLeft / (inner - cw) * (len - span); clampView(); draw(); }
+});
+
+function niceStep(sec) { const p = Math.pow(10, Math.floor(Math.log10(sec))); for (const m of [1, 2, 5, 10]) if (m * p >= sec) return m * p; return 10 * p; }
+
+function draw() {
+  const W = cv.clientWidth, H = cv.clientHeight, th = theme(), col = COLORS[th], box = BOX[th];
+  ctx.fillStyle = css("--view"); ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = css("--panel"); ctx.fillRect(0, 0, NAME_W, H); ctx.fillRect(0, 0, W, RULER_H);
+  ctx.font = "12px Segoe UI, system-ui, sans-serif"; ctx.textBaseline = "middle";
+  if (!D) { ctx.fillStyle = css("--dim"); ctx.fillText(T.noData, NAME_W + 20, RULER_H + 30); return; }
+  const rate = D.sampleRate, s0 = view.start, s1 = view.start + plotW() * view.spp;
+  // Bereich ohne Daten
+  ctx.fillStyle = css("--nodata");
+  if (xOf(0) > NAME_W) ctx.fillRect(NAME_W, RULER_H, xOf(0) - NAME_W, H);
+  if (xOf(D.length) < W) ctx.fillRect(xOf(D.length), RULER_H, W - xOf(D.length), H);
+  // Lineal und Raster
+  const step = niceStep(view.spp / rate * 90), t0 = (s0 - D.origin) / rate, t1 = (s1 - D.origin) / rate;
+  ctx.strokeStyle = css("--grid"); ctx.fillStyle = css("--dim"); ctx.setLineDash([1, 3]); ctx.lineWidth = 1;
+  for (let t = Math.ceil(t0 / step) * step; t <= t1; t += step) {
+    const x = Math.round(xOf(D.origin + t * rate)) + .5;
+    ctx.beginPath(); ctx.moveTo(x, RULER_H); ctx.lineTo(x, H); ctx.stroke();
+    ctx.fillText(fmtT(Math.abs(t) < step / 1e6 ? 0 : t), x + 4, RULER_H / 2);
+  }
+  ctx.setLineDash([]);
+  ctx.strokeStyle = css("--line"); ctx.beginPath(); ctx.moveTo(0, RULER_H - .5); ctx.lineTo(W, RULER_H - .5); ctx.moveTo(NAME_W - .5, 0); ctx.lineTo(NAME_W - .5, H); ctx.stroke();
+  ctx.fillStyle = css("--dim"); ctx.fillText(fmtT(step) + "/div", 8, RULER_H / 2);
+  // Cursorband
+  if (cur.a !== null && cur.b !== null) {
+    const xa = xOf(Math.min(cur.a, cur.b)), xb = xOf(Math.max(cur.a, cur.b));
+    ctx.fillStyle = css("--band"); ctx.fillRect(Math.max(NAME_W, xa), RULER_H, Math.max(0, Math.min(W, xb) - Math.max(NAME_W, xa)), H);
+  }
+  ctx.save(); ctx.beginPath(); ctx.rect(NAME_W, 0, W - NAME_W, H); ctx.clip();
+  for (const L of lanes) {
+    if (L.kind === "ch") drawChannel(L, col[L.c.index % 16], s0, s1, W);
+    else drawAnn(L, box, s0, s1);
+  }
+  // Trigger, Cursor, Maus
+  if (D.trigger >= 0) line(xOf(D.trigger), css("--trig"), 2);
+  if (cur.a !== null) line(xOf(cur.a), css("--ca"), 1.5);
+  if (cur.b !== null) line(xOf(cur.b), css("--cb"), 1.5);
+  ctx.restore();
+  // Namen
+  for (const L of lanes) {
+    ctx.fillStyle = L.kind === "ch" ? col[L.c.index % 16] : css("--dim");
+    if (L.kind === "ch") {
+      ctx.beginPath(); const y = L.y + LANE_H / 2; ctx.moveTo(8, y - 10); ctx.lineTo(NAME_W - 22, y - 10); ctx.lineTo(NAME_W - 12, y); ctx.lineTo(NAME_W - 22, y + 10); ctx.lineTo(8, y + 10); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = th === "dark" ? "#101317" : "#ffffff"; ctx.font = "600 12px Segoe UI, system-ui, sans-serif";
+      ctx.fillText(clip(L.c.name, NAME_W - 40), 14, y);
+    } else { ctx.font = "11px Segoe UI, system-ui, sans-serif"; ctx.fillText(clip(L.a.label, NAME_W - 14), 8, L.y + L.h / 2); }
+    ctx.font = "12px Segoe UI, system-ui, sans-serif";
+  }
+  if (D.trigger >= 0) { const x = xOf(D.trigger); if (x >= NAME_W && x <= W) { ctx.fillStyle = css("--trig"); ctx.fillRect(x - 7, 4, 14, 14); ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.fillText(T.trig, x, 11); ctx.textAlign = "left"; } }
+  for (const [k, v] of [["A", cur.a], ["B", cur.b]]) if (v !== null) {
+    const x = xOf(v); if (x < NAME_W || x > W) continue;
+    ctx.fillStyle = css(k === "A" ? "--ca" : "--cb"); ctx.fillRect(x - 7, 4, 14, 14); ctx.fillStyle = th === "dark" ? "#101317" : "#fff";
+    ctx.textAlign = "center"; ctx.fillText(k, x, 11); ctx.textAlign = "left";
+  }
+  footer();
+}
+function clip(t, w) { if (ctx.measureText(t).width <= w) return t; while (t.length > 1 && ctx.measureText(t + "…").width > w) t = t.slice(0, -1); return t + "…"; }
+function line(x, color, w) { ctx.strokeStyle = color; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(Math.round(x) + .5, RULER_H); ctx.lineTo(Math.round(x) + .5, cv.clientHeight); ctx.stroke(); ctx.lineWidth = 1; }
+
+function drawChannel(L, color, s0, s1, W) {
+  const e = L.c.edges, yH = L.y + (LANE_H - SIG_H) / 2, yL = yH + SIG_H;
+  const xs = Math.max(NAME_W, xOf(0)), xe = Math.min(W, xOf(D.length));
+  ctx.strokeStyle = css("--low"); ctx.setLineDash([1, 2]); ctx.beginPath(); ctx.moveTo(xs, yL + .5); ctx.lineTo(xe, yL + .5); ctx.stroke(); ctx.setLineDash([]);
+  if (xe <= xs) return;
+  let k = upper(e, Math.max(0, Math.floor(s0))), lvl = L.c.initial ^ (k & 1), x = xs, fillFrom = lvl ? x : null;
+  const fills = [];
+  ctx.strokeStyle = color; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x, lvl ? yH : yL);
+  while (k < e.length && e[k] <= s1) {
+    const ex = xOf(e[k]), px = Math.floor(ex), kEnd = lower(e, sOf(px + 1));
+    if (kEnd - k > 1) { // mehrere Flanken in einer Bildspalte: volle Höhe
+      ctx.lineTo(ex, lvl ? yH : yL); ctx.lineTo(ex, yH); ctx.lineTo(ex, yL);
+      if (fillFrom !== null) fills.push([fillFrom, ex]); fills.push([px, px + 1]);
+      lvl = L.c.initial ^ (kEnd & 1); ctx.lineTo(px + 1, lvl ? yH : yL); fillFrom = lvl ? px + 1 : null; k = kEnd;
+    } else {
+      ctx.lineTo(ex, lvl ? yH : yL); if (fillFrom !== null) fills.push([fillFrom, ex]);
+      lvl ^= 1; ctx.lineTo(ex, lvl ? yH : yL); fillFrom = lvl ? ex : null; k++;
+    }
+  }
+  ctx.lineTo(xe, lvl ? yH : yL); ctx.stroke(); ctx.lineWidth = 1;
+  if (fillFrom !== null) fills.push([fillFrom, xe]);
+  ctx.globalAlpha = .16; ctx.fillStyle = color; for (const [a, b] of fills) ctx.fillRect(a, yH, Math.max(1, b - a), SIG_H); ctx.globalAlpha = 1;
+}
+
+function drawAnn(L, box, s0, s1) {
+  const list = L.a.list; let i;
+  // erstes Element, dessen Start >= s0 - längste Dauer
+  let lo = 0, hi = list.length, from = s0 - L.a.max;
+  while (lo < hi) { const m = (lo + hi) >>> 1; if (list[m][0] < from) lo = m + 1; else hi = m; }
+  const y = L.y + 3; ctx.font = "11px Consolas, monospace";
+  let lastX = -1;
+  for (i = lo; i < list.length && list[i][0] <= s1; i++) {
+    const [a, b, , kind, text] = list[i], x0 = xOf(a), x1 = Math.max(xOf(b), x0 + 1), c = box[Math.min(kind, 4)] || box[0];
+    if (x1 < NAME_W) continue;
+    if (x1 - x0 < 3 && Math.floor(x0) === lastX) continue; lastX = Math.floor(x0);
+    ctx.fillStyle = c[0]; ctx.strokeStyle = c[1]; ctx.fillRect(x0, y, x1 - x0, ANN_H); ctx.strokeRect(x0 + .5, y + .5, Math.max(0, x1 - x0 - 1), ANN_H - 1);
+    if (x1 - x0 > 14) { ctx.fillStyle = c[2]; ctx.textAlign = "center"; ctx.fillText(clip(text, x1 - x0 - 6), (Math.max(x0, NAME_W) + x1) / 2, y + ANN_H / 2); ctx.textAlign = "left"; }
+  }
+  ctx.font = "12px Segoe UI, system-ui, sans-serif";
+}
+
+function laneAt(y) { return lanes.find(L => y >= L.y && y < L.y + L.h) || null; }
+
+// Messung am Puls unter der Maus: Pegel, Breite, Periode, Frequenz, Tastgrad
+function pulse(c, s) {
+  const e = c.edges, k = upper(e, s), lvl = c.initial ^ (k & 1), r = { lvl, prev: k > 0 ? e[k - 1] : null, next: k < e.length ? e[k] : null };
+  if (r.prev !== null && r.next !== null) r.width = r.next - r.prev;
+  if (k > 0 && k + 1 < e.length) { r.period = e[k + 1] - e[k - 1]; r.high = lvl ? e[k] - e[k - 1] : e[k + 1] - e[k]; }
+  else if (k > 1 && k < e.length) { r.period = e[k] - e[k - 2]; r.high = lvl ? e[k] - e[k - 1] : e[k - 1] - e[k - 2]; }
+  return r;
+}
+
+function footer() {
+  const rate = D ? D.sampleRate : 1, t = s => fmtT((s - D.origin) / rate);
+  $("fa").textContent = "A " + (cur.a !== null ? t(cur.a) : "–");
+  $("fb").textContent = "B " + (cur.b !== null ? t(cur.b) : "–");
+  if (cur.a !== null && cur.b !== null && cur.a !== cur.b) { const dt = Math.abs(cur.b - cur.a) / rate; $("fd").textContent = "Δt " + fmtT(dt) + " · 1/Δt " + fmtF(1 / dt); }
+  else $("fd").textContent = "Δt –";
+  const L = mouse && laneAt(mouse.y);
+  if (D && L && L.kind === "ch" && mouse.x > NAME_W) {
+    const p = pulse(L.c, sOf(mouse.x)), parts = [L.c.name + " " + (p.lvl ? T.high : T.low)];
+    if (p.width !== undefined) parts.push(T.width + " " + fmtT(p.width / rate));
+    if (p.period) parts.push(T.period + " " + fmtT(p.period / rate), fmtF(rate / p.period), T.duty + " " + nf(p.high / p.period * 100, 1) + " %");
+    $("fm").textContent = parts.join(" · "); $("fm").style.color = "var(--ink)";
+  } else { $("fm").textContent = T.help; $("fm").style.color = ""; }
+}
+
+// Cursor rastet an einer Flanke des Kanals unter der Maus ein (bis SNAP_PX Bildpunkte)
+function snap(x, y) {
+  let s = sOf(x); const L = laneAt(y);
+  if (L && L.kind === "ch") {
+    const e = L.c.edges, k = lower(e, s); let best = null;
+    for (const j of [k - 1, k]) if (j >= 0 && j < e.length && Math.abs(xOf(e[j]) - x) <= SNAP_PX && (best === null || Math.abs(e[j] - s) < Math.abs(best - s))) best = e[j];
+    if (best !== null) return best;
+  }
+  return Math.min(Math.max(Math.round(s), 0), D.length);
+}
+function nearCursor(x) { for (const k of ["a", "b"]) if (cur[k] !== null && Math.abs(xOf(cur[k]) - x) <= 4) return k; return null; }
+
+function pos(ev) { const r = cv.getBoundingClientRect(); return { x: ev.clientX - r.left, y: ev.clientY - r.top }; }
+cv.addEventListener("mousedown", ev => {
+  if (!D || ev.button > 0) return; const p = pos(ev); if (p.x < NAME_W) return;
+  drag = { x: p.x, start: view.start, moved: false, cursor: nearCursor(p.x), shift: ev.shiftKey };
+});
+window.addEventListener("mousemove", ev => {
+  if (!D) return; const p = pos(ev);
+  if (drag) {
+    if (Math.abs(p.x - drag.x) > 3) drag.moved = true;
+    if (drag.moved && drag.cursor) cur[drag.cursor] = snap(p.x, p.y);
+    else if (drag.moved) { view.start = drag.start - (p.x - drag.x) * view.spp; clampView(); syncScroll(); }
+  }
+  mouse = ev.target === cv || drag ? p : null; draw();
+  cv.style.cursor = drag && drag.moved && !drag.cursor ? "grabbing" : nearCursor(p.x) ? "ew-resize" : "crosshair";
+});
+window.addEventListener("mouseup", ev => {
+  if (!drag) return; const p = pos(ev);
+  if (!drag.moved && !drag.cursor) cur[drag.shift ? "b" : "a"] = snap(p.x, p.y);
+  drag = null; draw();
+});
+cv.addEventListener("mouseleave", () => { if (!drag) { mouse = null; draw(); } });
+cv.addEventListener("contextmenu", ev => { ev.preventDefault(); if (!D) return; const p = pos(ev); if (p.x > NAME_W) { cur.b = snap(p.x, p.y); draw(); } });
+cv.addEventListener("dblclick", ev => {
+  if (!D) return; const p = pos(ev), L = laneAt(p.y); if (!L || L.kind !== "ch") return;
+  const r = pulse(L.c, sOf(p.x)); if (r.prev !== null && r.next !== null) { cur.a = r.prev; cur.b = r.next; draw(); }
+});
+cv.addEventListener("wheel", ev => {
+  if (!D) return; ev.preventDefault(); const p = pos(ev);
+  const unit = ev.deltaMode === 1 ? 33 : ev.deltaMode === 2 ? 400 : 1, dx = ev.deltaX * unit, dy = ev.deltaY * unit; // Zeilen oder Seiten in Bildpunkte
+  if (ev.shiftKey || Math.abs(dx) > Math.abs(dy)) { view.start += (dx || dy) * view.spp; clampView(); syncScroll(); draw(); }
+  else zoom(Math.pow(1.0022, Math.max(-300, Math.min(300, dy))), Math.max(p.x, NAME_W)); // eine Raste (100) ≈ Faktor 1,25
+}, { passive: false });
+
+window.addEventListener("keydown", ev => {
+  if (!D || ev.ctrlKey || ev.altKey || ev.metaKey) return;
+  const k = ev.key, page = plotW() * view.spp;
+  if (k === "+" || k === "=") zoom(0.5); else if (k === "-") zoom(2);
+  else if (k === "Home") { fit(); clampView(); syncScroll(); draw(); }
+  else if (k === "ArrowLeft") { view.start -= page / 10; clampView(); syncScroll(); draw(); }
+  else if (k === "ArrowRight") { view.start += page / 10; clampView(); syncScroll(); draw(); }
+  else if (k === "PageUp") { view.start -= page; clampView(); syncScroll(); draw(); }
+  else if (k === "PageDown") { view.start += page; clampView(); syncScroll(); draw(); }
+  else if (k === "Escape") { cur = { a: null, b: null }; draw(); }
+  else if ((k === "a" || k === "b") && mouse) { cur[k] = snap(mouse.x, mouse.y); draw(); }
+  else if (/^[0-9]$/.test(k)) { const c = D.channels[+k]; if (c) { c.visible = !c.visible; chips(); layout(); } }
+  else return;
+  ev.preventDefault();
+});
+
+$("bAll").onclick = () => { fit(); clampView(); syncScroll(); draw(); };
+$("bIn").onclick = () => zoom(0.5);
+$("bOut").onclick = () => zoom(2);
+$("bTheme").onclick = () => { document.documentElement.dataset.theme = theme() === "dark" ? "light" : "dark"; texts(); chips(); draw(); };
+$("bOpen").onclick = () => $("file").click();
+$("file").onchange = () => { const f = $("file").files[0]; if (f) readFile(f); $("file").value = ""; };
+function readFile(f) { const r = new FileReader(); r.onload = () => { try { load(JSON.parse(r.result)); } catch { load(null); } }; r.readAsText(f); }
+let dragDepth = 0;
+window.addEventListener("dragenter", ev => { ev.preventDefault(); dragDepth++; $("drop").style.display = "flex"; });
+window.addEventListener("dragleave", () => { if (--dragDepth <= 0) { dragDepth = 0; $("drop").style.display = "none"; } });
+window.addEventListener("dragover", ev => ev.preventDefault());
+window.addEventListener("drop", ev => { ev.preventDefault(); dragDepth = 0; $("drop").style.display = "none"; const f = ev.dataTransfer.files[0]; if (f) readFile(f); });
+window.addEventListener("resize", () => layout());
+
+texts();
+const embedded = JSON.parse($("la-data").textContent);
+if (embedded) load(embedded); else layout();
+</script>
+</body>
+</html>

@@ -1371,6 +1371,33 @@ public partial class MainWindow : Window
         catch (Exception ex) { Status(Tr("Export fehlgeschlagen: ") + ex.Message); }
     }
 
+    private void ExportHtml_Click(object sender, RoutedEventArgs e)
+    {
+        if (_capture == null) { Status(Tr("Nichts zu exportieren")); return; }
+        var dlg = new SaveFileDialog
+        {
+            Filter = Tr("HTML-Seite mit JSON-Daten (*.html)|*.html"), DefaultExt = ".html", InitialDirectory = _settings.Folder,
+            FileName = Path.GetFileNameWithoutExtension(_filePath ?? TrF($"aufnahme_{DateTime.Now:yyyyMMdd_HHmmss}")) + ".html",
+        };
+        if (dlg.ShowDialog(this) != true) return;
+        try
+        {
+            var (html, json) = ExportHtml(dlg.FileName);
+            Status(TrF($"Exportiert: {Path.GetFileName(html)} und {Path.GetFileName(json)}"));
+        }
+        catch (Exception ex) { Status(Tr("Export fehlgeschlagen: ") + ex.Message); }
+    }
+
+    /// <summary>
+    /// Schreibt die Aufnahme als name.json und name.html (Seite mit eingebetteten Daten) nebeneinander, in der Sprache
+    /// und den Farben der App; ausgeblendete Kanäle sind auch dort aus (Startoption --export-html).
+    /// </summary>
+    public (string Html, string Json) ExportHtml(string path)
+    {
+        if (_capture == null) return ("", "");
+        return HtmlExport.Write(path, _capture, _names, _visible, _decoders, Loc.English, Theme.IsDark);
+    }
+
     /// <summary>Schreibt die aktuelle Aufnahme als CSV: Signale oder dekodierte Daten (Startoptionen --export-csv, --export-decoded).</summary>
     public void ExportCsv(string path, bool decoded)
     {
@@ -1402,6 +1429,7 @@ public partial class MainWindow : Window
             case Key.O when ctrl: Open_Click(this, e); break;
             case Key.S when ctrl: Save_Click(this, e); break;
             case Key.E when Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift): ExportCsv_Click(this, e); break;
+            case Key.H when Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift): ExportHtml_Click(this, e); break;
             case Key.E when ctrl: ExportVcd_Click(this, e); break;
             case Key.Add or Key.OemPlus: View.Zoom(finer: true); break;
             case Key.Subtract or Key.OemMinus: View.Zoom(finer: false); break;
