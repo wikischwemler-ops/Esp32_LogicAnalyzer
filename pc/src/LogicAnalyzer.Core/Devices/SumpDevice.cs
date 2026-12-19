@@ -244,12 +244,18 @@ public sealed class SumpDevice : ILogicDevice
     /// Passt die Aufnahme nicht in den schnellen Speicher und nicht in den Ring, der gerade angelegt ist, den Ring
     /// vergrößern (1–5 MB; Firmware ab „deepmax“ in „cap“). Die gehaltene Aufnahme gilt danach nicht mehr.
     /// </summary>
+    /// <summary>So groß (1–5 MB) muss der PSRAM-Ring für <paramref name="count"/> Samples sein.</summary>
+    public static int RingMegabytes(long count, int channels)
+    {
+        int bps = channels > 8 ? 2 : 1;
+        long blocks = (count * bps + RingBlock - 1) / RingBlock + RingSpare;
+        return (int)Math.Clamp((blocks * RingBlock + (1 << 20) - 1) >> 20, 1, 5);
+    }
+
     private void EnsureRing(int count, DeviceInfo info, CancellationToken ct)
     {
         if (count <= info.MaxSamples || count <= _deepNow || count > info.DeepSamples) return;
-        int bps = info.Channels > 8 ? 2 : 1;
-        long blocks = ((long)count * bps + RingBlock - 1) / RingBlock + RingSpare;
-        int mb = (int)Math.Clamp((blocks * RingBlock + (1 << 20) - 1) >> 20, 1, 5);
+        int mb = RingMegabytes(count, info.Channels);
         var r = ExtLine($"ring {mb}", TimeSpan.FromSeconds(3), ct);
         string k = info.Channels > 8 ? "deep16" : "deep8";
         if (r.TryGetProperty(k, out var v)) _deepNow = v.GetInt64();

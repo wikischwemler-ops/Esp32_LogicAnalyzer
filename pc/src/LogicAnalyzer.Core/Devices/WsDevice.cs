@@ -54,6 +54,18 @@ public static class WsProtocol
         return list;
     }
 
+    /// <summary>
+    /// Zeile „dep00“ der Firmware (Tief-Modus): Samples mit dem Ring, der gerade angelegt ist, mit dem größten Ring
+    /// und höchste Abtastrate, je für 8 Kanäle. null, wenn es nicht diese Zeile ist.
+    /// </summary>
+    public static (long Now, long Max, double Rate)? ParseDeep(string text)
+    {
+        var (_, row, val, max, min) = Parse(text);
+        if (row != "dep00") return null;
+        static long L(string? s) => long.TryParse(s, out var v) ? v : 0;
+        return (L(val), L(max), L(min));
+    }
+
     /// <summary>Vorlauf, wie ihn die Firmware nimmt: nur mit Trigger, nach dem Trigger bleiben mindestens 4 Samples.</summary>
     public static int PreTrigger(CaptureSettings s, int triggerGpio) =>
         triggerGpio >= 0 ? Math.Clamp(s.PreTriggerSamples, 0, Math.Max(0, s.SampleCount - 4)) : 0;
@@ -69,6 +81,7 @@ public sealed class WsDevice : ILogicDevice
     private readonly Dictionary<int, int> _channelGpio = new();
     private bool _preTrigger; // Firmware meldet die Zeile „pre00“ (ab 0.3)
     private readonly Dictionary<string, string> _sent = []; // zuletzt geschickte Einstellungen: nur Änderungen schicken
+    private long _deepNow; // so viele Samples (8 Kanäle) passen in den PSRAM-Ring, der gerade angelegt ist
 
     public WsDevice(string host)
     {
@@ -98,7 +111,7 @@ public sealed class WsDevice : ILogicDevice
 
         _sent.Clear();
         await SendText(WsProtocol.ClearDiv, ct);
-        int channels = 8; long maxSamples = 0; double maxRate = 0;
+        int channels = 8; long maxSamples = 0, deepMax = 0; double maxRate = 0, deepRate = 0;
         // Die Firmware schickt ihre Einstellungen als Folge von JSON-Zeilen
         var quietUntil = DateTime.UtcNow.AddSeconds(3);
         while (DateTime.UtcNow < quietUntil)
@@ -106,6 +119,7 @@ public sealed class WsDevice : ILogicDevice
             var msg = await Next(TimeSpan.FromMilliseconds(700), ct);
             if (msg == null) { if (maxRate > 0) break; continue; }
             if (msg.Text == null) continue;
+            if (WsProtocol.ParseDeep(msg.Text) is { } dp) { (_deepNow, deepMax, deepRate) = dp; continue; }
             var (hdr, row, val, max, _) = WsProtocol.Parse(msg.Text);
             if (hdr == null || row == null) continue;
             if (row == "chn00" && int.TryParse(val, out var c)) channels = c;
@@ -115,7 +129,10 @@ public sealed class WsDevice : ILogicDevice
             else if (row.StartsWith("pin") && int.TryParse(row[3..], out var ch) && int.TryParse(val, out var g))
                 _channelGpio[ch] = g;
         }
-        Info = new DeviceInfo(Tr("ESP32 (WLAN)"), channels, maxRate > 0 ? maxRate : 80e6, maxSamples, PreTrigger: _preTrigger);
+        // Tief-Modus (Firmware mit „dep00“, nur 8 Kanäle): lange Aufnahmen kommen als ein Block über das WLAN
+        bool deep = channels == 8 && deepMax > maxSamples && deepRate > 0;
+        Info = new DeviceInfo(Tr("ESP32 (WLAN)"), channels, maxRate > 0 ? maxRate : 80e6, maxSamples, PreTrigger: _preTrigger,
+            DeepSamples: deep ? deepMax : 0, DeepMaxRate: deep ? deepRate : 0);
         return Info;
     }
 
@@ -123,6 +140,7 @@ public sealed class WsDevice : ILogicDevice
     {
         var info = Info ?? throw new DeviceException(Tr("Nicht verbunden"));
         while (_inbox.Reader.TryRead(out _)) { }
+        await EnsureRing(s.SampleCount, info, ct);
         int gpio = s.TriggerChannel >= 0 && _channelGpio.TryGetValue(s.TriggerChannel, out var g) ? g : -1;
         // Nur geänderte Einstellungen schicken: jede Nachricht kostet im WLAN Zeit. Die Firmware behält die übrigen.
         // „tmo“ und „tmm“ schreiben dieselbe Wartezeit, darum gehen beide zusammen.
@@ -159,6 +177,20 @@ public sealed class WsDevice : ILogicDevice
                 throw new DeviceException(Tr("Gerät meldet: ") + text);
             else if (!text.StartsWith('{')) progress?.Report(text);
         }
+    }
+
+    /// <summary>Passt die Aufnahme nur in einen größeren PSRAM-Ring, ihn anlegen lassen (1–5 MB) und die Antwort abwarten.</summary>
+    private async Task EnsureRing(int count, DeviceInfo info, CancellationToken ct)
+    {
+        if (count <= info.MaxSamples || count <= _deepNow || count > info.DeepSamples) return;
+        await SendText(WsProtocol.Set("drg00", SumpDevice.RingMegabytes(count, info.Channels)), ct);
+        var until = DateTime.UtcNow.AddSeconds(5);
+        while (DateTime.UtcNow < until)
+        {
+            var msg = await Next(until - DateTime.UtcNow, ct);
+            if (msg?.Text != null && WsProtocol.ParseDeep(msg.Text) is { } dp) { _deepNow = dp.Now; break; }
+        }
+        if (count > _deepNow) throw new DeviceException(Tr("Das Gerät kann den Speicher für diese Aufnahme gerade nicht anlegen"));
     }
 
     private bool Changed(string msg, string prefix)

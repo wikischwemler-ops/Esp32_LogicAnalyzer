@@ -29,6 +29,7 @@ Turn an ESP32 into a logic analyzer: a Windows app that captures 8 digital signa
 - **Wi-Fi setup over USB:** choose the ESP32 on its COM port and click **Wi-Fi …**: search for networks, pick one, enter the password, **Save**. The ESP32 stores it, restarts and from then on connects by itself. **Forget** deletes it again.
 - **No home network:** the ESP32 opens its own Wi-Fi `ESP32-LA-xxxx` (password `analyzer`, address 192.168.4.1). `xxxx` are the last digits of its MAC address, so two devices never have the same name.
 - **Finding devices:** over USB each ESP32 answers with its name, serial number (MAC address) and firmware version, so it can be told apart from other COM ports. In Wi-Fi the app finds it by itself (UDP port 48890) and lists it as “Wi-Fi – ESP32-LA-xxxx (IP)”. Name, serial number and version of the connected device are shown at the bottom right.
+- **Long captures over Wi-Fi:** up to about 5 million samples (8 channels, up to 32 MHz) also over Wi-Fi; the ESP32 sends them in one piece after the capture, about 1.3 MB/s (5 million samples in about 4 s).
 - **Status LED (dimmed):** blue = home Wi-Fi, turquoise = own Wi-Fi, green = USB. A short double flash every 2.4 s means ready, slow blinking means connecting, fast breathing means a capture is running, and a white flash means it is finished.
 
 ## The Windows app
