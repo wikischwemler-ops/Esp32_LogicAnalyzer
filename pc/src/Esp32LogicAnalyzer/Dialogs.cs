@@ -27,6 +27,10 @@ internal static class Dialogs
             ResizeMode = ResizeMode.NoResize, WindowStartupLocation = WindowStartupLocation.CenterOwner,
             ShowInTaskbar = false, MinWidth = 320,
         };
+        // Farben wie das Hauptfenster, auch die Titelleiste
+        w.SetResourceReference(Control.BackgroundProperty, "WindowBg");
+        w.SetResourceReference(Control.ForegroundProperty, "Ink");
+        Theme.SetTitleBar(w);
         var dlg = w;
         ok.Click += (_, _) => dlg.DialogResult = true;
         return w;
@@ -63,7 +67,7 @@ internal static class Dialogs
         var head = new TextBlock { Text = id.Summary, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 2) };
         var now = new TextBlock
         {
-            Foreground = System.Windows.Media.Brushes.DimGray, Margin = new Thickness(0, 0, 0, 12),
+            Margin = new Thickness(0, 0, 0, 12),
             Text = id.Wifi switch
             {
                 "home" => TrF($"Jetzt verbunden mit {id.Ssid} ({id.Ip})"),
@@ -72,6 +76,7 @@ internal static class Dialogs
                 _ => Tr("WLAN verbindet …"),
             },
         };
+        now.SetResourceReference(TextBlock.ForegroundProperty, "InkDim");
         var nets = new ComboBox { IsEditable = true, Width = 230, ToolTip = Tr("Netz wählen oder Namen eintippen") };
         var search = new Button { Content = Tr("Suchen"), MinWidth = 70, Margin = new Thickness(6, 0, 0, 0) };
         var row = new StackPanel { Orientation = Orientation.Horizontal };
@@ -79,7 +84,8 @@ internal static class Dialogs
         var pass = new PasswordBox { Style = (Style)Application.Current.FindResource("PlainPassword") };
         var passField = new Border { Style = (Style)Application.Current.FindResource("FixedField"), Width = 306, Child = pass, HorizontalAlignment = HorizontalAlignment.Left };
         // feste Höhe: die Meldung ändert nichts an der Größe des Fensters
-        var info = new TextBlock { Height = 34, TextWrapping = TextWrapping.Wrap, Width = 306, Margin = new Thickness(0, 10, 0, 0), Foreground = System.Windows.Media.Brushes.DimGray };
+        var info = new TextBlock { Height = 34, TextWrapping = TextWrapping.Wrap, Width = 306, Margin = new Thickness(0, 10, 0, 0) };
+        info.SetResourceReference(TextBlock.ForegroundProperty, "InkDim");
 
         var panel = new StackPanel();
         panel.Children.Add(head); panel.Children.Add(now);

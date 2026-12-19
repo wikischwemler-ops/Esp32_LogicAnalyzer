@@ -3,17 +3,14 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:Esp32LogicAnalyzer"
         Title="Esp32 LogicAnalyzer" Width="1400" Height="800" MinWidth="980" MinHeight="420"
-        WindowStartupLocation="CenterScreen" Background="#FFF5F6F8" Icon="Assets/app.ico"
+        WindowStartupLocation="CenterScreen" Background="{DynamicResource WindowBg}" Icon="Assets/app.ico"
         FontFamily="Segoe UI" FontSize="12.5"
         UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
     <Window.Resources>
-        <SolidColorBrush x:Key="Ink" Color="#FF1F242E"/>
-        <SolidColorBrush x:Key="InkDim" Color="#FF6A7280"/>
-        <SolidColorBrush x:Key="Line" Color="#FFDDE1E7"/>
 
         <!-- Flache Werkzeugknöpfe mit abgerundeten Ecken -->
         <Style TargetType="Button" x:Key="Tool">
-            <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+            <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="BorderBrush" Value="Transparent"/>
             <Setter Property="BorderThickness" Value="1"/>
@@ -32,10 +29,10 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#FFEBEEF3"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Hover}"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#FFDFE4EB"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Pressed}"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter Property="Opacity" Value="0.45"/>
@@ -48,7 +45,7 @@
 
         <!-- Schalter: eingeschaltet blau hinterlegt -->
         <Style TargetType="ToggleButton" x:Key="ToolToggle">
-            <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+            <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="BorderBrush" Value="Transparent"/>
             <Setter Property="BorderThickness" Value="1"/>
@@ -66,12 +63,12 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#FFEBEEF3"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Hover}"/>
                             </Trigger>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#FFE2EEFB"/>
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="#FF8FB4E0"/>
-                                <Setter Property="Foreground" Value="#FF1A4F8B"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ToggleOnBg}"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentLine}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource AccentInk}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -81,9 +78,9 @@
 
         <!-- Betriebsart wie am Oszilloskop: drei zusammenhängende Knöpfe -->
         <Style TargetType="RadioButton" x:Key="Segment">
-            <Setter Property="Foreground" Value="{StaticResource Ink}"/>
-            <Setter Property="Background" Value="White"/>
-            <Setter Property="BorderBrush" Value="#FFC9CED6"/>
+            <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+            <Setter Property="Background" Value="{DynamicResource FieldBg}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource FieldBorder}"/>
             <Setter Property="Padding" Value="10,0"/>
             <Setter Property="Height" Value="28"/>
             <Setter Property="Cursor" Value="Hand"/>
@@ -97,11 +94,11 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#FFF0F3F7"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource FieldHover}"/>
                             </Trigger>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#FF2B6CB0"/>
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="#FF2B6CB0"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentFill}"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentFill}"/>
                                 <Setter Property="Foreground" Value="White"/>
                                 <Setter Property="FontWeight" Value="SemiBold"/>
                             </Trigger>
@@ -140,13 +137,13 @@
 
         <!-- Erkennen: blau umrandet -->
         <Style TargetType="Button" x:Key="Accent" BasedOn="{StaticResource Tool}">
-            <Setter Property="Foreground" Value="#FF1A4F8B"/>
-            <Setter Property="BorderBrush" Value="#FF8FB4E0"/>
-            <Setter Property="Background" Value="#FFF2F7FD"/>
+            <Setter Property="Foreground" Value="{DynamicResource AccentInk}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentLine}"/>
+            <Setter Property="Background" Value="{DynamicResource AccentBg}"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
         </Style>
 
-        <Style TargetType="ComboBox">
+        <Style TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
             <Setter Property="Margin" Value="2,0"/>
             <Setter Property="Height" Value="26"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
@@ -155,21 +152,21 @@
         <Style TargetType="TextBlock" x:Key="Label">
             <Setter Property="Margin" Value="5,0,3,0"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
-            <Setter Property="Foreground" Value="{StaticResource InkDim}"/>
+            <Setter Property="Foreground" Value="{DynamicResource InkDim}"/>
         </Style>
         <!-- senkrechter Trennstrich zwischen Gruppen -->
         <Style TargetType="Rectangle" x:Key="Divider">
             <Setter Property="Width" Value="1"/>
             <Setter Property="Height" Value="22"/>
             <Setter Property="Margin" Value="4,0"/>
-            <Setter Property="Fill" Value="{StaticResource Line}"/>
+            <Setter Property="Fill" Value="{DynamicResource Line}"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
     </Window.Resources>
 
     <DockPanel>
         <!-- Werkzeugleiste, Zeile 1: Aufnehmen -->
-        <Border DockPanel.Dock="Top" Background="White" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="8,7,8,18">
+        <Border DockPanel.Dock="Top" Background="{DynamicResource Bar1Bg}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="8,7,8,18">
             <DockPanel LastChildFill="True">
                 <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock Style="{StaticResource Label}" Text="Gerät"/>
@@ -244,8 +241,8 @@
                     <!-- Ring unter der gewählten Betriebsart: dreht sich, solange die Aufnahme läuft. Der Platz darunter ist immer frei gehalten. -->
                     <Canvas IsHitTestVisible="False" HorizontalAlignment="Left" VerticalAlignment="Top">
                         <Grid x:Name="Spinner" Width="13" Height="13" Canvas.Top="31" Visibility="Hidden">
-                            <Ellipse Stroke="#FFD5DEEA" StrokeThickness="2"/>
-                            <Path Stroke="#FF2B6CB0" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                            <Ellipse Stroke="{DynamicResource Line}" StrokeThickness="2"/>
+                            <Path Stroke="{DynamicResource AccentFill}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                                   Data="M 6.5,1 A 5.5,5.5 0 0 1 12,6.5" RenderTransformOrigin="0,0">
                                 <Path.RenderTransform><RotateTransform x:Name="SpinnerTurn" CenterX="6.5" CenterY="6.5"/></Path.RenderTransform>
                             </Path>
@@ -260,19 +257,24 @@
         </Border>
 
         <!-- Werkzeugleiste, Zeile 2: Auswerten und Ansicht -->
-        <Border DockPanel.Dock="Top" Background="#FFFAFBFC" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="8,4">
+        <Border DockPanel.Dock="Top" Background="{DynamicResource Bar2Bg}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="8,4">
             <DockPanel LastChildFill="True">
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button Style="{StaticResource Tool}" Content="Öffnen" Click="Open_Click" ToolTip="Aufnahme öffnen (Strg+O)"/>
                     <Button Style="{StaticResource Tool}" Content="Speichern" Click="Save_Click" ToolTip="Aufnahme speichern (Strg+S)"/>
                     <Button Style="{StaticResource Tool}" Content="VCD" Click="ExportVcd_Click" ToolTip="Als Value Change Dump exportieren (Strg+E)"/>
                     <Button Style="{StaticResource Tool}" Content="CSV" Click="ExportCsv_Click" ToolTip="Signale oder dekodierte Daten als CSV exportieren (Strg+Umschalt+E)"/>
-                    <ComboBox x:Name="LanguageBox" Width="84" Margin="8,0,2,0" ToolTip="Sprache der Oberfläche">
+                    <ComboBox x:Name="ThemeBox" Width="84" Margin="8,0,2,0" ToolTip="Hell, dunkel oder wie in Windows eingestellt (Strg+Umschalt+L)">
+                        <ComboBoxItem Content="Hell" Tag="light"/>
+                        <ComboBoxItem Content="Dunkel" Tag="dark"/>
+                        <ComboBoxItem Content="System" Tag="system"/>
+                    </ComboBox>
+                    <ComboBox x:Name="LanguageBox" Width="84" Margin="4,0,2,0" ToolTip="Sprache der Oberfläche">
                         <ComboBoxItem Content="English" Tag="en"/>
                         <ComboBoxItem Content="Deutsch" Tag="de"/>
                     </ComboBox>
                 </StackPanel>
-            <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <WrapPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
                 <Button Style="{StaticResource Accent}" Content="Erkennen" Click="Detect_Click"
                         ToolTip="UART, I²C und SPI in der Aufnahme suchen und dekodieren – Pins, Baudrate und SPI-Modus werden selbst erkannt. Pins festlegen: Doppelklick auf die Kopfzeile des Dekoders."/>
                 <Button x:Name="AddDecoderButton" Style="{StaticResource Tool}" Content="Dekoder ▾" Click="AddDecoder_Click" ToolTip="Dekoder hinzufügen"/>
@@ -291,32 +293,34 @@
                         <ComboBoxItem Content="200 s" Tag="200000"/>
                         <ComboBoxItem Content="300 s" Tag="300000"/>
                     </ComboBox>
-                <TextBlock Style="{StaticResource Label}" Margin="14,0,0,0"
-                           Text="Mausrad: Zeit/Feld · Ziehen: verschieben · Doppelklick: bearbeiten"/>
             </WrapPanel>
+            <!-- Hinweis bekommt den Rest der Zeile und wird bei Platzmangel gekürzt: so bricht die Leiste nie um -->
+            <TextBlock x:Name="HintText" Style="{StaticResource Label}" Margin="14,0,8,0" TextTrimming="CharacterEllipsis"
+                       Text="Mausrad: Zeit/Feld · Ziehen: verschieben · Doppelklick: bearbeiten"
+                       ToolTip="Mausrad: Zeit/Feld · Ziehen: verschieben · Doppelklick: bearbeiten"/>
             </DockPanel>
         </Border>
 
         <!-- Statuszeile -->
-        <Border DockPanel.Dock="Bottom" Background="#FFEEF1F5" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="10,5">
+        <Border DockPanel.Dock="Bottom" Background="{DynamicResource StatusBg}" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="10,5">
             <DockPanel>
-                <TextBlock x:Name="CursorText" DockPanel.Dock="Right" Foreground="{StaticResource Ink}" FontFamily="Consolas"/>
-                <TextBlock x:Name="DeviceInfoText" DockPanel.Dock="Right" Foreground="#FF4A5260" Margin="0,0,16,0"
+                <TextBlock x:Name="CursorText" DockPanel.Dock="Right" Foreground="{DynamicResource Ink}" FontFamily="Consolas"/>
+                <TextBlock x:Name="DeviceInfoText" DockPanel.Dock="Right" Foreground="{DynamicResource InkStatus}" Margin="0,0,16,0"
                            MouseLeftButtonUp="DeviceInfoText_MouseLeftButtonUp"
                            ToolTip="Name, Seriennummer und Firmware-Version des verbundenen ESP32"/>
                 <StackPanel x:Name="RunLamp" DockPanel.Dock="Left" Orientation="Horizontal" Margin="0,0,10,0" Visibility="Collapsed"
                             ToolTip="Aufnahme läuft – Zähler der Aufnahmen">
                     <!-- fester Punkt, der nur heller/dunkler wird, und feste Breite: sonst zappelt der Text daneben -->
-                    <Ellipse x:Name="LampDot" Width="8" Height="8" Fill="#FF2E9E55" VerticalAlignment="Center" Margin="0,1,6,0"/>
-                    <TextBlock x:Name="LampText" MinWidth="100" Foreground="#FF2E9E55" FontWeight="SemiBold" Text="läuft"/>
+                    <Ellipse x:Name="LampDot" Width="8" Height="8" Fill="{DynamicResource RunGreen}" VerticalAlignment="Center" Margin="0,1,6,0"/>
+                    <TextBlock x:Name="LampText" MinWidth="100" Foreground="{DynamicResource RunGreen}" FontWeight="SemiBold" Text="läuft"/>
                 </StackPanel>
-                <TextBlock x:Name="StatusText" Foreground="#FF4A5260" Text="Bereit" TextTrimming="CharacterEllipsis"/>
+                <TextBlock x:Name="StatusText" Foreground="{DynamicResource InkStatus}" Text="Bereit" TextTrimming="CharacterEllipsis"/>
             </DockPanel>
         </Border>
 
         <ScrollBar x:Name="HScroll" DockPanel.Dock="Bottom" Orientation="Horizontal" Scroll="HScroll_Scroll" Height="14"/>
 
-        <ScrollViewer x:Name="VScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False" Background="White">
+        <ScrollViewer x:Name="VScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False" Background="{DynamicResource ViewBg}">
             <local:WaveformView x:Name="View"/>
         </ScrollViewer>
     </DockPanel>

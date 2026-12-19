@@ -37,6 +37,7 @@ public partial class App : Application
         AppDomain.CurrentDomain.UnhandledException += (_, x) => LogCrash("Programm", x.ExceptionObject);
         TaskScheduler.UnobservedTaskException += (_, x) => LogCrash("Hintergrund", x.Exception);
         base.OnStartup(e);
+        Theme.FollowWindows();
         var w = new MainWindow();
         if (e.Args.Contains("--snapshot"))
         {
@@ -58,6 +59,7 @@ public partial class App : Application
             else if (a[i] == "--trigger" && i + 2 < a.Length) w.SetEdgeTrigger((int)Num(a[++i]), a[++i] != "fall");
             else if (a[i] == "--holdoff" && i + 1 < a.Length) w.SetHoldoff(Num(a[++i]));
             else if (a[i] == "--mode" && i + 1 < a.Length) w.SetMode(a[++i]);
+            else if (a[i] == "--theme" && i + 1 < a.Length) w.SetTheme(a[++i]);
             else if (a[i] == "--select" && i + 2 < a.Length) select = (Num(a[++i]), Num(a[++i]));
             else if (a[i] == "--snapshot" && i + 1 < a.Length) snapshot = a[++i];
             else if (a[i] == "--wait" && i + 1 < a.Length) wait = Num(a[++i]);
