@@ -19,6 +19,7 @@
 | F-ANS-003/004 | teilweise | Zoom-Bereich über `--view` geprüft (`images/i2c.png`); Mausrad und Ziehen noch von Hand prüfen |
 | F-ANS-005 | erfüllt | `images/uart-cursor.png`: Δt 87 µs, 1/Δt 11,494 kHz (eine UART-Bitzeit bei 115200 Baud = 8,68 µs × 10) |
 | F-ANS-007 | erfüllt | `images/uart-cursor.png`: Schilder „−4,5 ms“ (A) und „−4,413 ms“ (B) im Lineal, dazwischen „Δt 86,8 µs“; dicht beieinander weichen die Schilder aus, verdeckte Feldzahlen fallen weg |
+| F-ANS-008 | erfüllt | `images/dunkel.png`; Leisten hell und dunkel: jedes Bedienelement an derselben Stelle (Kantenvergleich der Bilder); Klappliste, Menü, Dialogknöpfe, Eingabefeld und Bildlaufleiste in beiden Farben gerendert und angesehen. Titelleiste nur im Code (DWM) |
 | F-ANS-006 | teilweise | Flanken für 16 Kanäle × 1M Samples in < 1,5 s (Test); Zeichenzeit nicht gemessen |
 | F-DEK-002 | erfüllt | Tests `Uart_dekodiert_Text` (9600/115200/1M Baud), `Uart_meldet_Paritaetsfehler` |
 | F-DEK-003 | erfüllt | Test `I2c_dekodiert_Schreibzugriff`, Bild `images/i2c.png` |

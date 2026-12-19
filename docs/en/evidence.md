@@ -21,6 +21,7 @@ The test names are German because they are named that way in the source code.
 | F-ANS-003/004 | partly | Zoom range checked with `--view` (`images/i2c.png`); mouse wheel and dragging still to be checked by hand |
 | F-ANS-005 | met | `images/uart-cursor.png`: Δt 87 µs, 1/Δt 11.494 kHz (one UART character at 115200 baud = 8.68 µs × 10) |
 | F-ANS-007 | met | `images/uart-cursor.png`: labels “−4.5 ms” (A) and “−4.413 ms” (B) in the ruler, “Δt 86.8 µs” between them; close together the labels move apart, covered division numbers are left out |
+| F-ANS-008 | met | `images/dunkel.png`; toolbars light and dark: every control in the same place (edge comparison of the images); drop-down list, menu, dialog buttons, input field and scroll bar rendered and checked in both; title bar in code only (DWM) |
 | F-ANS-006 | partly | Edges for 16 channels × 1M samples in < 1.5 s (test); drawing time not measured |
 | F-DEK-002 | met | Tests `Uart_dekodiert_Text` (9600/115200/1M baud), `Uart_meldet_Paritaetsfehler` |
 | F-DEK-003 | met | Test `I2c_dekodiert_Schreibzugriff`, image `images/i2c.png` |

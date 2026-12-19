@@ -257,5 +257,8 @@ public static class Loc
         ["Höchstens {0} Dekoder – erst einen entfernen (Rechtsklick auf seine Kopfzeile)"] = "At most {0} decoders – remove one first (right-click its header)",
         ["Im Bild gerade kein Paket – suche die sendende Leitung …"] = "No packet on the screen right now – looking for the line that is sending …",
         ["Sprache der Oberfläche"] = "Language of the user interface",
+        ["Hell"] = "Light",
+        ["Dunkel"] = "Dark",
+        ["Hell, dunkel oder wie in Windows eingestellt (Strg+Umschalt+L)"] = "Light, dark or as set in Windows (Ctrl+Shift+L)",
     };
 }

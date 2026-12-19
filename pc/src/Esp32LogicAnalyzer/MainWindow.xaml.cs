@@ -64,6 +64,12 @@ public partial class MainWindow : Window
         ApplyLanguage();
         Status(Tr("Bereit"));
         LanguageBox.SelectionChanged += (_, _) => SwitchLanguage(LanguageBox.SelectedIndex == 0);
+        // Farben: hell, dunkel oder wie Windows; Umschalten ändert nur Farben, nichts verschiebt sich
+        Theme.Changed += () => View.Refresh();
+        Theme.SetTitleBar(this);
+        ThemeBox.SelectedIndex = _settings.Theme switch { "dark" => 1, "system" => 2, _ => 0 };
+        Theme.Apply(_settings.Theme);
+        ThemeBox.SelectionChanged += (_, _) => { if (ThemeBox.SelectedItem is ComboBoxItem { Tag: string m }) Theme.Apply(m); };
         FillDevices();
         FillLists(null);
         Loaded += async (_, _) => { await ScanPortsAsync(selectFound: true); await DiscoverWifiAsync(); };
@@ -1187,6 +1193,9 @@ public partial class MainWindow : Window
 
     private const string HoldoffTip = "Hold-off wie am Oszilloskop: Nach einer Flanke löst der Trigger so lange nicht aus. Etwas länger als ein Paket und kürzer als der Abstand bis zum nächsten wählen – dann beginnt jedes Bild am Paketanfang.";
 
+    /// <summary>Startoption --theme: light, dark oder system.</summary>
+    public void SetTheme(string mode) => ThemeBox.SelectedIndex = mode switch { "dark" => 1, "system" => 2, _ => 0 };
+
     /// <summary>Startoption --mode: Betriebsart auto, normal oder single.</summary>
     public void SetMode(string mode) =>
         (mode == "normal" ? ModeNormal : mode == "single" ? ModeSingle : ModeAuto).IsChecked = true;
@@ -1399,6 +1408,8 @@ public partial class MainWindow : Window
             case Key.Home: View.ZoomFit(); break;
             case Key.D when Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift):
                 _ = ToggleDevMode(); e.Handled = true; break;
+            case Key.L when Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift):
+                ThemeBox.SelectedIndex = (ThemeBox.SelectedIndex + 1) % ThemeBox.Items.Count; break; // Hell → Dunkel → System
             case Key.C when Keyboard.Modifiers == ModifierKeys.None:
                 CursorToggle.IsChecked = !(CursorToggle.IsChecked == true); View.SetCursors(CursorToggle.IsChecked == true); break;
             default: return;
@@ -1415,6 +1426,7 @@ public partial class MainWindow : Window
     {
         _settings.Device = PortOf(DeviceBox.SelectedItem as string);
         _settings.Language = English ? "en" : "de";
+        _settings.Theme = Theme.Mode;
         _settings.Host = HostBox.Text.Trim();
         if (SamplesBox.SelectedItem is ComboBoxItem { Tag: int c }) _settings.Samples = c;
         if (PositionBox.SelectedItem is ComboBoxItem { Tag: string pos }) _settings.TriggerPosition = int.Parse(pos);

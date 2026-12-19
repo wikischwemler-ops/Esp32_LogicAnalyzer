@@ -8,6 +8,7 @@ internal sealed class Settings
 {
     public string? Device { get; set; }
     public string Language { get; set; } = "en"; // "en" oder "de"
+    public string Theme { get; set; } = "light"; // "light", "dark" oder "system" (wie Windows)
     public string Host { get; set; } = "";
     public List<string> KnownHosts { get; set; } = []; // WLAN-Adressen gefundener ESP32, für die Suche ohne Rundruf
     public int Samples { get; set; } = 100_000;

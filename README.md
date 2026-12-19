@@ -49,6 +49,9 @@ Written in C# (WPF, .NET 10) in `pc/`, modelled on the well-known open-source lo
 ![Characters marked in the packet](docs/images/trigger-hex.png)
 *“rld” marked in the packet; the trigger is set to the same characters as hex.*
 
+![Dark mode](docs/images/dunkel.png)
+*Dark mode with I²C and the cursors: the channel colors are lighter, everything else keeps its place.*
+
 ### Capturing
 - **Devices:** demo device without hardware, ESP32 over a COM port (SUMP, 921600 baud) or over Wi-Fi (websocket `ws://<IP>/la/ws`). At start-up and when the device list is opened, the app queries all COM ports and the Wi-Fi network and selects a logic analyzer it finds.
 - **Time/div:** 5 µs to 50 ms, with the ESP32-S3 up to 2 s; the screen is 10 divisions wide. The highest suitable sample rate is chosen automatically.
@@ -75,6 +78,7 @@ Written in C# (WPF, .NET 10) in `pc/`, modelled on the well-known open-source lo
 - **Channels:** D0 to D7. Double-click a name to rename it, right-click to hide it or set the trigger.
 - **Files:** own format `.lacap` with channel names and decoders, export as VCD and CSV (signals, one row per change, or the decoded data of all decoders; time in seconds as on the time axis; comma separator and decimal point – in Excel with a comma-decimal locale use *Data → From Text/CSV*).
 - **Language:** English (default) or German, switchable at the top right at any time.
+- **Light or dark:** next to the language, “Light” (default), “Dark” or “System” (follows the Windows setting, also when it changes); Ctrl+Shift+L switches through them. Only the colors change, nothing moves; the title bar and the dialogs follow.
 
 | Key | Action |
 |---|---|
