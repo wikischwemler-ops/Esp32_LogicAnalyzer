@@ -178,6 +178,8 @@
                     </Border>
                     <Button x:Name="WifiButton" Style="{StaticResource Tool}" Content="WLAN …" Click="WifiButton_Click"
                             ToolTip="WLAN des ESP32 über USB einrichten: Netz wählen, Passwort eingeben. Danach startet er neu und verbindet sich selbst."/>
+                    <Button x:Name="FirmwareButton" Style="{StaticResource Tool}" Content="Firmware …" Click="FirmwareButton_Click"
+                            ToolTip="Firmware des ESP32 über USB aktualisieren: die mitgelieferte Version oder eine eigene firmware.bin (Strg+Umschalt+F). WLAN-Einstellungen im Gerät bleiben."/>
                     <Rectangle Style="{StaticResource Divider}"/>
                     <TextBlock Style="{StaticResource Label}" Text="Zeit/Feld"/>
                     <ComboBox x:Name="TimeBox" Width="76" SelectionChanged="TimeBox_SelectionChanged"

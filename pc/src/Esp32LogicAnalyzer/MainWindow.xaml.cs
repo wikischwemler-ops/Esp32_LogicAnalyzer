@@ -14,6 +14,7 @@ using LogicAnalyzer.Core;
 using LogicAnalyzer.Core.Decoders;
 using LogicAnalyzer.Core.Devices;
 using LogicAnalyzer.Core.Files;
+using LogicAnalyzer.Core.Flashing;
 using LogicAnalyzer.Core.Updates;
 using Microsoft.Win32;
 
@@ -259,6 +260,9 @@ public partial class MainWindow : Window
     /// <summary>Name, Seriennummer und Version des verbundenen Geräts unten rechts zeigen.</summary>
     private void ShowIdentity(DeviceIdentity? id)
     {
+        // ältere Firmware am Gerät: einmal je Verbindung darauf hinweisen
+        if (id != null && id.Serial != _identity?.Serial && FirmwareUpdate.IsOlder(id.Version, FirmwareUpdate.BundledVersion()))
+            Status(TrF($"Firmware {id.Version} im Gerät, {FirmwareUpdate.BundledVersion()} liegt bei – „Firmware …“ oder Strg+Umschalt+F aktualisiert"));
         _identity = id;
         DeviceInfoText.Text = id?.Summary ?? "";
         DeviceInfoText.ToolTip = id == null ? null
@@ -1478,6 +1482,57 @@ public partial class MainWindow : Window
         VcdExport.Write(w, _capture, _names);
     }
 
+    // ---------- Firmware aktualisieren ----------
+
+    private bool _flashing;
+
+    private async void FirmwareButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_flashing) return;
+        string? port = PortOf(DeviceBox.SelectedItem as string);
+        if (port == null || !port.StartsWith("COM"))
+        {
+            Status(Tr("Firmware aktualisieren geht über USB: bitte zuerst den ESP32 an seinem COM-Port wählen"));
+            return;
+        }
+        if (_runCts != null) { Status(Tr("Bitte zuerst die Aufnahme stoppen")); return; }
+        string? device = _deviceKey == port ? _identity?.Version : null;
+        var choice = Dialogs.FirmwareUpdate(this, port, device, FirmwareUpdate.BundledVersion());
+        if (choice == null) return;
+        Func<EspChip, (FirmwareImage, byte[]?)?> pick;
+        if (choice == "")
+            pick = c => FirmwareUpdate.Bundled(c) is { } b ? (b.Image, b.Partitions) : null;
+        else
+        {
+            FirmwareImage img;
+            try { img = FirmwareImage.Parse(File.ReadAllBytes(choice)); }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException) { Status(ex.Message); return; }
+            // eigene Datei: Partitionstabelle daneben (wie im Build-Ordner von PlatformIO) prüfen, falls vorhanden
+            string parts = Path.Combine(Path.GetDirectoryName(choice) ?? "", "partitions.bin");
+            byte[]? p = File.Exists(parts) ? File.ReadAllBytes(parts) : null;
+            pick = _ => (img, p);
+        }
+        if (_device != null && _deviceKey == port) { await _device.DisposeAsync(); _device = null; _deviceKey = null; ShowIdentity(null); }
+        _flashing = true;
+        FirmwareButton.IsEnabled = false; RunButton.IsEnabled = false;
+        try
+        {
+            var progress = new Progress<string>(Status);
+            string msg = await Task.Run(() => FirmwareUpdate.Run(port, pick, progress, CancellationToken.None));
+            Status(msg);
+        }
+        catch (Exception ex) when (ex is EspLoaderException or IOException or UnauthorizedAccessException or InvalidOperationException or TimeoutException)
+        {
+            Status(Tr("Firmware nicht aktualisiert: ") + ex.Message);
+        }
+        finally
+        {
+            _flashing = false;
+            FirmwareButton.IsEnabled = true; RunButton.IsEnabled = true;
+            _portIds.Remove(port); _probed.Remove(port); // nach dem Neustart neu fragen
+        }
+    }
+
     // ---------- Update der App ----------
 
     private ReleaseInfo? _update;
@@ -1560,6 +1615,7 @@ public partial class MainWindow : Window
             case Key.L when Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift):
                 ThemeBox.SelectedIndex = (ThemeBox.SelectedIndex + 1) % ThemeBox.Items.Count; break; // Hell → Dunkel → System
             case Key.U when ctrl: _ = OnUpdateRequested(); break;
+            case Key.F when Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift): FirmwareButton_Click(this, e); break;
             case Key.C when Keyboard.Modifiers == ModifierKeys.None:
                 CursorToggle.IsChecked = !(CursorToggle.IsChecked == true); View.SetCursors(CursorToggle.IsChecked == true); break;
             default: return;

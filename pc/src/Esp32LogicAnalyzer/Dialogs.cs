@@ -36,6 +36,32 @@ internal static class Dialogs
         return w;
     }
 
+    /// <summary>
+    /// Firmware aktualisieren: zeigt Port, Version im Gerät und mitgelieferte Version. Rückgabe: "" = mitgelieferte
+    /// Firmware, sonst Pfad einer eigenen firmware.bin, null = abgebrochen.
+    /// </summary>
+    public static string? FirmwareUpdate(Window owner, string port, string? device, string? bundled)
+    {
+        var text = new TextBlock { TextWrapping = TextWrapping.Wrap, MaxWidth = 460 };
+        text.Text = TrF($"Port: {port}") + "\n" +
+                    Tr("Im Gerät: ") + (device ?? Tr("unbekannt (nicht verbunden oder ältere Firmware)")) + "\n" +
+                    Tr("Mitgeliefert: ") + (bundled ?? Tr("keine")) + "\n\n" +
+                    Tr("Geschrieben wird nur die Firmware; WLAN-Zugangsdaten und Entwicklermodus im Gerät bleiben. " +
+                       "Wurde das WLAN beim Bauen eingetragen statt über „WLAN …“, danach über „WLAN …“ neu einrichten.") + "\n\n" +
+                    Tr("Nicht abziehen, bis die Statuszeile „geprüft“ meldet (etwa 20 s).");
+        string? file = null;
+        var other = new Button { Content = Tr("Andere Datei …"), MinWidth = 80 };
+        var w = Make(owner, Tr("Firmware aktualisieren"), text, out var ok, out _, other);
+        ok.Content = Tr("Aktualisieren");
+        if (bundled == null) { ok.IsEnabled = false; ok.IsDefault = false; other.IsDefault = true; }
+        other.Click += (_, _) =>
+        {
+            var dlg = new Microsoft.Win32.OpenFileDialog { Filter = Tr("Firmware") + " (firmware.bin)|*.bin", Title = Tr("Firmware wählen") };
+            if (dlg.ShowDialog(w) == true) { file = dlg.FileName; w.DialogResult = true; }
+        };
+        return w.ShowDialog() == true ? file ?? "" : null;
+    }
+
     /// <summary>Frage mit Ja-Knopf (Enter) und Abbrechen (Esc).</summary>
     public static bool Confirm(Window owner, string title, string text, string yes)
     {

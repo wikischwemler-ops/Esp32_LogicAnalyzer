@@ -21,4 +21,11 @@
     <Resource Include="Assets\app.ico" />
   </ItemGroup>
 
+  <!-- Firmware fuer das Update aus der App (tools\build_firmware.ps1, ohne WLAN-Zugangsdaten) -->
+  <ItemGroup>
+    <None Include="..\..\..\artifacts\firmware\*\firmware.bin;..\..\..\artifacts\firmware\*\partitions.bin"
+          Link="firmware\%(RecursiveDir)%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

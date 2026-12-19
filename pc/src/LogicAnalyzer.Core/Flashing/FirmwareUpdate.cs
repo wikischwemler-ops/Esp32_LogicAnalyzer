@@ -1,0 +1,87 @@
+using System.IO.Ports;
+using System.Security.Cryptography;
+using static LogicAnalyzer.Core.Loc;
+
+namespace LogicAnalyzer.Core.Flashing;
+
+/// <summary>
+/// Firmware über USB aktualisieren: nur die App an 0x10000 wird geschrieben. Bootloader, Partitionstabelle
+/// und NVS (WLAN-Zugangsdaten, Entwicklermodus) bleiben unberührt.
+/// </summary>
+public static class FirmwareUpdate
+{
+    /// <summary>Mitgelieferte Firmware: firmware\esp32s3\ und firmware\esp32\ neben der App.</summary>
+    public static string BundleFolder => Path.Combine(AppContext.BaseDirectory, "firmware");
+
+    public static string ChipFolder(EspChip c) => c == EspChip.Esp32S3 ? "esp32s3" : "esp32";
+
+    /// <summary>Mitgelieferte Firmware für den Chip, oder null.</summary>
+    public static (FirmwareImage Image, byte[]? Partitions)? Bundled(EspChip chip)
+    {
+        string dir = Path.Combine(BundleFolder, ChipFolder(chip));
+        string app = Path.Combine(dir, "firmware.bin"), parts = Path.Combine(dir, "partitions.bin");
+        if (!File.Exists(app)) return null;
+        try { return (FirmwareImage.Parse(File.ReadAllBytes(app)), File.Exists(parts) ? File.ReadAllBytes(parts) : null); }
+        catch (InvalidDataException) { return null; }
+    }
+
+    /// <summary>Version der mitgelieferten Firmware (beide Chips gleich gebaut), oder null.</summary>
+    public static string? BundledVersion() => (Bundled(EspChip.Esp32S3) ?? Bundled(EspChip.Esp32))?.Image.Version;
+
+    /// <summary>Ist die Version im Gerät älter als die mitgelieferte?</summary>
+    public static bool IsOlder(string? device, string? bundled)
+    {
+        static Version? V(string? s) => Updates.AppUpdate.ParseVersion(s);
+        return V(device) is { } d && V(bundled) is { } b && d < b;
+    }
+
+    /// <summary>
+    /// Am COM-Port flashen. <paramref name="pick"/> wählt nach erkanntem Chip das Abbild (und die erwartete
+    /// Partitionstabelle, null = nicht prüfen). Gibt eine Meldung für die Statuszeile zurück.
+    /// </summary>
+    public static string Run(string portName, Func<EspChip, (FirmwareImage Image, byte[]? Partitions)?> pick,
+        IProgress<string>? progress, CancellationToken ct)
+    {
+        using var port = new SerialPort(portName, 115200, Parity.None, 8, StopBits.One)
+        {
+            ReadTimeout = 20, WriteTimeout = 3000, DtrEnable = false, RtsEnable = false,
+        };
+        port.Open();
+        var lines = new PortLines(port);
+        var esp = new EspRomLoader(port.BaseStream, lines);
+        try
+        {
+            progress?.Report(Tr("Starte den ESP32 in den Bootloader …"));
+            esp.Connect(ct);
+            var chip = esp.Chip!.Value;
+            var sel = pick(chip) ?? throw new EspLoaderException(TrF($"Keine Firmware für {FirmwareImage.ChipName(chip)} vorhanden"));
+            if (sel.Image.Chip != chip)
+                throw new EspLoaderException(TrF($"Firmware ist für {FirmwareImage.ChipName(sel.Image.Chip)}, angeschlossen ist ein {FirmwareImage.ChipName(chip)}: nichts geschrieben"));
+            esp.PrepareFlash();
+            if (sel.Partitions is { } parts)
+            {
+                // nur wenn die Partitionstabelle im Gerät gleich ist, passt die App an 0x10000
+                string want = Convert.ToHexStringLower(MD5.HashData(parts));
+                if (esp.FlashMd5(FirmwareImage.PartitionOffset, parts.Length) != want)
+                    throw new EspLoaderException(Tr("Die Partitionstabelle im Gerät passt nicht zu dieser Firmware: nichts geschrieben. Bitte einmal mit PlatformIO flashen (siehe README)."));
+            }
+            esp.TryChangeBaud(921600);
+            var p = new Progress<double>(f => progress?.Report(TrF($"Schreibe Firmware {sel.Image.Version} … {f * 100:F0} %")));
+            esp.WriteFlash(FirmwareImage.AppOffset, sel.Image.Data, p, ct);
+            progress?.Report(Tr("Geprüft, starte den ESP32 neu …"));
+            esp.Restart();
+            return TrF($"Firmware {sel.Image.Version} auf {FirmwareImage.ChipName(chip)} geschrieben und geprüft (MD5); der ESP32 startet neu");
+        }
+        catch
+        {
+            try { esp.Restart(); } catch (Exception e) when (e is IOException or InvalidOperationException or EspLoaderException) { }
+            throw;
+        }
+    }
+
+    private sealed class PortLines(SerialPort p) : ISerialLines
+    {
+        public void SetLines(bool dtr, bool rts) { p.DtrEnable = dtr; p.RtsEnable = rts; }
+        public void SetBaud(int baud) => p.BaudRate = baud;
+    }
+}
