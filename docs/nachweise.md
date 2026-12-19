@@ -29,6 +29,7 @@
 | F-DAT-003 | erfüllt | Tests `Sigrok_Speichern_und_Laden_ergibt_dasselbe`, `Sigrok_Version1_mit_zwei_Bytes_je_Sample`, `Sigrok_Abtastrate_lesen`; Probedatei (1 MHz, 200 000 Samples, zwei Stücke) öffnet in der App mit Namen, 10-kHz-Takt und 25-%-PWM richtig. Mit einer von PulseView selbst gespeicherten Datei noch nicht geprüft |
 | F-DAT-004 | erfüllt | Tests `Html_Export_JSON_mit_Flanken_und_Dekodern`, `Html_Export_bettet_JSON_sicher_ein`; Demo-Export im Browser: 8 Kanäle mit UART-, I²C- und SPI-Zeilen, Doppelklick auf den 5-kHz-Takt misst 100 µs, Anzeige „Periode 200 µs · 5 kHz · Tastgrad 50 %“, Ausblenden und Hell/Dunkel geprüft |
 | F-DEK-007 | erfüllt | Option „Zeilen“ je Dekoder; Tests `Spi_zeigt_Bits_und_Uebertragung` („9F 12“ je CS-Rahmen), `Uart_zeigt_Bits_und_Uebertragung`, `Uart_nur_Uebertragung_ohne_Bits`, `I2c_zeigt_Bits_und_Uebertragung`, `Zusatzzeilen_sind_aus_wenn_nicht_gewaehlt`; Demo-Bild `images/bits.png`. Export (CSV, HTML) enthält weiter nur die Daten |
+| F-DEK-005 | teilweise | 1-Wire und WS2812: Tests `OneWire_dekodiert_Reset_Presence_und_Bytes`, `OneWire_ohne_Presence_und_Erkennen`, `Ws2812_dekodiert_Farben_und_findet_Leitung`, `Ws2812_erkennt_keinen_Dauertakt_und_meldet_kleine_Abtastrate` (erzeugte Signale); Demo erkennt weiter genau I²C, SPI, UART. Mit echtem Sensor/LED-Streifen noch nicht geprüft; CAN fehlt |
 | F-DEK-006 | erfüllt | Tests `Kanaele_werden_nach_Namen_zugeordnet`, `Ohne_passende_Namen_der_Reihe_nach` |
 
 ## Vergleich mit dem Vorbild

@@ -944,7 +944,7 @@ public partial class MainWindow : Window
         if (_capture == null) { if (!quiet) Status(Tr("Erst eine Aufnahme machen, dann erkennen.")); return; }
         var used = new HashSet<int>(_decoders.SelectMany(d => d.Effective.Values).Where(v => v >= 0));
         var found = new List<string>();
-        foreach (var id in new[] { "i2c", "spi" }.Concat(Enumerable.Repeat("uart", MaxDecoders))) // der Rest dürfen UARTs sein
+        foreach (var id in new[] { "i2c", "spi", "onewire", "ws2812" }.Concat(Enumerable.Repeat("uart", MaxDecoders))) // der Rest dürfen UARTs sein
         {
             if (_decoders.Count >= MaxDecoders) break;
             var d = DecoderRegistry.Find(id)!;
@@ -962,7 +962,7 @@ public partial class MainWindow : Window
         int hidden = found.Count > 0 && _capture.ChannelCount > DeviceChannels ? HideQuietChannels(used) : 0;
         View.Refresh();
         if (!quiet || found.Count > 0)
-            Status(found.Count == 0 ? Tr("Kein UART-, I²C- oder SPI-Signal erkannt")
+            Status(found.Count == 0 ? Tr("Kein UART-, I²C-, SPI-, 1-Wire- oder WS2812-Signal erkannt")
                 : Tr("Erkannt: ") + string.Join(", ", found) + (hidden > 0 ? TrF($" · {hidden} ruhige Kanäle ausgeblendet (Kanäle ▾)") : ""));
     }
 
@@ -1222,7 +1222,7 @@ public partial class MainWindow : Window
     private void AddDecoder_Click(object sender, RoutedEventArgs e)
     {
         var menu = new ContextMenu { PlacementTarget = (UIElement)sender, Placement = PlacementMode.Bottom };
-        menu.Items.Add(MenuItem(Tr("Automatisch erkennen (I²C, SPI, UART)"), DetectNow));
+        menu.Items.Add(MenuItem(Tr("Automatisch erkennen (I²C, SPI, UART, 1-Wire, WS2812)"), DetectNow));
         menu.Items.Add(new Separator());
         foreach (var d in DecoderRegistry.All)
         {

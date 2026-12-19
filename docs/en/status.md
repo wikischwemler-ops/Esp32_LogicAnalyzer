@@ -5,10 +5,10 @@
 As of PC app 0.2.0 (latest release), firmware 0.4.0.
 
 ## Done
-- Solution `pc/Esp32LogicAnalyzer.slnx`: core (`LogicAnalyzer.Core`), app (`Esp32LogicAnalyzer`, WPF), tests (xUnit, 109 passing)
+- Solution `pc/Esp32LogicAnalyzer.slnx`: core (`LogicAnalyzer.Core`), app (`Esp32LogicAnalyzer`, WPF), tests (xUnit, 113 passing)
 - Devices: demo, SUMP over COM, websocket over Wi-Fi
 - View with ruler, zoom, panning, cursors (times also in the ruler), trigger marker, decoder rows
-- UART, I²C and SPI decoders; channels are suggested by name when adding one; bit and transfer rows on request (option “Rows”, F-DEK-007)
+- UART, I²C, SPI, 1-Wire and WS2812 decoders; channels are suggested by name when adding one; bit and transfer rows on request (option “Rows”, F-DEK-007)
 - Save/load `.lacap`, open and save `.sr` from sigrok/PulseView, VCD and CSV export (signals or decoded data), HTML export: JSON data and a browser page with channel selection, scrolling, zoom, cursors and pulse measurement (start option `--export-html file.html`)
 - Start options for demos and images: `--demo`, `--view from to`, `--cursor a b`, `--snapshot image.png` (seconds), `--run --wait s` (image from a live run after s seconds), `--select a b`, `--trigger-text`/`--trigger-hex`, `--export-vcd file.vcd`, `--export-csv file.csv` (signals), `--export-decoded file.csv` (decoded data), `--rows alle` (decoder rows), `--show 1,2` (only these channels)
 - README images generated from `--demo` and real captures (`docs/images/`)
@@ -50,7 +50,7 @@ Order: interface and USB first, Wi-Fi afterwards.
 7. Manufacture the carrier board.
 
 **Later**
-8. More decoders, Quad SPI.
+8. More decoders (CAN), Quad SPI; check 1-Wire and WS2812 on real hardware.
 
 Done and therefore removed here: comparison with the original ([evidence.md](evidence.md)), installer (`tools/build_installer.ps1`), first tests of the ESP32-S3 over USB and Wi-Fi.
 

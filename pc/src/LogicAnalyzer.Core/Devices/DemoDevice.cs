@@ -47,6 +47,43 @@ public sealed class SignalWriter(ushort[] samples, double sampleRate)
         return (long)t;
     }
 
+    /// <summary>1-Wire: Reset, Presence, dann die Bytes (LSB zuerst). Gibt den Index nach dem letzten Zeitschlitz zurück.</summary>
+    public long OneWire(int ch, long start, byte[] data, bool presence = true)
+    {
+        double us = SampleRate * 1e-6, t = start;
+        Set(ch, 0, Samples.Length, true);
+        Set(ch, (long)t, (long)(t + 480 * us), false); t += 480 * us;   // Reset
+        t += 30 * us;
+        if (presence) Set(ch, (long)t, (long)(t + 120 * us), false);    // Presence des Slaves
+        t += 450 * us;
+        foreach (var b in data)
+            for (int i = 0; i < 8; i++)
+            {
+                bool one = ((b >> i) & 1) != 0;
+                Set(ch, (long)t, (long)(t + (one ? 6 : 60) * us), false);
+                t += 70 * us;
+            }
+        return (long)t;
+    }
+
+    /// <summary>WS2812: je LED 24 Bit GRB, MSB zuerst, 1,25 µs je Bit; danach 80 µs Pause (Reset).</summary>
+    public long Ws2812(int ch, long start, (byte R, byte G, byte B)[] leds)
+    {
+        double us = SampleRate * 1e-6, t = start;
+        Set(ch, 0, Samples.Length, false);
+        foreach (var (r, g, b) in leds)
+        {
+            int v = g << 16 | r << 8 | b;
+            for (int i = 23; i >= 0; i--)
+            {
+                bool one = ((v >> i) & 1) != 0;
+                Set(ch, (long)t, (long)(t + (one ? 0.8 : 0.4) * us), true);
+                t += 1.25 * us;
+            }
+        }
+        return (long)(t + 80 * us);
+    }
+
     /// <summary>I²C-Schreibzugriff (Start, Adresse+W, Daten, Stopp), alle ACK.</summary>
     public long I2cWrite(int scl, int sda, long start, double clock, byte address7, byte[] data, bool read = false)
     {
