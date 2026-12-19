@@ -31,6 +31,9 @@ public sealed class FakeSumpStream(int channels, Func<int, ushort> sample) : Str
     public List<string> Lines { get; } = [];
     /// <summary>Meldet „hoff“ in „cap“ (Firmware mit Hold-off).</summary>
     public bool Holdoff { get; set; }
+    /// <summary>So viele Kennungsabfragen fallen in den Neustart: die erste bekommt Startmeldungen, die übrigen nichts.</summary>
+    public int BootingQueries { get; set; }
+    private int _bootSeen;
     private int _hold = -1, _held = -1, _heldN, _heldId;
 
     public override void Write(byte[] buffer, int offset, int count)
@@ -54,7 +57,10 @@ public sealed class FakeSumpStream(int channels, Func<int, ushort> sample) : Str
             _in.RemoveRange(0, isLong ? 5 : 1);
             switch (cmd)
             {
-                case 0x02: Enqueue("1ALS"u8.ToArray()); break;
+                case 0x02:
+                    if (_bootSeen < BootingQueries) { if (_bootSeen++ == 0) Enqueue("ets Jun"u8.ToArray()); break; }
+                    Enqueue("1ALS"u8.ToArray());
+                    break;
                 case 0x04:
                     Enqueue([0x01, .."ESP32"u8.ToArray(), 0, 0x02, .."0.00"u8.ToArray(), 0,
                         0x21, 0, 0x02, 0x22, 0xE0, 0x23, 0x04, 0xC4, 0xB4, 0x00, 0x40, (byte)channels, 0x41, 2, 0x00]);

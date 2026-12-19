@@ -86,13 +86,7 @@ public sealed class SumpDevice : ILogicDevice
 
     public Task<DeviceInfo> ConnectAsync(CancellationToken ct) => Task.Run(() =>
     {
-        for (int i = 0; i < 5; i++) Write([SumpProtocol.Reset]);
-        Drain();
-        Write([SumpProtocol.Query]);
-        var id = ReadExact(4, TimeSpan.FromSeconds(2), ct);
-        string ids = Encoding.ASCII.GetString(id);
-        if (ids != "1ALS" && ids != "1SLO")
-            throw new DeviceException(TrF($"Unbekannte Antwort auf Kennung: „{ids}“"));
+        QueryId(ct);
 
         Write([SumpProtocol.Metadata]);
         var meta = SumpProtocol.ParseMetadata(ReadMetadata(ct));
@@ -130,6 +124,34 @@ public sealed class SumpDevice : ILogicDevice
         Drain();
         return Info;
     }, ct);
+
+    /// <summary>So lange fragt die App nach der Kennung, bevor sie aufgibt.</summary>
+    public TimeSpan IdTimeout { get; init; } = TimeSpan.FromSeconds(4);
+
+    /// <summary>
+    /// Kennung abfragen, bis sie kommt: das Öffnen des COM-Ports kann das Board neu starten (DTR/RTS);
+    /// dann schweigt es beim Hochfahren oder schickt Startmeldungen, die keine Kennung sind.
+    /// </summary>
+    private string QueryId(CancellationToken ct)
+    {
+        var end = DateTime.UtcNow + IdTimeout;
+        string last = "";
+        do
+        {
+            for (int i = 0; i < 5; i++) Write([SumpProtocol.Reset]);
+            Drain();
+            Write([SumpProtocol.Query]);
+            try
+            {
+                last = Encoding.ASCII.GetString(ReadExact(4, TimeSpan.FromMilliseconds(400), ct));
+                if (last is "1ALS" or "1SLO") return last;
+            }
+            catch (IncompleteException) { }
+            catch (NoDataException) { }
+        } while (DateTime.UtcNow < end);
+        if (last == "") throw new NoDataException(Tr("Keine Antwort vom Gerät (Zeitüberschreitung)"));
+        throw new DeviceException(TrF($"Unbekannte Antwort auf Kennung: „{last}“"));
+    }
 
     // Nach einem Abbruch kann der ESP32 noch auf den Trigger warten oder Daten senden: bis dahin nicht neu starten
     private DateTime _quietAfter = DateTime.MinValue;
