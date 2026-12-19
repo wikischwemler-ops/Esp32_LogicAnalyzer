@@ -175,7 +175,7 @@ Testsignale auf freien Pins aus. D0–D7 bleiben reine Eingänge.
 
 | Signal | GPIO |
 |---|---|
-| I²C SDA / SCL | 1 / 2 |
+| I²C SDA / SCL | 1 / 2 (100 kHz, alle 50 ms Adresse 0x3C mit 0x00 und Zähler; per GPIO erzeugt, ACK nachgebildet) |
 | SPI SCLK / MOSI / CS | 42 / 41 / 39 |
 | PWM 1 kHz | 38 |
 | UART TX 115200 | 47 |
