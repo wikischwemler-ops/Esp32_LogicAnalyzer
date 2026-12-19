@@ -32,18 +32,34 @@ public sealed class EspRomLoader(Stream stream, ISerialLines? lines)
     // ---------- Ablauf ----------
 
     /// <summary>Reset in den Bootloader (IO0 low beim Start) und synchronisieren; mehrere Versuche.</summary>
-    public void Connect(CancellationToken ct)
+    public void Connect(CancellationToken ct, ResetKind kind = ResetKind.Auto)
     {
         for (int attempt = 0; attempt < 5; attempt++)
         {
             ct.ThrowIfCancellationRequested();
-            if (lines != null)
+            bool classic = kind == ResetKind.Classic || kind == ResetKind.Auto && attempt % 2 == 0;
+            if (kind == ResetKind.None) { }
+            else if (lines != null && classic)
             {
+                // Buchse „COM“ (USB-Seriell-Wandler mit Auto-Reset): RTS zieht EN, DTR zieht IO0
                 lines.SetLines(dtr: false, rts: true);  // EN low: Reset
                 Thread.Sleep(100);
                 lines.SetLines(dtr: true, rts: false);  // EN high, IO0 low: startet in den Bootloader
                 Thread.Sleep(50);
                 lines.SetLines(dtr: false, rts: false); // IO0 wieder frei
+            }
+            else if (lines != null)
+            {
+                // native USB-Buchse des ESP32-S3 (USB-Serial-JTAG): andere Folge, wie esptool
+                lines.SetLines(dtr: false, rts: false);
+                Thread.Sleep(100);
+                lines.SetLines(dtr: true, rts: false);  // IO0
+                Thread.Sleep(100);
+                lines.SetLines(dtr: true, rts: true);   // über (1,1), nicht (0,0): IO0 bleibt beim Reset low
+                lines.SetLines(dtr: false, rts: true);  // Reset
+                Thread.Sleep(100);
+                lines.SetLines(dtr: false, rts: false); // aus dem Reset
+                Thread.Sleep(400);                      // USB meldet sich neu an
             }
             Thread.Sleep(50);
             Drain();
@@ -250,5 +266,8 @@ public static class Slip
         return [.. o];
     }
 }
+
+/// <summary>Wie in den Bootloader starten: abwechselnd beide Folgen, nur eine davon, oder gar nicht (schon dort).</summary>
+public enum ResetKind { Auto, Classic, UsbJtag, None }
 
 public sealed class EspLoaderException(string message) : Exception(message);

@@ -42,17 +42,11 @@ public static class FirmwareUpdate
     public static string Run(string portName, Func<EspChip, (FirmwareImage Image, byte[]? Partitions)?> pick,
         IProgress<string>? progress, CancellationToken ct)
     {
-        using var port = new SerialPort(portName, 115200, Parity.None, 8, StopBits.One)
-        {
-            ReadTimeout = 20, WriteTimeout = 3000, DtrEnable = false, RtsEnable = false,
-        };
-        port.Open();
-        var lines = new PortLines(port);
-        var esp = new EspRomLoader(port.BaseStream, lines);
+        progress?.Report(Tr("Starte den ESP32 in den Bootloader …"));
+        var (port, esp) = OpenAndConnect(portName, ct);
+        using var _ = port;
         try
         {
-            progress?.Report(Tr("Starte den ESP32 in den Bootloader …"));
-            esp.Connect(ct);
             var chip = esp.Chip!.Value;
             var sel = pick(chip) ?? throw new EspLoaderException(TrF($"Keine Firmware für {FirmwareImage.ChipName(chip)} vorhanden"));
             if (sel.Image.Chip != chip)
@@ -77,6 +71,51 @@ public static class FirmwareUpdate
             try { esp.Restart(); } catch (Exception e) when (e is IOException or InvalidOperationException or EspLoaderException) { }
             throw;
         }
+    }
+
+    /// <summary>
+    /// Port öffnen und in den Bootloader starten. Die native USB-Buchse des ESP32-S3 meldet sich beim Reset neu an:
+    /// dann wird der Port ungültig, also neu öffnen und mit der passenden Folge (oder ohne Reset) weiter versuchen.
+    /// </summary>
+    private static (SerialPort, EspRomLoader) OpenAndConnect(string portName, CancellationToken ct)
+    {
+        Exception? last = null;
+        foreach (var kind in new[] { ResetKind.Auto, ResetKind.None, ResetKind.UsbJtag, ResetKind.None })
+        {
+            ct.ThrowIfCancellationRequested();
+            SerialPort? port = null;
+            try
+            {
+                port = Open(portName, ct);
+                var esp = new EspRomLoader(port.BaseStream, new PortLines(port));
+                esp.Connect(ct, kind);
+                return (port, esp);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or EspLoaderException)
+            {
+                last = e;
+                try { port?.Dispose(); } catch (IOException) { }
+                Thread.Sleep(1000); // USB meldet sich neu an
+            }
+        }
+        throw last is EspLoaderException ? last : new EspLoaderException(Tr("Der ESP32 startet nicht in den Bootloader (keine Antwort auf SYNC). Ist der COM-Port die Buchse „COM“? Sonst BOOT gedrückt halten und RST drücken."));
+    }
+
+    private static SerialPort Open(string portName, CancellationToken ct)
+    {
+        // nach dem Neuanmelden kann der Port kurz fehlen
+        var end = DateTime.UtcNow.AddSeconds(5);
+        while (!SerialPort.GetPortNames().Contains(portName, StringComparer.OrdinalIgnoreCase) && DateTime.UtcNow < end)
+        {
+            ct.ThrowIfCancellationRequested();
+            Thread.Sleep(200);
+        }
+        var port = new SerialPort(portName, 115200, Parity.None, 8, StopBits.One)
+        {
+            ReadTimeout = 20, WriteTimeout = 3000, DtrEnable = false, RtsEnable = false,
+        };
+        port.Open();
+        return port;
     }
 
     private sealed class PortLines(SerialPort p) : ISerialLines
