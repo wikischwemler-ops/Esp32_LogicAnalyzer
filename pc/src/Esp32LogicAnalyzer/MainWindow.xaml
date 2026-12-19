@@ -322,6 +322,14 @@
                     <Ellipse x:Name="LampDot" Width="8" Height="8" Fill="{DynamicResource RunGreen}" VerticalAlignment="Center" Margin="0,1,6,0"/>
                     <TextBlock x:Name="LampText" MinWidth="100" Foreground="{DynamicResource RunGreen}" FontWeight="SemiBold" Text="läuft"/>
                 </StackPanel>
+                <!-- Fortschritt beim Firmware-Schreiben und App-Laden: feste Breite, nur sichtbar solange es läuft -->
+                <StackPanel x:Name="ProgressBox" DockPanel.Dock="Left" Orientation="Horizontal" Margin="0,0,10,0" Visibility="Collapsed"
+                            ToolTip="Fortschritt">
+                    <ProgressBar x:Name="ProgressBarStatus" Width="160" Height="10" Minimum="0" Maximum="1" VerticalAlignment="Center"
+                                 Foreground="{DynamicResource AccentFill}" Background="{DynamicResource Bar2Bg}" BorderBrush="{DynamicResource Line}"/>
+                    <TextBlock x:Name="ProgressPercent" Width="40" TextAlignment="Right" Foreground="{DynamicResource InkStatus}" FontFamily="Consolas"
+                               VerticalAlignment="Center" Text="0 %"/>
+                </StackPanel>
                 <TextBlock x:Name="StatusText" Foreground="{DynamicResource InkStatus}" Text="Bereit" TextTrimming="CharacterEllipsis"/>
             </DockPanel>
         </Border>
