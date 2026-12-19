@@ -160,6 +160,11 @@ public sealed class DecoderInstance(Decoder decoder)
     public HashSet<int> Exclude { get; } = [];
     /// <summary>Ist mindestens ein Kanal auf „Auto“?</summary>
     public bool IsAuto => Channels.ContainsValue(AutoChannel);
+    /// <summary>
+    /// Nichts dekodiert, weil die Abtastrate zu niedrig ist: dieser Hinweis ersetzt dann „kein Signal“ und
+    /// „keine Daten“, sonst null.
+    /// </summary>
+    public string? RateWarning { get; private set; }
     public List<Annotation> Result { get; private set; } = [];
     /// <summary>Bits und Übertragungen (Row ab Decoder.Rows.Length, wie in <see cref="RowNames"/>), nach Start sortiert.</summary>
     public List<Annotation> Extra { get; private set; } = [];
@@ -293,6 +298,13 @@ public sealed class DecoderInstance(Decoder decoder)
     }
 
     public void Run(Capture capture)
+    {
+        RunDecode(capture);
+        RateWarning = Result.Count > 0 ? null
+            : capture.RateWarning(Effective.Count > 0 ? Effective.Values : Enumerable.Range(0, capture.ChannelCount).Where(ch => !Exclude.Contains(ch)));
+    }
+
+    private void RunDecode(Capture capture)
     {
         try
         {

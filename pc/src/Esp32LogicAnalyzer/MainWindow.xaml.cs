@@ -99,7 +99,7 @@ public partial class MainWindow : Window
         TriggerText.LostKeyboardFocus += (_, _) => ApplyTriggerText();
         TriggerText.PreviewKeyDown += (_, e) => { if (e.Key == Key.Enter) { ApplyTriggerText(); e.Handled = true; } };
         // Autoscale holt die ganze Aufnahme samt Triggerlinie sofort zurück, nicht erst mit der nächsten
-        AutoscaleToggle.Checked += (_, _) => { CenterTrigger(); View.ZoomActivity(); };
+        AutoscaleToggle.Checked += (_, _) => { _minRate = 0; CenterTrigger(); View.ZoomActivity(); };
         View.TriggerMoved += (_, f) => MoveTrigger(f);
         View.AutoScaled += (_, perDiv) => AlignTimeBase(perDiv);
         foreach (var box in new[] { TriggerBox, EdgeBox, PositionBox, HoldoffBox, TimeBox, SamplesBox })
@@ -467,7 +467,32 @@ public partial class MainWindow : Window
         var steps = TimeBox.Items.Cast<ComboBoxItem>().Select(i => (double)i.Tag).ToList();
         double? want = perDiv < 0 ? steps.Where(t => t > now * 1.01).Cast<double?>().FirstOrDefault()
                                   : steps.Where(t => t >= perDiv * 0.995).Cast<double?>().FirstOrDefault();
+        // länger nur, solange die Abtastrate für das Signal reicht (sonst pendelte es mit RaiseRate hin und her)
+        if (want is double l && l > now && (Choose(l, Memory)?.Rate ?? 0) < _minRate * 0.999) return;
         if (want is double w && Math.Abs(w / now - 1) > 0.01) Select(TimeBox, w);
+    }
+
+    /// <summary>
+    /// Kleinste Abtastrate, die Autoscale halten muss: gelernt aus einer zu grob abgetasteten Aufnahme
+    /// (das Vierfache ihrer Rate). 0 = keine Grenze; neu beim Einschalten von Autoscale.
+    /// </summary>
+    private double _minRate;
+
+    /// <summary>
+    /// Autoscale: ein Kanal ist zu grob abgetastet (Pegel nur 1 Sample lang). Grenze merken und Zeit/Feld so weit
+    /// verkleinern, dass der Speicher die nötige Rate erreicht. true, wenn die Zeitbasis umgestellt wurde.
+    /// </summary>
+    private bool RaiseRate(Capture cap)
+    {
+        if (AutoscaleToggle.IsChecked != true || TimeBox.SelectedItem is not ComboBoxItem { Tag: double now }) return false;
+        if (cap.Undersampled(Enumerable.Range(0, Math.Min(cap.ChannelCount, DeviceChannels)).Where(ch => _visible[ch])) != null)
+            _minRate = Math.Max(_minRate, cap.SampleRate * 4);
+        if (_minRate <= 0 || (Choose(now, Memory)?.Rate ?? 0) >= _minRate * 0.999) return false;
+        double? fit = TimeBox.Items.Cast<ComboBoxItem>().Select(i => (double)i.Tag)
+            .Where(t => t < now && (Choose(t, Memory)?.Rate ?? 0) >= _minRate * 0.999).Cast<double?>().DefaultIfEmpty(null).Max();
+        if (fit is not double f) return false; // schneller geht das Gerät nicht: die Warnung bleibt stehen
+        Select(TimeBox, f);
+        return true;
     }
 
     /// <summary>Weiter herauszoomen als die Aufnahme lang ist: im Lauf eine Stufe länger aufnehmen.</summary>
@@ -572,6 +597,7 @@ public partial class MainWindow : Window
                     bool same = round > 1 && !atOnce && _capture != null &&
                                 cap.LooksLike(_capture, Enumerable.Range(0, cap.ChannelCount).Where(ch => _visible[ch]));
                     bool whole = _showWholeNext; _showWholeNext = false;
+                    bool raise = RaiseRate(cap); // vor SetCapture: Autoscale darf dann nicht wieder auf eine zu lange Zeitbasis gehen
                     SetCapture(cap, keepNames: true, fit: View.Capture == null || AutoscaleToggle.IsChecked == true);
                     // die Aufnahme ist schon mit der neuen Einstellung (eine laufende wird bei Änderungen abgebrochen)
                     if (whole && AutoscaleToggle.IsChecked != true) View.ZoomFit();
@@ -579,7 +605,7 @@ public partial class MainWindow : Window
                     if (detect && !_decoders.Any(d => d.Error == null)) DetectProtocols(quiet: true);
                     _filePath = null;
                     UpdateTitle();
-                    Status(TrF($"Aufnahme{(Running ? $" {round}" : "")}: {Units.Count(cap.Length)} Samples mit {Units.Frequency(cap.SampleRate)} = {Units.Time(cap.Duration)}{DecoderStatus()}"));
+                    Status(TrF($"Aufnahme{(Running ? $" {round}" : "")}: {Units.Count(cap.Length)} Samples mit {Units.Frequency(cap.SampleRate)} = {Units.Time(cap.Duration)}{DecoderStatus()}") + (raise ? " · " + TrF($"Autoscale: Abtastrate zu niedrig, Zeit/Feld jetzt {(TimeBox.SelectedItem as ComboBoxItem)?.Content}") : RateStatus(cap)));
                     if (await SearchIfNeeded(dev, ct)) { detect = true; continue; } // Trigger sitzt jetzt auf der Leitung: gleich neu aufnehmen
                     if (!Running) break;
                     // ruhiges Bild: alle 5 s eine Aufnahme
@@ -924,6 +950,10 @@ public partial class MainWindow : Window
 
     /// <summary>Auto und Normal laufen wie am Oszilloskop dauernd, Einzel nimmt einmal auf.</summary>
     private bool Running => ModeSingle.IsChecked != true;
+
+    /// <summary>Zu grob abgetastet: in der Statuszeile sagen, was zu tun ist (auch ohne Dekoder).</summary>
+    private static string RateStatus(Capture cap) =>
+        cap.RateWarning(Enumerable.Range(0, Math.Min(cap.ChannelCount, DeviceChannels))) is string w ? " · ⚠ " + w : "";
 
     private string DecoderStatus()
     {

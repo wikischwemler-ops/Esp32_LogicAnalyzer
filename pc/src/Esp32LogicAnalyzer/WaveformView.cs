@@ -537,7 +537,9 @@ public sealed class WaveformView : FrameworkElement
                 string rowName = rowNames[r] == dec.Decoder.Name ? Tr("Daten") : rowNames[r];
                 DrawText(dc, rowName, 14, y + 5, Theme.TextDim, 11.5, maxWidth: NameWidth - 18);
                 dc.PushClip(traceClip);
-                if (r == 0 && dec.Error != null)
+                if (r == 0 && dec.RateWarning != null)
+                    DrawText(dc, "⚠ " + dec.RateWarning, NameWidth + 8, y + 4, Theme.ErrorText, 12);
+                else if (r == 0 && dec.Error != null)
                     DrawText(dc, "⚠ " + dec.Error + Tr(" – „Erkennen“ sucht die Leitung, Doppelklick auf die Kopfzeile legt sie fest"), NameWidth + 8, y + 4, Theme.ErrorText, 12);
                 else if (r == 0 && dec.Result.Count == 0)
                     DrawText(dc, Tr("keine Daten in diesem Bild – ein Trigger auf diese Leitung wartet darauf"), NameWidth + 8, y + 4, Theme.TextDim, 12);
@@ -627,6 +629,7 @@ public sealed class WaveformView : FrameworkElement
         dc.PushClip(clip);
         // Übersicht einer langen Aufnahme: die Zeile bleibt stehen (nichts springt), dekodiert wird nach dem Laden
         if (_capture?.IsPreview == true) DrawText(dc, Tr("wird nach dem Laden dekodiert …"), NameWidth + 8, top + 4, Theme.TextDim, 12);
+        else if (dec.RateWarning != null) DrawText(dc, "⚠ " + dec.RateWarning, NameWidth + 8, top + 4, Theme.ErrorText, 12);
         else if (dec.Error != null) DrawText(dc, "⚠ " + dec.Error, NameWidth + 8, top + 4, Theme.ErrorText, 12);
         else if (dec.Result.Count == 0) DrawText(dc, Tr("keine Daten in diesem Bild – ein Trigger auf diese Leitung wartet darauf"), NameWidth + 8, top + 4, Theme.TextDim, 12);
         else DrawAnnotations(dc, dec, row, top);

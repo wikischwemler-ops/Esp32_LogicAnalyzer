@@ -30,6 +30,31 @@ public sealed class Capture
 
     public bool Bit(int channel, int index) => ((Samples[index] >> channel) & 1) != 0;
 
+    /// <summary>
+    /// Zu grob abgetastet? Ein Kanal mit mindestens 16 Flanken, bei dem mindestens ein Viertel der Pegel nur
+    /// 1 Sample lang ist: dann fallen Daten- und Taktflanken zusammen, kein Dekoder kann das Signal sicher lesen.
+    /// Liefert den ersten solchen Kanal oder null.
+    /// </summary>
+    public int? Undersampled(IEnumerable<int> channels)
+    {
+        foreach (int ch in channels)
+        {
+            if (ch < 0 || ch >= ChannelCount) continue;
+            var e = Edges(ch);
+            if (e.Length < 16) continue;
+            int shortLevels = 0;
+            for (int i = 1; i < e.Length; i++)
+                if (e[i] - e[i - 1] <= 1) shortLevels++;
+            if (shortLevels * 4 >= e.Length - 1) return ch;
+        }
+        return null;
+    }
+
+    /// <summary>Hinweis für den Nutzer, wenn <see cref="Undersampled"/> anschlägt.</summary>
+    public string? RateWarning(IEnumerable<int> channels) => Undersampled(channels) is int ch
+        ? Loc.TrF($"Abtastrate {Units.Frequency(SampleRate)} zu niedrig für D{ch}: Pegel nur 1 Sample lang, nötig mindestens {Units.Frequency(SampleRate * 4)} – Zeit/Feld kleiner oder Speicher größer wählen")
+        : null;
+
     /// <summary>Indizes, an denen sich der Kanal ändert (Sample i unterscheidet sich von i-1).</summary>
     public int[] Edges(int channel)
     {

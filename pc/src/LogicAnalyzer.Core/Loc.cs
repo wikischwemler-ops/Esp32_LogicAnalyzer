@@ -156,6 +156,8 @@ public static class Loc
         ["Dieses Gerät kann keinen Hold-off (erst ab Firmware mit Befehl „hoff“, nur über USB)."] = "This device has no hold-off (needs firmware with the “hoff” command, USB only).",
         ["/Feld"] = "/div",
         ["Kein {0}-Signal in dieser Aufnahme"] = "No {0} signal in this capture",
+        ["Autoscale: Abtastrate zu niedrig, Zeit/Feld jetzt {0}"] = "Autoscale: sample rate too low, Time/div now {0}",
+        ["Abtastrate {0} zu niedrig für D{1}: Pegel nur 1 Sample lang, nötig mindestens {2} – Zeit/Feld kleiner oder Speicher größer wählen"] = "Sample rate {0} too low for D{1}: levels only 1 sample long, at least {2} needed – choose a smaller Time/div or more Memory",
         ["Kanal „{0}“ fehlt"] = "Channel “{0}” is missing",
         ["Adr. {0} {1}"] = "Addr {0} {1}",
         ["Lesen "] = "Read ",
