@@ -227,6 +227,17 @@ public class SumpTests
         Assert.Equal([0x3412], SamplePacking.Unpack([0x12, 0x34], 16, 1));
     }
 
+    [Fact] // lange Aufnahmen über WLAN: Firmware meldet den Tief-Modus
+    public void Websocket_Tief_Modus_und_Ringgroesse()
+    {
+        Assert.Equal((2_101_000L, 5_270_000L, 32e6), WsProtocol.ParseDeep("{\"rowID\":\"dep00\",\"rowVal\":\"2101000\",\"rowMax\":\"5270000\",\"rowMin\":\"32000000\"}"));
+        Assert.Null(WsProtocol.ParseDeep("{\"rowID\":\"smp00\",\"rowVal\":\"1000\"}"));
+        Assert.Null(WsProtocol.ParseDeep("Samples transfer done"));
+        Assert.Equal(1, SumpDevice.RingMegabytes(500_000, 8));
+        Assert.Equal(5, SumpDevice.RingMegabytes(5_000_000, 8));
+        Assert.Equal(4, SumpDevice.RingMegabytes(2_000_000, 16));
+    }
+
     [Fact]
     public void Websocket_Nachrichten_fuer_Aufnahme()
     {

@@ -8,7 +8,7 @@ The test names are German because they are named that way in the source code.
 |---|---|---|
 | F-GER-001 | met | Device selection shows demo, COM ports, Wi-Fi (app) |
 | F-GER-002 | met (simulated device) | Test `Verbinden_liest_Kennung_und_Metadaten` with `FakeSumpStream`, which simulates the SUMP side of the firmware |
-| F-GER-003 | partly | Tests `Websocket_Nachrichten_fuer_Aufnahme`, `Entpacken_4_8_16_Kanaele`; a real connection only on the board |
+| F-GER-003 | partly | Tests `Websocket_Nachrichten_fuer_Aufnahme`, `Entpacken_4_8_16_Kanaele`, `Websocket_Tief_Modus_und_Ringgroesse`; on the S3 over Wi-Fi 0.2 / 2 / 5 million samples at 10 and 20 MHz complete (deep mode, ring enlarged to 5 MB). Still to compare with a connected test signal |
 | F-GER-005 | met | Tests `Kennung_wird_gelesen`, `Befehl_geht_mit_0xE0_raus_und_Antwort_kommt_ohne_Vorsatz`, `Fremdes_Geraet_ist_kein_Logic_Analyzer`; on the ESP32-S3: name, serial number and version over COM18 |
 | F-GER-006 | met (on the board) | ESP32-S3 found in the guest network in about 2 s; capture over Wi-Fi with 20,000 samples at 1 MHz |
 | F-GER-007 | partly | Tests `WLAN_Befehl_maskiert_Sonderzeichen`, `Netzliste_und_Ergebnis`; on the board search also with Wi-Fi switched off, `usb` switches Wi-Fi off. Go through the dialog in the app by hand |

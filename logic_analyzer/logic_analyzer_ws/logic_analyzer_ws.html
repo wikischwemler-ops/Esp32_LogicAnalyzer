@@ -480,6 +480,7 @@
     }
     function data_input(obj) {
         if (obj.rowID) {
+            if (!document.querySelector('#' + obj.rowID)) return; // Zeilen nur für die PC-App (z. B. dep00)
             document.querySelector('#' + obj.rowID).val = obj.rowVal;
             if (obj.rowID.indexOf('smp00') == 0) {
                 if (Number(obj.rowVal) > 0) {

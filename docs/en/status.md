@@ -6,7 +6,7 @@ As of PC app 0.2.0 (latest release), firmware 0.4.0.
 
 ## Done
 - Solution `pc/Esp32LogicAnalyzer.slnx`: core (`LogicAnalyzer.Core`), app (`Esp32LogicAnalyzer`, WPF), tests (xUnit, 109 passing)
-- Devices: demo, SUMP over COM, websocket over Wi-Fi
+- Devices: demo, SUMP over COM, websocket over Wi-Fi; over Wi-Fi also long deep-mode captures up to about 5 million samples (8 channels, up to 32 MHz): the firmware reports it with `dep00` and enlarges the ring on `drg00`; on the S3 8 of 8 captures from 0.2 to 5 million samples complete, 1.3–1.4 MB/s (5 million in 3.5–3.9 s) with 64 KB pieces instead of 2 KB
 - View with ruler, zoom, panning, cursors (times also in the ruler), trigger marker, decoder rows
 - UART, I²C and SPI decoders; channels are suggested by name when adding one; bit and transfer rows on request (option “Rows”, F-DEK-007)
 - Save/load `.lacap`, open and save `.sr` from sigrok/PulseView, VCD and CSV export (signals or decoded data), HTML export: JSON data and a browser page with channel selection, scrolling, zoom, cursors and pulse measurement (start option `--export-html file.html`)
@@ -41,9 +41,8 @@ Order: interface and USB first, Wi-Fi afterwards.
 2. Ordinary ESP32: the firmware with the new commands builds, but has not been tested on the board again.
 
 **Wi-Fi afterwards**
-3. Wi-Fi under load while the deep-mode copier runs.
-4. Read out long captures over Wi-Fi too (today USB only).
-5. Running on a power bank, Wi-Fi dialog by hand.
+3. Compare a long Wi-Fi capture with a connected test signal against USB (so far only open inputs: same picture as over USB).
+4. Running on a power bank, Wi-Fi dialog by hand.
 
 **Hardware**
 6. Enclosure: measure the seat height of the ESP32-S3 board in its sockets (expected 8.4 mm), then print.

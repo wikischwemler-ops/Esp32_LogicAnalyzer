@@ -17,6 +17,7 @@ Macht aus einem ESP32 einen Logic Analyzer: Eine Windows-App nimmt 8 digitale Si
   - WLAN über USB einrichten: ESP32 an seinem COM-Port wählen, **WLAN …** klicken, Netz suchen und wählen, Passwort eingeben, **Speichern**. Der ESP32 merkt es sich, startet neu und verbindet sich ab dann selbst. **Vergessen** löscht es wieder.
   - Ohne Heimnetz öffnet er sein eigenes WLAN `ESP32-LA-xxxx` (Passwort `analyzer`, Adresse 192.168.4.1); `xxxx` sind die letzten Stellen seiner MAC-Adresse.
   - Über USB meldet jeder ESP32 Name, Seriennummer (MAC-Adresse) und Firmware-Version und unterscheidet sich so von anderen COM-Ports. Im WLAN findet ihn die App selbst (UDP-Port 48890), Eintrag „WLAN – ESP32-LA-xxxx (IP)“. Unten rechts stehen Name, Seriennummer und Version des verbundenen Geräts.
+  - Lange Aufnahmen über WLAN: bis etwa 5 Mio. Samples (8 Kanäle, bis 32 MHz) auch über WLAN; der ESP32 schickt sie nach der Aufnahme am Stück, etwa 1,3 MB/s (5 Mio. Samples in rund 4 s).
   - Status-LED (gedimmt): blau = Heim-WLAN, türkis = eigenes WLAN, grün = USB. Kurzer Doppelblitz alle 2,4 s = bereit, langsames Blinken = verbindet, schnelles Atmen = Aufnahme läuft, weißer Blitz = fertig.
 - **USB:** direkt in Sigrok PulseView (Treiber „Openbench Logic Sniffer & SUMP“) mit allen Protokolldekodern
 - **Leistung ESP32-S3:** 8 Kanäle bis 80 MHz (etwa 90.000 Messpunkte), im Tief-Modus (PSRAM) bis 5 Mio. Messpunkte bis 25 MHz über USB, jeweils mit Vorlauf

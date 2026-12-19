@@ -6,7 +6,7 @@ Stand: PC-Programm 0.2.0 (letztes Release), Firmware 0.4.0.
 
 ## Fertig
 - Projektmappe `pc/Esp32LogicAnalyzer.slnx`: Kern (`LogicAnalyzer.Core`), App (`Esp32LogicAnalyzer`, WPF), Tests (xUnit, 109 grün)
-- Geräte: Demo, SUMP über COM, Websocket über WLAN
+- Geräte: Demo, SUMP über COM, Websocket über WLAN; über WLAN auch lange Aufnahmen im Tief-Modus bis etwa 5 Mio. Samples (8 Kanäle, bis 32 MHz): die Firmware meldet ihn mit `dep00` und vergrößert den Ring auf `drg00`; am S3 8 von 8 Aufnahmen von 0,2 bis 5 Mio. Samples vollständig, 1,3–1,4 MB/s (5 Mio. in 3,5–3,9 s) mit 64-KB-Stücken statt 2 KB
 - Ansicht mit Lineal, Zoom, Verschieben, Cursor (Zeiten auch im Lineal), Trigger-Markierung, Dekoderzeilen
 - Dekoder UART, I²C, SPI; Kanäle werden beim Hinzufügen nach Namen vorgeschlagen; auf Wunsch Bit- und Übertragungszeilen (Option „Zeilen“, F-DEK-007)
 - Speichern/Laden `.lacap`, `.sr` von sigrok/PulseView öffnen und speichern, VCD- und CSV-Export (Signale oder dekodierte Daten), HTML-Export: JSON-Daten und eine Seite für den Browser mit Kanalwahl, Scrollen, Zoom, Cursorn und Pulsmessung (Startoption `--export-html datei.html`)
@@ -41,9 +41,8 @@ Reihenfolge: erst Oberfläche und USB, danach WLAN.
 2. Normaler ESP32: Firmware mit den neuen Befehlen baut, ist am Gerät aber nicht erneut getestet.
 
 **Danach WLAN**
-3. WLAN unter Last, während der Kopierer des Tief-Modus läuft.
-4. Lange Aufnahmen auch über WLAN auslesen (heute nur über USB).
-5. Betrieb an der Powerbank, WLAN-Dialog von Hand.
+3. Lange WLAN-Aufnahme mit gestecktem Prüfsignal gegen USB vergleichen (bisher nur offene Eingänge: gleiches Bild wie über USB).
+4. Betrieb an der Powerbank, WLAN-Dialog von Hand.
 
 **Hardware**
 6. Gehäuse: Sitzhöhe des ESP32-S3-Boards in den Buchsen messen (erwartet 8,4 mm), dann drucken.

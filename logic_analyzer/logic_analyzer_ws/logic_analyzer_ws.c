@@ -119,7 +119,7 @@ static esp_err_t send_ws_bin(const uint8_t *data, int len)
     esp_err_t ret = 0;
     httpd_ws_frame_t ws_pkt;
     int bytes_to_send = len;
-    int bytes_in_frame = 2048; // 1024;
+    int bytes_in_frame = 65536; // größere Stücke: lange Aufnahmen (Tief-Modus) schneller über das WLAN
     uint8_t *buf = (uint8_t *)data;
     memset(&ws_pkt, 0, sizeof(httpd_ws_frame_t));
     ws_pkt.type = HTTPD_WS_TYPE_BINARY;
@@ -143,6 +143,18 @@ static esp_err_t send_ws_bin(const uint8_t *data, int len)
     ws_pkt.final = true; // last fragment
     ret = httpd_ws_send_data(ra.hd, ra.fd, &ws_pkt);
     return ret;
+}
+
+// Tief-Modus (PSRAM-Ring) für die PC-App: Samples mit dem Ring, der gerade angelegt ist (8 Kanäle), mit dem größten
+// Ring und höchste Abtastrate. Ohne Kopfzeile (hdrID), die Weboberfläche zeigt die Zeile nicht.
+static esp_err_t send_deep_info(void)
+{
+    logic_analyzer_deep_info_t d;
+    logic_analyzer_deep_info(&d);
+    char jsonstr[128];
+    snprintf(jsonstr, sizeof(jsonstr), "{\"rowID\":\"dep00\",\"rowVal\":\"%lu\",\"rowMax\":\"%lu\",\"rowMin\":\"%d\"}",
+             (unsigned long)(d.ready ? d.max_samples_8 : 0), (unsigned long)(d.ready ? d.ring_max_8 : 0), d.ready ? d.max_rate_8 : 0);
+    return send_ws_string(jsonstr);
 }
 
 static esp_err_t draw_html_datalist(void)
@@ -276,6 +288,7 @@ static void logic_analyzer_draw_html(void *arg)
     draw_html_options();  // build options div
     draw_html_config();   // build config div
     draw_html_start();    // build start div
+    send_deep_info();     // Tief-Modus für die PC-App
     vTaskDelete(NULL);
 }
 // main command loop from HTML page, data from ws
@@ -329,6 +342,13 @@ static void logic_analyzer_read_json(void *arg)
             {
                 la_cfg.samples_to_psram = atoi(val);
             }
+            else if (strncmp("drg", name, 3) == 0) // PSRAM-Ring in MB (1–5) für lange Aufnahmen (PC-App)
+            {
+                int mb = atoi(val);
+                if (mb >= 1 && mb <= 5)
+                    logic_analyzer_deep_set_ring((uint32_t)mb * 1024 * 1024);
+                send_deep_info();
+            }
             else if (strncmp(rowID[ROW_PRE], name, 3) == 0) // Vorlauf
             {
                 la_cfg.pretrigger_samples = atoi(val);
@@ -372,6 +392,7 @@ static void logic_analyzer_read_json(void *arg)
                 draw_html_datalist();                // build datalist div
                 draw_html_options();                 // build options div
                 draw_html_config();                  // build config div
+                send_deep_info();                    // Tief-Modus für die PC-App
             }
             else
             {
