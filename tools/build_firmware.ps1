@@ -17,7 +17,9 @@ New-Item -ItemType Directory $work | Out-Null
 $tar = Join-Path $work 'src.tar'
 git archive --format=tar -o $tar HEAD firmware logic_analyzer
 if ($LASTEXITCODE -ne 0) { throw 'git archive fehlgeschlagen.' }
-tar -xf $tar -C $work
+# Windows-tar ausdruecklich: das tar aus Git Bash haelt "C:" fuer einen fremden Rechner
+& (Join-Path $env:SystemRoot 'System32\tar.exe') -xf $tar -C $work
+if ($LASTEXITCODE -ne 0) { throw 'Entpacken fehlgeschlagen.' }
 Remove-Item $tar
 if (Test-Path (Join-Path $work 'firmware\sdkconfig.secrets')) { throw 'sdkconfig.secrets im Git-Stand: abgebrochen.' }
 

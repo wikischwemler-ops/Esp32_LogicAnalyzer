@@ -7,7 +7,7 @@ Macht aus einem ESP32 einen Logic Analyzer: Eine Windows-App nimmt 8 digitale Si
 ## Herunterladen und loslegen
 1. Den Installer `Esp32LogicAnalyzer-Setup-<Version>.exe` aus dem [neuesten Release](https://github.com/wikischwemler-ops/Esp32_LogicAnalyzer/releases/latest) laden (Windows x64, ohne Administratorrechte, .NET muss nicht installiert sein). Der Installer ist nicht signiert, deshalb kann Windows SmartScreen warnen.
 2. Ohne Hardware: als Gerät „Demo“ wählen und **▶ Start** drücken.
-3. Für echte Signale die Firmware auf einen ESP32 flashen (siehe [Firmware bauen](#firmware-bauen-windows-powershell)), über USB anschließen und **▶ Start** drücken. Die App findet das Board selbst.
+3. Für echte Signale die Firmware auf einen ESP32 flashen (siehe [Firmware bauen](#firmware-bauen-windows-powershell)), über USB anschließen und **▶ Start** drücken. Die App findet das Board selbst. Spätere Firmware-Updates bringt der Installer mit, die App spielt sie auf (**Update ▾**).
 
 ## Ziel mit dem ESP32-S3
 - **Board:** diymore ESP32-S3-DevKitC-1 N16R8 (zwei USB-C-Buchsen, IPEX-Antennenanschluss)

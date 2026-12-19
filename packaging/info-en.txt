@@ -9,6 +9,8 @@ Windows interface for the logic analyzer on the ESP32 or ESP32-S3.
 - ESP32-S3: deep mode up to 5 million samples, read out on demand
 - Save captures (.lacap), open and save sigrok files (.sr), export as VCD, CSV or HTML
 - Light or dark interface (dark by default), English or German
+- Firmware for the ESP32-S3 and ESP32 is included and can be written from the app over USB
+- Reports new versions and installs them on request
 - Demo device for trying it out without hardware
 
 No administrator rights are needed for the installation. Settings are stored in

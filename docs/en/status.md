@@ -2,10 +2,10 @@
 
 **English** · [Deutsch](../stand.md)
 
-As of PC app 0.3.0 (latest release), firmware 0.5.0.
+As of PC app 0.4.0 (latest release), firmware 0.5.0.
 
 ## Done
-- Solution `pc/Esp32LogicAnalyzer.slnx`: core (`LogicAnalyzer.Core`), app (`Esp32LogicAnalyzer`, WPF), tests (xUnit, 119 passing)
+- Solution `pc/Esp32LogicAnalyzer.slnx`: core (`LogicAnalyzer.Core`), app (`Esp32LogicAnalyzer`, WPF), tests (xUnit, 128 passing)
 - Devices: demo, SUMP over COM, websocket over Wi-Fi; over Wi-Fi also long deep-mode captures up to about 5 million samples (8 channels, up to 32 MHz): the firmware reports it with `dep00` and enlarges the ring on `drg00`; on the S3 8 of 8 captures from 0.2 to 5 million samples complete, 1.3–1.4 MB/s (5 million in 3.5–3.9 s) with 64 KB pieces instead of 2 KB
 - View with ruler, zoom, panning, cursors (times also in the ruler), trigger marker, decoder rows
 - UART, I²C, SPI, 1-Wire and WS2812 decoders; channels are suggested by name when adding one; bit and transfer rows on request (option “Rows”, F-DEK-007)
@@ -21,7 +21,10 @@ As of PC app 0.3.0 (latest release), firmware 0.5.0.
 - Automatic detection of UART (channel, baud rate), I²C (SCL/SDA) and SPI (CLK/MOSI/MISO/CS, mode); single pins can be fixed; a search for lines with long pauses sets the trigger by itself
 - Light or dark interface (Dark by default, also Light and System; Ctrl+Shift+L; start option `--theme light|dark|system`): channel flags, tinted traces with the area below high filled, a header per decoder, two-row toolbar
 - Firmware profile `esp32-4mb` for the ordinary ESP32 with built-in test signals (GPIO23 UART, GPIO22 clock), switched off with `CONFIG_LA_TESTSIGNAL=n`
-- Release 0.3.0 with an installer for Windows (before: 0.2.0 and 0.1.1)
+- Release 0.4.0 with an installer for Windows that includes firmware 0.5.0 for the ESP32-S3 and ESP32 (before: 0.3.0, 0.2.0 and 0.1.1)
+- App updater: at start the app asks GitHub for a newer release, shows it in the status line and downloads and checks (SHA-256) the setup on a click, via “Update ▾” or Ctrl+U
+- Firmware update from the app through the ROM bootloader, on the “COM” socket and on the S3's native USB socket: only the app at 0x10000, checked by MD5, then the app asks the restarted ESP32 for its version; progress bar in the status line. The firmware in the installer is built without Wi-Fi credentials (`tools/build_firmware.ps1`)
+- Menus “Settings ▾” (set up Wi-Fi, developer mode) and “Update ▾”; the app finds the COM port even when Wi-Fi is selected as the device
 - ESP32-S3: deep mode (stage 2 of the memory concept) with a 2 MB PSRAM ring, up to 2 million samples with pre-trigger, tested on the board
 - ESP32-S3: read-out on request (step 3): the capture stays in the device, the PC shows the overview at once and loads the data in blocks with CRC-32; memory up to 2 M, time/div up to 2 s; tested on the board
 - ESP32-S3: faster read-out (step 4): run-length encoding per block, only when smaller, and 2 Mbaud with a handshake during the read-out; 2 million samples in 0.6–2.6 s instead of 24 s; tested on the board
