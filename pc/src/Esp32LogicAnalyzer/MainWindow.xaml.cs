@@ -1260,7 +1260,7 @@ public partial class MainWindow : Window
 
     private void Open_Click(object sender, RoutedEventArgs e)
     {
-        var dlg = new OpenFileDialog { Filter = Tr("Aufnahmen (*.lacap)|*.lacap|Alle Dateien|*.*"), InitialDirectory = _settings.Folder };
+        var dlg = new OpenFileDialog { Filter = Tr("Aufnahmen (*.lacap, *.sr)|*.lacap;*.sr|Alle Dateien|*.*"), InitialDirectory = _settings.Folder };
         if (dlg.ShowDialog(this) != true) return;
         OpenFile(dlg.FileName);
     }
@@ -1294,7 +1294,8 @@ public partial class MainWindow : Window
     {
         try
         {
-            var s = CaptureFile.Load(path);
+            bool sigrok = path.EndsWith(SigrokFile.Extension, StringComparison.OrdinalIgnoreCase);
+            var s = sigrok ? SigrokFile.Load(path) : CaptureFile.Load(path); // .sr von sigrok/PulseView
             _names = Enumerable.Range(0, 16).Select(i => i < s.ChannelNames.Length ? s.ChannelNames[i] : $"D{i}").ToArray();
             _visible = Enumerable.Range(0, 16).Select(i => i >= s.ChannelVisible.Length || s.ChannelVisible[i]).ToArray();
             _decoders.Clear();
@@ -1315,16 +1316,20 @@ public partial class MainWindow : Window
         if (_capture == null) { Status(Tr("Nichts zu speichern")); return; }
         var dlg = new SaveFileDialog
         {
-            Filter = Tr("Aufnahmen (*.lacap)|*.lacap"), DefaultExt = CaptureFile.Extension, InitialDirectory = _settings.Folder,
+            Filter = Tr("Aufnahmen (*.lacap)|*.lacap|sigrok/PulseView (*.sr)|*.sr"), DefaultExt = CaptureFile.Extension, InitialDirectory = _settings.Folder,
             FileName = _filePath != null ? Path.GetFileName(_filePath) : TrF($"aufnahme_{DateTime.Now:yyyyMMdd_HHmmss}.lacap"),
+            FilterIndex = _filePath?.EndsWith(SigrokFile.Extension, StringComparison.OrdinalIgnoreCase) == true ? 2 : 1,
         };
         if (dlg.ShowDialog(this) != true) return;
         try
         {
-            CaptureFile.Save(dlg.FileName, new Session
-            {
-                Capture = _capture, ChannelNames = _names[.._capture.ChannelCount], ChannelVisible = _visible[.._capture.ChannelCount], Decoders = _decoders,
-            });
+            if (dlg.FilterIndex == 2 || dlg.FileName.EndsWith(SigrokFile.Extension, StringComparison.OrdinalIgnoreCase))
+                SigrokFile.Save(dlg.FileName, _capture, _names[.._capture.ChannelCount], _visible[.._capture.ChannelCount]); // ohne Dekoder: die kennt PulseView selbst
+            else
+                CaptureFile.Save(dlg.FileName, new Session
+                {
+                    Capture = _capture, ChannelNames = _names[.._capture.ChannelCount], ChannelVisible = _visible[.._capture.ChannelCount], Decoders = _decoders,
+                });
             _filePath = dlg.FileName;
             _settings.Folder = Path.GetDirectoryName(dlg.FileName);
             UpdateTitle();

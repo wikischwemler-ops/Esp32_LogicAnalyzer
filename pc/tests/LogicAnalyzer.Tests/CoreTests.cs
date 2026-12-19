@@ -704,6 +704,59 @@ public class FileTests
         }
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
     }
+
+    [Fact] // F-DAT-003
+    public void Sigrok_Speichern_und_Laden_ergibt_dasselbe()
+    {
+        var cap = DemoDevice.Generate(50_000, 10e6);
+        string path = Path.Combine(Path.GetTempPath(), $"la_test_{Guid.NewGuid():N}.sr");
+        try
+        {
+            SigrokFile.Save(path, cap, ["RX", "SCL"], [true, false, true, true, true, true, true, true]);
+            var s = SigrokFile.Load(path);
+            Assert.Equal(cap.Samples, s.Capture.Samples);
+            Assert.Equal(10e6, s.Capture.SampleRate);
+            Assert.Equal(8, s.Capture.ChannelCount);
+            Assert.Equal("RX", s.ChannelNames[0]);
+            Assert.False(s.ChannelVisible[1]); // ohne probe2 = in PulseView ausgeschaltet
+            Assert.Equal("D2", s.ChannelNames[2]);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact] // F-DAT-003
+    public void Sigrok_Version1_mit_zwei_Bytes_je_Sample()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"la_test_{Guid.NewGuid():N}.sr");
+        try
+        {
+            using (var zip = System.IO.Compression.ZipFile.Open(path, System.IO.Compression.ZipArchiveMode.Create))
+            {
+                void Put(string name, byte[] data) { using var e = zip.CreateEntry(name).Open(); e.Write(data); }
+                Put("version", Encoding.ASCII.GetBytes("1"));
+                Put("metadata", Encoding.ASCII.GetBytes("[global]\nsigrok version=0.2.0\n\n[device 1]\ndriver=fx2lafw\ncapturefile=logic-1\nunitsize=2\n" +
+                    "total probes=16\nsamplerate=24MHz\nprobe1=CLK\nprobe10=DATA\n"));
+                Put("logic-1", [0x01, 0x00, 0x00, 0x02, 0xFF, 0xFF]);
+            }
+            var s = SigrokFile.Load(path);
+            Assert.Equal(24e6, s.Capture.SampleRate);
+            Assert.Equal(16, s.Capture.ChannelCount);
+            Assert.Equal(new ushort[] { 0x0001, 0x0200, 0xFFFF }, s.Capture.Samples);
+            Assert.Equal("CLK", s.ChannelNames[0]);
+            Assert.Equal("DATA", s.ChannelNames[9]);
+            Assert.True(s.ChannelVisible[9]);
+            Assert.False(s.ChannelVisible[1]);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Theory]
+    [InlineData("1 MHz", 1e6)]
+    [InlineData("24MHz", 24e6)]
+    [InlineData("500 kHz", 500e3)]
+    [InlineData("200 Hz", 200)]
+    [InlineData("1 GHz", 1e9)]
+    public void Sigrok_Abtastrate_lesen(string text, double hz) => Assert.Equal(hz, SigrokFile.ParseRate(text));
 }
 
 public class PerformanceTests

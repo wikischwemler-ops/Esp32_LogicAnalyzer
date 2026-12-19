@@ -63,5 +63,5 @@ Priorität: **jetzt** = Version 1, **später** = danach.
 |---|---|---|---|---|
 | F-DAT-001 | Aufnahme speichern und laden (eigenes Format `.lacap`, mit Dekodern) | Laden ergibt dieselben Samples und Dekoder | V | jetzt |
 | F-DAT-002 | Export als VCD | Datei ist gültiges VCD mit allen Kanälen | O | jetzt |
-| F-DAT-003 | Import `.sr`, CSV-Export | – | D | später |
+| F-DAT-003 | Import `.sr` (sigrok-Sitzung, Version 1 und 2), Speichern als `.sr`, CSV-Export | Kanalnamen, Abtastrate und Samples kommen gleich an; ausgeschaltete Kanäle bleiben aus | D | jetzt |
 | F-DAT-004 | Export als JSON und HTML-Seite: im Browser Kanäle wählen, scrollen, zoomen und messen; die Seite liest JSON-Dateien | Seite öffnet ohne Internet, zeigt alle Kanäle und Dekoderzeilen, misst Breite und Periode | V | jetzt |
