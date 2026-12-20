@@ -334,7 +334,9 @@ public static class Loc
         ["WLAN des ESP32 einrichten, Entwicklermodus umschalten"] = "Set up the ESP32's Wi-Fi, switch developer mode",
         ["Neue App-Version suchen und installieren (Strg+U), Firmware des ESP32 aktualisieren (Strg+Umschalt+F)"] = "Look for and install a new app version (Ctrl+U), update the ESP32's firmware (Ctrl+Shift+F)",
         ["WLAN des ESP32 einrichten …"] = "Set up the ESP32's Wi-Fi …",
-        ["Entwicklermodus an/aus (Strg+Umschalt+D)"] = "Developer mode on/off (Ctrl+Shift+D)",
+        ["Entwicklermodus einschalten (Strg+Umschalt+D)"] = "Turn developer mode on (Ctrl+Shift+D)",
+        ["Entwicklermodus ausschalten (Strg+Umschalt+D)"] = "Turn developer mode off (Ctrl+Shift+D)",
+        ["Entwicklermodus ist schon {0}"] = "Developer mode is already {0}",
         ["App-Version {0} laden und installieren (Strg+U)"] = "Download and install app version {0} (Ctrl+U)",
         ["Nach neuer App-Version suchen (Strg+U)"] = "Look for a new app version (Ctrl+U)",
         ["Firmware des ESP32 aktualisieren … (Strg+Umschalt+F)"] = "Update the ESP32's firmware … (Ctrl+Shift+F)",
@@ -343,5 +345,6 @@ public static class Loc
         ["Den Entwicklermodus gibt es nur über USB (Buchse „COM“) und ab Firmware 0.3."] = "Developer mode is only available over USB (“COM” socket) and from firmware 0.3.",
         ["Kein COM-Port: den ESP32 per USB anstecken (Buchse „COM“ oder native USB-Buchse des S3)"] = "No COM port: plug the ESP32 in over USB (“COM” socket or the S3's native USB socket)",
         ["COM-Port"] = "COM port",
+        ["Frage das Gerät nach dem Entwicklermodus …"] = "Asking the device about developer mode …",
     };
 }

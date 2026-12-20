@@ -81,6 +81,18 @@ public static class DeviceCommands
     }
 
     /// <summary>Fragt einen COM-Port: Ist dort ein ESP32 Logic Analyzer mit Kennung? Port nur kurz offen.</summary>
+    /// <summary>Antwort auf „dev“: 1 = Entwicklermodus an, 0 = aus, -1 = keine oder unlesbare Antwort.</summary>
+    public static int DevState(string? reply)
+    {
+        if (reply == null) return -1;
+        try
+        {
+            using var doc = JsonDocument.Parse(reply);
+            return doc.RootElement.TryGetProperty("dev", out var d) && d.ValueKind == JsonValueKind.Number ? d.GetInt32() : -1;
+        }
+        catch (JsonException) { return -1; }
+    }
+
     public static DeviceIdentity? QueryPort(string portName, TimeSpan timeout)
     {
         try
