@@ -12,8 +12,8 @@ namespace LogicAnalyzer.Core.Devices;
 /// <param name="Dev">Entwicklermodus (Testsignale auf freien Pins): 1 an, 0 aus, -1 = Firmware meldet ihn nicht.</param>
 public sealed record DeviceIdentity(string Name, string Serial, string Version, string Wifi, string Ssid, string Ip, int Dev = -1)
 {
-    /// <summary>Kurz für die Statuszeile: „ESP32-LA-600D · SN 1020BA71600C · FW 0.2.0“, im Entwicklermodus mit „· Dev“.</summary>
-    public string Summary => $"{Name} · SN {Serial} · FW {Version}" + (Dev == 1 ? " · Dev" : "");
+    /// <summary>Kurz für die Statuszeile: „ESP32-LA-600D · SN 1020BA71600C · FW 0.2.0“ (den Entwicklermodus zeigt ein eigenes Abzeichen).</summary>
+    public string Summary => $"{Name} · SN {Serial} · FW {Version}";
 
     public static DeviceIdentity? Parse(string json)
     {

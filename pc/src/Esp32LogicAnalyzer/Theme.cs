@@ -107,7 +107,7 @@ internal static class Theme
         ("Ink", 0x1F242E), ("InkDim", 0x6A7280), ("InkStatus", 0x4A5260), ("Line", 0xDDE1E7),
         ("Hover", 0xEBEEF3), ("Pressed", 0xDFE4EB), ("FieldBg", 0xFFFFFF), ("FieldBorder", 0xC9CED6), ("FieldHover", 0xF0F3F7),
         ("AccentFill", 0x2B6CB0), ("AccentInk", 0x1A4F8B), ("AccentLine", 0x8FB4E0), ("AccentBg", 0xF2F7FD), ("ToggleOnBg", 0xE2EEFB),
-        ("ItemHover", 0xE8F0FA), ("ItemSelected", 0xDCE8F7), ("RunGreen", 0x2E9E55),
+        ("ItemHover", 0xE8F0FA), ("ItemSelected", 0xDCE8F7), ("RunGreen", 0x2E9E55), ("DevFill", 0xC27C0E), ("DevInk", 0xFFFFFF),
         ("ScrollTrack", 0xF0F2F5), ("ScrollThumb", 0xC3C9D2), ("ScrollThumbHover", 0xA8B0BC),
     ];
     private static readonly (string, uint)[] DarkUi =
@@ -116,7 +116,7 @@ internal static class Theme
         ("Ink", 0xE3E7ED), ("InkDim", 0x9AA3B0), ("InkStatus", 0xB4BCC8), ("Line", 0x2E343D),
         ("Hover", 0x2A3039), ("Pressed", 0x343B45), ("FieldBg", 0x232830), ("FieldBorder", 0x3E4652), ("FieldHover", 0x2A3039),
         ("AccentFill", 0x3A7DC9), ("AccentInk", 0x9CC8F5), ("AccentLine", 0x4C7BB0), ("AccentBg", 0x1C2A3A), ("ToggleOnBg", 0x22344A),
-        ("ItemHover", 0x2C3A4C), ("ItemSelected", 0x2A4566), ("RunGreen", 0x4CC27A),
+        ("ItemHover", 0x2C3A4C), ("ItemSelected", 0x2A4566), ("RunGreen", 0x4CC27A), ("DevFill", 0xE0A030), ("DevInk", 0x1A1300),
         ("ScrollTrack", 0x181B20), ("ScrollThumb", 0x444C58), ("ScrollThumbHover", 0x5A6471),
     ];
 

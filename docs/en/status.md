@@ -29,7 +29,7 @@ As of PC app 0.4.0 (latest release), firmware 0.5.0.
 - ESP32-S3: read-out on request (step 3): the capture stays in the device, the PC shows the overview at once and loads the data in blocks with CRC-32; memory up to 2 M, time/div up to 2 s; tested on the board
 - ESP32-S3: faster read-out (step 4): run-length encoding per block, only when smaller, and 2 Mbaud with a handshake during the read-out; 2 million samples in 0.6–2.6 s instead of 24 s; tested on the board
 - ESP32-S3: visible window first: when zooming while loading, the part shown arrives in full detail in 0.03–0.07 s, the rest afterwards
-- ESP32-S3: switch developer mode in the app: click five times on the device line or press Ctrl+Shift+D; the line shows “· Dev”
+- ESP32-S3: switch developer mode in the app: “Settings ▾”, Ctrl+Shift+D or five clicks on the device line; the app asks the device first, a badge in the status line shows “Developer mode on” (amber) or “off” (grey)
 - Garbled first characters after a triggered capture: did not occur again in 78 captures on the S3 (falling/rising edge, pre-trigger 0–50 %, 1–10 MHz, deep mode 2 M, text trigger), every character correct
 - ESP32-S3: deep mode up to 5 million samples: the app enlarges the PSRAM ring to up to 5 MB when needed
 - ESP32-S3: test signals I²C/SPI/PWM/UART on free pins in developer mode (stored in the device, `dev 0|1`)
