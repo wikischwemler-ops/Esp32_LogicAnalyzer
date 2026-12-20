@@ -290,7 +290,8 @@ public partial class MainWindow : Window
     /// Entwicklermodus des ESP32-S3 umschalten (Befehl „dev 0|1“): Testsignale I²C, SPI, Takt und UART auf freien
     /// Pins. Das Gerät speichert es und startet neu; danach verbindet sich die App wieder.
     /// </summary>
-    private async Task ToggleDevMode()
+    /// <param name="target">1 = einschalten, 0 = ausschalten, null = umschalten. Ist das Gerät schon so, bleibt es dabei.</param>
+    private async Task ToggleDevMode(int? target = null)
     {
         if (_runCts != null) { Status(Tr("Erst die Aufnahme stoppen, dann den Entwicklermodus umschalten.")); return; }
         string? port = await FindUsbPort();
@@ -300,10 +301,12 @@ public partial class MainWindow : Window
             Status(Tr("Den Entwicklermodus gibt es nur über USB (Buchse „COM“) und ab Firmware 0.3."));
             return;
         }
-        int want = id.Dev == 1 ? 0 : 1;
-        Status(TrF($"Entwicklermodus {(want == 1 ? Tr("an") : Tr("aus"))} – das Gerät startet neu …"));
+        Status(Tr("Frage das Gerät nach dem Entwicklermodus …"));
         bool current = PortOf(DeviceBox.SelectedItem as string) == port;
         if (_device != null) { await _device.DisposeAsync(); _device = null; _deviceKey = null; } // das Gerät startet neu, auch im WLAN
+        // Zustand im Gerät fragen, nicht dem Zwischenspeicher trauen: sonst schaltet ein veralteter Wert in die falsche Richtung
+        int want = -1;
+        bool same = false;
         bool ok = await Task.Run(() =>
         {
             try
@@ -311,12 +314,21 @@ public partial class MainWindow : Window
                 using var p = DeviceCommands.OpenQuiet(port);
                 Thread.Sleep(100);
                 p.DiscardInBuffer();
+                // das Öffnen kann das Board neu starten: dann geht die erste Frage verloren, also nachfragen
+                int now = -1;
+                for (int i = 0; i < 4 && now < 0; i++)
+                    now = DeviceCommands.DevState(DeviceCommands.Send(p.BaseStream, "dev", TimeSpan.FromSeconds(1.5)));
+                int known = now >= 0 ? now : id.Dev;
+                want = target ?? (known == 1 ? 0 : 1);
+                if (now == want) { same = true; return true; } // schon so: nichts schalten, kein Neustart
                 return DeviceCommands.IsOk(DeviceCommands.Send(p.BaseStream, $"dev {want}", TimeSpan.FromSeconds(2)));
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or TimeoutException or InvalidOperationException) { return false; }
         });
         if (!ok) { Status(Tr("Entwicklermodus umschalten hat nicht geklappt.")); ShowIdentity(null); return; }
-        await Task.Delay(2500); // Neustart abwarten
+        Status(same ? TrF($"Entwicklermodus ist schon {(want == 1 ? Tr("an") : Tr("aus"))}")
+                    : TrF($"Entwicklermodus {(want == 1 ? Tr("an") : Tr("aus"))} – das Gerät startet neu …"));
+        if (!same) await Task.Delay(2500); // Neustart abwarten
         _portIds.Remove(port); _probed.Remove(port);
         if (!current)
         {
@@ -362,7 +374,11 @@ public partial class MainWindow : Window
     {
         var menu = new ContextMenu { PlacementTarget = (UIElement)sender, Placement = PlacementMode.Bottom };
         menu.Items.Add(MenuItem(Tr("WLAN des ESP32 einrichten …"), () => WifiSetup_Click(this, e)));
-        menu.Items.Add(MenuItem(Tr("Entwicklermodus an/aus (Strg+Umschalt+D)"), () => _ = ToggleDevMode()));
+        // Richtung ausdrücklich nennen: ein „an/aus“ schaltet leicht das Falsche (die App fragt vorher das Gerät)
+        int dev = _identity?.Dev ?? _portIds.Values.Select(i => i.Dev).DefaultIfEmpty(-1).Max();
+        menu.Items.Add(dev == 1
+            ? MenuItem(Tr("Entwicklermodus ausschalten (Strg+Umschalt+D)"), () => _ = ToggleDevMode(0))
+            : MenuItem(Tr("Entwicklermodus einschalten (Strg+Umschalt+D)"), () => _ = ToggleDevMode(1)));
         menu.IsOpen = true;
     }
 
