@@ -36,26 +36,26 @@ As of PC app 0.4.0 (latest release), firmware 0.5.0.
 - Hold-off as on an oscilloscope (“Hold-off” box next to the trigger position, command `hoff`): the first edge after arming starts the hold-off time, the trigger fires on the first edge after it. On the S3 with the UART packet (2.7 ms, every 500 ms), 50 and 200 ms hold-off gave 24 of 24 captures at the start of the packet; without hold-off mostly in the middle of a packet. Fixed along the way: the fast ring was one block too small at 50 % pre-trigger
 - Start options `--trigger <channel> rise|fall`, `--holdoff <s>` and `--mode auto|normal|single`; Auto with 0.2 and 0.5 s and Normal with 50 ms hold-off tested on the S3, every screen at the start of a packet. If the device has no hold-off (Wi-Fi, older firmware), the box is disabled
 - Long Wi-Fi capture with a connected test signal compared against USB (S3, SPI and 1 kHz PWM test signals, 5 M samples at 1, 10 and 20 MHz): over Wi-Fi as over USB every PWM period exactly 1000 µs up to the end of the capture and every SPI packet with a running counter, no gap; 5 M samples over Wi-Fi at 10 and 20 MHz in 5–6 s, at 1 MHz in 11–16 s (the capture itself takes 5 s there), over USB in 1.3–1.7 s
+- Checked by hand on the S3 over USB: mouse wheel zoom, panning, cursors, dragging the trigger line, renaming a channel, right-click menus of channel and decoder, decoder dialog, marking, copying and using characters as a trigger, all installer pages
 - First USB connection after plugging in: opening the COM port restarts the board; the app now repeats the ID request for up to 4 s instead of waiting once for 2 s (before: "No reply" or "Unknown reply to ID request")
 
 ## Open
 Order: interface and USB first, Wi-Fi afterwards.
 
 **Interface and USB**
-1. Go through by hand: operation with the mouse (mouse wheel zoom, decoder dialog, marking characters, right-click menu) and the installer pages.
-2. Ordinary ESP32: the firmware with the new commands builds, but has not been tested on the board again.
+1. Ordinary ESP32: the firmware with the new commands builds, but has not been tested on the board again.
 
 **Wi-Fi afterwards**
-3. Running on a power bank, Wi-Fi dialog by hand.
+2. Running on a power bank, Wi-Fi dialog by hand.
 
 **Hardware**
-4. Enclosure: measure the seat height of the ESP32-S3 board in its sockets (expected 8.4 mm), then print.
-5. Manufacture the carrier board.
+3. Enclosure: measure the seat height of the ESP32-S3 board in its sockets (expected 8.4 mm), then print.
+4. Manufacture the carrier board.
 
 **Later**
-6. More decoders (CAN), Quad SPI; check 1-Wire and WS2812 on real hardware.
+5. More decoders (CAN), Quad SPI; check 1-Wire and WS2812 on real hardware.
 
-Done and therefore removed here: comparison with the original ([evidence.md](evidence.md)), installer (`tools/build_installer.ps1`), first tests of the ESP32-S3 over USB and Wi-Fi.
+Done and therefore removed here: comparison with the original ([evidence.md](evidence.md)), installer (`tools/build_installer.ps1`), first tests of the ESP32-S3 over USB and Wi-Fi, checking the operation and the installer by hand.
 
 ## Next step
-Item 1 of the list. Note: PulseView on Windows needs the Visual C++ 2010 runtime x64 (`MSVCR100.dll`).
+Item 1 of the list: connect the ordinary ESP32. Note: PulseView on Windows needs the Visual C++ 2010 runtime x64 (`MSVCR100.dll`).
