@@ -265,6 +265,7 @@ public partial class MainWindow : Window
             Status(TrF($"Firmware {id.Version} im Gerät, {FirmwareUpdate.BundledVersion()} liegt bei – „Update ▾“ oder Strg+Umschalt+F aktualisiert"));
         _identity = id;
         DeviceInfoText.Text = id?.Summary ?? "";
+        ShowDevBadge(id?.Dev ?? -1);
         DeviceInfoText.ToolTip = id == null ? null
             : Tr("Gerät") + $": {id.Name}\n" + Tr("Seriennummer") + $": {id.Serial}\n" + Tr("Firmware") + $": {id.Version}\n" +
               (id.Wifi == "off" ? Tr("WLAN aus (Betrieb über USB)") : $"WLAN: {id.Ssid} {id.Ip}".TrimEnd()) +
@@ -272,6 +273,20 @@ public partial class MainWindow : Window
     }
 
     private DeviceIdentity? _identity;
+
+    /// <summary>Abzeichen in der Statuszeile: 1 = Entwicklermodus an, 0 = aus, sonst ausgeblendet (Demo, ältere Firmware).</summary>
+    private void ShowDevBadge(int dev)
+    {
+        DevBadge.Visibility = dev >= 0 ? Visibility.Visible : Visibility.Collapsed;
+        bool on = dev == 1;
+        DevBadgeText.Text = on ? Tr("Entwicklermodus an") : Tr("Entwicklermodus aus");
+        DevBadge.SetResourceReference(Border.BackgroundProperty, on ? "DevFill" : "StatusBg");
+        DevBadge.SetResourceReference(Border.BorderBrushProperty, on ? "DevFill" : "Line");
+        DevBadgeText.SetResourceReference(TextBlock.ForegroundProperty, on ? "DevInk" : "InkDim");
+        DevBadge.ToolTip = on
+            ? Tr("Testsignale laufen: I²C auf GPIO1/2, SPI auf GPIO42/41/39, 1 kHz auf GPIO38, UART auf GPIO47.") + "\n" + Tr("Ausschalten: Einstellungen ▾")
+            : Tr("Keine Testsignale.") + "\n" + Tr("Einschalten: Einstellungen ▾");
+    }
     private int _devClicks;
     private DateTime _devFirstClick;
 

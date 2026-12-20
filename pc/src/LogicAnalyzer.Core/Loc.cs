@@ -345,6 +345,10 @@ public static class Loc
         ["Den Entwicklermodus gibt es nur über USB (Buchse „COM“) und ab Firmware 0.3."] = "Developer mode is only available over USB (“COM” socket) and from firmware 0.3.",
         ["Kein COM-Port: den ESP32 per USB anstecken (Buchse „COM“ oder native USB-Buchse des S3)"] = "No COM port: plug the ESP32 in over USB (“COM” socket or the S3's native USB socket)",
         ["COM-Port"] = "COM port",
+        ["Testsignale laufen: I²C auf GPIO1/2, SPI auf GPIO42/41/39, 1 kHz auf GPIO38, UART auf GPIO47."] = "Test signals running: I²C on GPIO1/2, SPI on GPIO42/41/39, 1 kHz on GPIO38, UART on GPIO47.",
+        ["Ausschalten: Einstellungen ▾"] = "Turn off: Settings ▾",
+        ["Keine Testsignale."] = "No test signals.",
+        ["Einschalten: Einstellungen ▾"] = "Turn on: Settings ▾",
         ["Frage das Gerät nach dem Entwicklermodus …"] = "Asking the device about developer mode …",
     };
 }

@@ -27,6 +27,8 @@
         <SolidColorBrush x:Key="ItemHover" Color="#FFE8F0FA"/>
         <SolidColorBrush x:Key="ItemSelected" Color="#FFDCE8F7"/>
         <SolidColorBrush x:Key="RunGreen" Color="#FF2E9E55"/>
+        <SolidColorBrush x:Key="DevFill" Color="#FFC27C0E"/>
+        <SolidColorBrush x:Key="DevInk" Color="#FFFFFFFF"/>
         <SolidColorBrush x:Key="ScrollTrack" Color="#FFF0F2F5"/>
         <SolidColorBrush x:Key="ScrollThumb" Color="#FFC3C9D2"/>
         <SolidColorBrush x:Key="ScrollThumbHover" Color="#FFA8B0BC"/>

@@ -29,7 +29,7 @@ Stand: PC-Programm 0.4.0 (letztes Release), Firmware 0.5.0.
 - ESP32-S3: Auslesen auf Abruf (Schritt 3): Aufnahme bleibt im Gerät, PC zeigt sofort die Übersicht und lädt die Daten in Stücken mit CRC-32; Speicher bis 2 M, Zeit/Feld bis 2 s; am Board geprüft
 - ESP32-S3: schnelleres Auslesen (Schritt 4): Lauflänge je Stück, nur wenn kleiner, und 2 Mbaud mit Handschlag während des Auslesens; 2 Mio. Samples in 0,6–2,6 s statt 24 s; am Board geprüft
 - ESP32-S3: sichtbarer Ausschnitt zuerst: beim Zoomen während des Ladens kommt der gezeigte Teil fein in 0,03–0,07 s, der Rest danach
-- ESP32-S3: Entwicklermodus in der App umschalten: fünfmal auf die Gerätezeile klicken oder Strg+Umschalt+D; die Zeile zeigt „· Dev“
+- ESP32-S3: Entwicklermodus in der App umschalten: „Einstellungen ▾“, Strg+Umschalt+D oder fünfmal auf die Gerätezeile; die App fragt vorher das Gerät, ein Abzeichen in der Statuszeile zeigt „Entwicklermodus an“ (bernsteinfarben) oder „aus“ (grau)
 - Verstümmelte erste Zeichen nach getriggerter Aufnahme: in 78 Aufnahmen am S3 (fallende/steigende Flanke, Vorlauf 0–50 %, 1–10 MHz, Tief-Modus 2 M, Text-Trigger) nicht mehr aufgetreten, jedes Zeichen richtig
 - ESP32-S3: Tief-Modus bis 5 Mio. Samples: die App vergrößert den PSRAM-Ring bei Bedarf auf bis zu 5 MB
 - ESP32-S3: Testsignale I²C/SPI/PWM/UART auf freien Pins im Entwicklermodus (im Gerät gespeichert, `dev 0|1`)
