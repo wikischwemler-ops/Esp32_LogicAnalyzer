@@ -31,6 +31,7 @@ internal static class Dialogs
         w.SetResourceReference(Control.BackgroundProperty, "WindowBg");
         w.SetResourceReference(Control.ForegroundProperty, "Ink");
         Theme.SetTitleBar(w);
+        ScreenFit.Dialog(w, MainWindow.Design);
         var dlg = w;
         ok.Click += (_, _) => dlg.DialogResult = true;
         return w;

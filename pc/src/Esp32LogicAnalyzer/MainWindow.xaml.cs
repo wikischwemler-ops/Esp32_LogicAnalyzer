@@ -55,14 +55,14 @@ public partial class MainWindow : Window
     private string? _filePath;
     private bool _updatingScroll;
 
+    /// <summary>Größe, für die das Fenster gestaltet ist; daraus folgt der Maßstab auf jedem Bildschirm.</summary>
+    internal static readonly DesignSize Design = new(1400, 800);
+
     public MainWindow()
     {
         InitializeComponent();
         // immer mittig auf dem Hauptmonitor öffnen (CenterScreen nähme den Monitor mit der Maus)
-        var area = SystemParameters.WorkArea;
-        WindowStartupLocation = WindowStartupLocation.Manual;
-        Width = Math.Min(Width, area.Width); Height = Math.Min(Height, area.Height);
-        Left = area.Left + (area.Width - Width) / 2; Top = area.Top + (area.Height - Height) / 2;
+        _ = new ScreenFit(this, Design);
         if (_settings.Device == "WLAN (Websocket)") _settings.Device = WlanItem; // früherer Name
         English = _settings.Language != "de";
         LanguageBox.SelectedIndex = English ? 0 : 1;
