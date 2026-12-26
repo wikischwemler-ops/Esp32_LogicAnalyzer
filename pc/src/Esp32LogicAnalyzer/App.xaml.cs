@@ -38,12 +38,14 @@ public partial class App : Application
         TaskScheduler.UnobservedTaskException += (_, x) => LogCrash("Hintergrund", x.Exception);
         base.OnStartup(e);
         Theme.FollowWindows();
+        // Bilder haben eine feste Größe und entstehen außerhalb des Bildschirms
+        ScreenFit.Enabled = !e.Args.Contains("--snapshot");
         var w = new MainWindow();
         if (e.Args.Contains("--snapshot"))
         {
             // nur ein Bild speichern: nichts auf dem Bildschirm zeigen und den Fokus nicht nehmen
             w.ShowActivated = false; w.ShowInTaskbar = false;
-            w.Left = SystemParameters.VirtualScreenLeft - w.Width - 100;
+            w.Left = SystemParameters.VirtualScreenLeft - w.Width - 100; w.Top = SystemParameters.WorkArea.Top;
         }
         if (e.Args.Contains("--no-focus")) w.ShowActivated = false;
         w.Show();
