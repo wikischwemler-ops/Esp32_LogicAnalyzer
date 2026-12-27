@@ -11,7 +11,8 @@ $pio = Join-Path $env:USERPROFILE '.platformio\penv\Scripts\pio.exe'
 if (-not (Test-Path $pio)) { $pio = 'pio' }
 
 # sauberer Stand aus Git (nur eingecheckte Dateien)
-$work = Join-Path ([IO.Path]::GetTempPath()) 'Esp32LogicAnalyzer-fw'
+# Nicht im Temp-Ordner des Benutzers bauen: der Pfad (mit dem Benutzernamen) landet sonst in der Firmware
+$work = Join-Path $env:PUBLIC 'Esp32LogicAnalyzer-fw'
 if (Test-Path $work) { Remove-Item -Recurse -Force $work }
 New-Item -ItemType Directory $work | Out-Null
 $tar = Join-Path $work 'src.tar'
@@ -35,6 +36,18 @@ foreach ($t in @(@{ Env = 'diymore-s3-n16r8'; Chip = 'esp32s3' }, @{ Env = 'esp3
         Copy-Item (Join-Path $work "firmware\.pio\build\$($t.Env)\$f") $dst
     }
 }
+
+# Pruefung: weder Benutzerordner noch Benutzername duerfen in der Firmware stehen
+foreach ($bin in Get-ChildItem $out -Recurse -Filter *.bin) {
+    $text = [Text.Encoding]::GetEncoding(28591).GetString([IO.File]::ReadAllBytes($bin.FullName))
+    foreach ($v in $env:USERPROFILE, $env:USERPROFILE.Replace('\', '/'), $env:USERNAME) {
+        if ($v.Length -ge 4 -and $text.IndexOf($v, [StringComparison]::OrdinalIgnoreCase) -ge 0) {
+            Remove-Item -Recurse -Force $out
+            throw "Benutzername oder Benutzerordner in $($bin.Name) gefunden: Firmware verworfen."
+        }
+    }
+}
+Write-Host 'Pruefung: kein Benutzername in der Firmware.'
 
 # Pruefung: die eigenen WLAN-Daten duerfen in keiner Datei stehen (Werte werden nie ausgegeben)
 $secrets = Join-Path $root 'firmware\sdkconfig.secrets'
