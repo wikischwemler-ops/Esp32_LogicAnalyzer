@@ -1,7 +1,8 @@
-﻿using System.Runtime.InteropServices;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
+using LogicAnalyzer.Core.View;
 using Microsoft.Win32;
 
 namespace Esp32LogicAnalyzer;
@@ -13,11 +14,13 @@ namespace Esp32LogicAnalyzer;
 internal static class Theme
 {
     /// <summary>Gewählte Einstellung: "light", "dark" oder "system" (wie Windows).</summary>
-    public static string Mode { get; private set; } = "light";
+    public static string Mode { get; private set; } = ThemePalettes.DefaultMode;
+    /// <summary>Kennung des Farbthemas.</summary>
+    public static string Colors { get; private set; } = ThemePalettes.DefaultId;
     public static bool IsDark { get; private set; }
     public static event Action? Changed;
 
-    private static Palette P = Palette.Light;
+    private static Palette P = Palette.From(ThemePalettes.Get(null).Light, false);
 
     public static Brush Background => P.Background;
     public static Brush NamePanel => P.NamePanel;
@@ -53,15 +56,18 @@ internal static class Theme
     }
 
     /// <summary>Farben setzen: "light", "dark" oder "system". Gilt sofort für alle offenen Fenster.</summary>
-    public static void Apply(string mode)
+    public static void Apply(string mode, string? colors = null)
     {
-        Mode = mode is "dark" or "system" ? mode : "light";
+        Mode = ThemePalettes.Mode(mode);
+        if (colors != null) Colors = ThemePalettes.Get(colors).Id;
+        var palette = ThemePalettes.Get(Colors);
         bool dark = Mode == "dark" || (Mode == "system" && WindowsIsDark());
         IsDark = dark;
-        P = dark ? Palette.Dark : Palette.Light;
+        var c = palette.Colors(dark);
+        P = Palette.From(c, dark);
         if (Application.Current is { } app)
         {
-            foreach (var (key, color) in dark ? DarkUi : LightUi) app.Resources[key] = Frozen(Rgb(color));
+            foreach (var (key, color) in Ui(c, dark)) app.Resources[key] = Frozen(color);
             foreach (Window w in app.Windows) SetTitleBar(w);
         }
         Changed?.Invoke();
@@ -101,27 +107,34 @@ internal static class Theme
     }
 
     // ---------- Farben der Oberfläche (Schlüssel wie in App.xaml) ----------
-    private static readonly (string, uint)[] LightUi =
-    [
-        ("WindowBg", 0xF5F6F8), ("Bar1Bg", 0xFFFFFF), ("Bar2Bg", 0xFAFBFC), ("StatusBg", 0xEEF1F5), ("ViewBg", 0xFFFFFF),
-        ("Ink", 0x1F242E), ("InkDim", 0x6A7280), ("InkStatus", 0x4A5260), ("Line", 0xDDE1E7),
-        ("Hover", 0xEBEEF3), ("Pressed", 0xDFE4EB), ("FieldBg", 0xFFFFFF), ("FieldBorder", 0xC9CED6), ("FieldHover", 0xF0F3F7),
-        ("AccentFill", 0x2B6CB0), ("AccentInk", 0x1A4F8B), ("AccentLine", 0x8FB4E0), ("AccentBg", 0xF2F7FD), ("ToggleOnBg", 0xE2EEFB),
-        ("ItemHover", 0xE8F0FA), ("ItemSelected", 0xDCE8F7), ("RunGreen", 0x2E9E55), ("DevFill", 0xC27C0E), ("DevInk", 0xFFFFFF),
-        ("ScrollTrack", 0xF0F2F5), ("ScrollThumb", 0xC3C9D2), ("ScrollThumbHover", 0xA8B0BC),
-    ];
-    private static readonly (string, uint)[] DarkUi =
-    [
-        ("WindowBg", 0x14171C), ("Bar1Bg", 0x1C2026), ("Bar2Bg", 0x191C22), ("StatusBg", 0x171A1F), ("ViewBg", 0x16191E),
-        ("Ink", 0xE3E7ED), ("InkDim", 0x9AA3B0), ("InkStatus", 0xB4BCC8), ("Line", 0x2E343D),
-        ("Hover", 0x2A3039), ("Pressed", 0x343B45), ("FieldBg", 0x232830), ("FieldBorder", 0x3E4652), ("FieldHover", 0x2A3039),
-        ("AccentFill", 0x3A7DC9), ("AccentInk", 0x9CC8F5), ("AccentLine", 0x4C7BB0), ("AccentBg", 0x1C2A3A), ("ToggleOnBg", 0x22344A),
-        ("ItemHover", 0x2C3A4C), ("ItemSelected", 0x2A4566), ("RunGreen", 0x4CC27A), ("DevFill", 0xE0A030), ("DevInk", 0x1A1300),
-        ("ScrollTrack", 0x181B20), ("ScrollThumb", 0x444C58), ("ScrollThumbHover", 0x5A6471),
-    ];
+    /// <summary>Flächen, Schrift und Akzent aus dem Farbthema; Grün (läuft) und Bernstein (Entwicklermodus) bedeuten etwas und bleiben.</summary>
+    private static (string, Color)[] Ui(ThemeColors c, bool dark)
+    {
+        Color surface = Hex(c.Surface), accent = Hex(c.Accent), line = Hex(c.Line), muted = Hex(c.Muted), raised = Hex(c.Surface2);
+        return
+        [
+            ("WindowBg", Hex(c.Bg)), ("Bar1Bg", surface), ("Bar2Bg", Hex(c.Bg)), ("StatusBg", Hex(c.Header)), ("ViewBg", Hex(c.ChartBg)),
+            ("Ink", Hex(c.Text)), ("InkDim", muted), ("InkStatus", muted), ("Line", line),
+            ("Hover", raised), ("Pressed", Mix(raised, line, 0.7)), ("FieldBg", dark ? raised : Hex(c.Input)), ("FieldBorder", Mix(line, muted, 0.15)), ("FieldHover", Mix(raised, line, 0.3)),
+            ("AccentFill", accent), ("AccentInk", accent), ("AccentLine", Mix(surface, accent, 0.5)), ("AccentBg", Mix(surface, accent, 0.07)),
+            ("OnAccent", Hex(c.OnAccent)), ("ToggleOnBg", Mix(surface, accent, 0.16)),
+            ("ItemHover", Mix(surface, accent, 0.1)), ("ItemSelected", Mix(surface, accent, 0.2)),
+            ("RunGreen", Rgb(dark ? 0x4CC27Au : 0x2E9E55u)), ("DevFill", Rgb(dark ? 0xE0A030u : 0xC27C0Eu)), ("DevInk", Rgb(dark ? 0x1A1300u : 0xFFFFFFu)),
+            ("ScrollTrack", raised), ("ScrollThumb", Mix(line, muted, 0.25)), ("ScrollThumbHover", Mix(line, muted, 0.5)),
+        ];
+    }
+
+    private static Color Hex(string hex) => (Color)ColorConverter.ConvertFromString(hex);
+
+    /// <summary>Mischt zwei Farben: 0 = nur die erste, 1 = nur die zweite.</summary>
+    private static Color Mix(Color a, Color b, double share)
+    {
+        byte M(byte x, byte y) => (byte)Math.Round(x + (y - x) * share);
+        return Color.FromRgb(M(a.R, b.R), M(a.G, b.G), M(a.B, b.B));
+    }
 
     // ---------- Farben der Ansicht ----------
-    private sealed class Palette
+    private sealed record Palette
     {
         public required Brush Background, NamePanel, Ruler, NoData, DecoderBand, Text, TextDim, TextOnColor, ErrorText, TriggerMark, CursorBand;
         public required Pen Tick, Separator, Grid, LowLine, Trigger, CursorA, CursorB;
@@ -129,11 +142,25 @@ internal static class Theme
         public required (Brush, Pen, Brush)[] Annotation;
         public double TintBoost = 1;
 
+        /// <summary>Flächen und Schrift aus dem Farbthema; Kanäle, Trigger, Cursor und Dekoder behalten ihre Farben.</summary>
+        public static Palette From(ThemeColors c, bool dark)
+        {
+            Color back = Hex(c.ChartBg), line = Hex(c.Line), muted = Hex(c.Muted), accent = Hex(c.Accent);
+            return (dark ? Dark : Light) with
+            {
+                Background = Frozen(back), NamePanel = Frozen(Hex(c.Bg)), Ruler = Frozen(Hex(c.Bg)), NoData = Frozen(Hex(c.Surface2)),
+                DecoderBand = Frozen(Color.FromArgb(dark ? (byte)0x14 : (byte)0x0A, accent.R, accent.G, accent.B)),
+                Text = Frozen(Hex(c.Text)), TextDim = Frozen(muted),
+                Tick = FrozenPen(Mix(line, muted, 0.6), 1), Separator = FrozenPen(line, 1),
+                Grid = Dotted(Mix(back, muted, 0.55)), LowLine = Dotted(Mix(back, muted, 0.85), gap: 2),
+            };
+        }
+
         public static readonly Palette Light = new()
         {
             Background = Frozen(Rgb(0xFFFFFF)), NamePanel = Frozen(Rgb(0xF6F7F9)), Ruler = Frozen(Rgb(0xF6F7F9)),
             NoData = Frozen(Rgb(0xECEEF2)), DecoderBand = Frozen(Color.FromArgb(0x0A, 0x30, 0x58, 0x90)),
-            Text = Frozen(Rgb(0x1F242E)), TextDim = Frozen(Rgb(0x6A7280)), TextOnColor = Frozen(Colors.White), ErrorText = Frozen(Rgb(0xB42318)),
+            Text = Frozen(Rgb(0x1F242E)), TextDim = Frozen(Rgb(0x6A7280)), TextOnColor = Frozen(System.Windows.Media.Colors.White), ErrorText = Frozen(Rgb(0xB42318)),
             Tick = FrozenPen(Rgb(0x9AA1AD), 1), Separator = FrozenPen(Rgb(0xDDE1E7), 1),
             Grid = Dotted(Rgb(0x8C95A4)), LowLine = Dotted(Rgb(0x4A5260), gap: 2),
             Trigger = FrozenPen(Rgb(0xD32F2F), 2), TriggerMark = Frozen(Rgb(0xD32F2F)),

@@ -19,7 +19,7 @@ Stand: PC-Programm 0.4.1 (letztes Release), Firmware 0.5.0.
 - Herauszoomen über die Aufnahme hinaus verlängert sie; verlorene Bytes werden nach 1 s bemerkt und die Aufnahme wiederholt
 - Vorlauf in der Firmware (normaler ESP32): DMA im Kreis, Flanke in den Daten suchen, Fenster ausschneiden; am Board bei 0/10/50/90 % geprüft
 - Automatische Erkennung UART (Kanal, Baudrate), I²C (SCL/SDA), SPI (CLK/MOSI/MISO/CS, Modus); einzelne Pins festlegbar; Suchlauf für Leitungen mit langen Sendepausen setzt den Trigger selbst
-- Helle oder dunkle Oberfläche (Standard Dunkel, dazu Hell und System; Strg+Umschalt+L; Startoption `--theme light|dark|system`): Kanal-Fähnchen, getönte Spuren mit Fläche unter High, Kopfzeile je Dekoder, zweizeilige Werkzeugleiste
+- Helle oder dunkle Oberfläche (Standard Hell, dazu Dunkel und System; Strg+Umschalt+L; sechs Farbthemen im Menü Einstellungen; Startoptionen `--theme light|dark|system`, `--colors graphit`): Kanal-Fähnchen, getönte Spuren mit Fläche unter High, Kopfzeile je Dekoder, zweizeilige Werkzeugleiste
 - Firmware-Profil `esp32-4mb` für den normalen ESP32 mit eingebauten Testsignalen (GPIO23 UART, GPIO22 Takt), abschaltbar mit `CONFIG_LA_TESTSIGNAL=n`
 - Release 0.4.1 mit Installer für Windows, der die Firmware 0.5.0 für ESP32-S3 und ESP32 mitbringt (davor 0.4.0, 0.3.0, 0.2.0 und 0.1.1)
 - App-Updater: beim Start fragt die App GitHub nach einem neueren Release, meldet es in der Statuszeile und lädt und prüft (SHA-256) das Setup auf Klick, über „Update ▾“ oder Strg+U

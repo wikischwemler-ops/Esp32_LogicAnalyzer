@@ -1,37 +1,38 @@
-﻿<Application x:Class="Esp32LogicAnalyzer.App"
+<Application x:Class="Esp32LogicAnalyzer.App"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="clr-namespace:Esp32LogicAnalyzer">
     <Application.Resources>
-        <!-- Farben der Oberfläche. Hier steht der helle Satz; Theme.Apply ersetzt sie beim Umschalten auf Dunkel.
+        <!-- Farben der Oberfläche. Hier steht das Farbthema Petrol, hell; Theme.Apply ersetzt sie beim Start und beim Umschalten.
              Darum überall DynamicResource. Größen und Abstände sind in beiden gleich: Beim Umschalten verschiebt sich nichts. -->
-        <SolidColorBrush x:Key="WindowBg" Color="#FFF5F6F8"/>
+        <SolidColorBrush x:Key="WindowBg" Color="#FFF0F4F4"/>
         <SolidColorBrush x:Key="Bar1Bg" Color="#FFFFFFFF"/>
-        <SolidColorBrush x:Key="Bar2Bg" Color="#FFFAFBFC"/>
-        <SolidColorBrush x:Key="StatusBg" Color="#FFEEF1F5"/>
+        <SolidColorBrush x:Key="Bar2Bg" Color="#FFF0F4F4"/>
+        <SolidColorBrush x:Key="StatusBg" Color="#FFE2EAEA"/>
         <SolidColorBrush x:Key="ViewBg" Color="#FFFFFFFF"/>
-        <SolidColorBrush x:Key="Ink" Color="#FF1F242E"/>
-        <SolidColorBrush x:Key="InkDim" Color="#FF6A7280"/>
-        <SolidColorBrush x:Key="InkStatus" Color="#FF4A5260"/>
-        <SolidColorBrush x:Key="Line" Color="#FFDDE1E7"/>
-        <SolidColorBrush x:Key="Hover" Color="#FFEBEEF3"/>
-        <SolidColorBrush x:Key="Pressed" Color="#FFDFE4EB"/>
+        <SolidColorBrush x:Key="Ink" Color="#FF111A1A"/>
+        <SolidColorBrush x:Key="InkDim" Color="#FF365456"/>
+        <SolidColorBrush x:Key="InkStatus" Color="#FF365456"/>
+        <SolidColorBrush x:Key="Line" Color="#FFC1D2D3"/>
+        <SolidColorBrush x:Key="Hover" Color="#FFE8EAEA"/>
+        <SolidColorBrush x:Key="Pressed" Color="#FFCDD9DA"/>
         <SolidColorBrush x:Key="FieldBg" Color="#FFFFFFFF"/>
-        <SolidColorBrush x:Key="FieldBorder" Color="#FFC9CED6"/>
-        <SolidColorBrush x:Key="FieldHover" Color="#FFF0F3F7"/>
-        <SolidColorBrush x:Key="AccentFill" Color="#FF2B6CB0"/>
-        <SolidColorBrush x:Key="AccentInk" Color="#FF1A4F8B"/>
-        <SolidColorBrush x:Key="AccentLine" Color="#FF8FB4E0"/>
-        <SolidColorBrush x:Key="AccentBg" Color="#FFF2F7FD"/>
-        <SolidColorBrush x:Key="ToggleOnBg" Color="#FFE2EEFB"/>
-        <SolidColorBrush x:Key="ItemHover" Color="#FFE8F0FA"/>
-        <SolidColorBrush x:Key="ItemSelected" Color="#FFDCE8F7"/>
+        <SolidColorBrush x:Key="FieldBorder" Color="#FFACBFC0"/>
+        <SolidColorBrush x:Key="FieldHover" Color="#FFDCE3E3"/>
+        <SolidColorBrush x:Key="AccentFill" Color="#FF007A71"/>
+        <SolidColorBrush x:Key="OnAccent" Color="#FFFFFFFF"/>
+        <SolidColorBrush x:Key="AccentInk" Color="#FF007A71"/>
+        <SolidColorBrush x:Key="AccentLine" Color="#FF80BCB8"/>
+        <SolidColorBrush x:Key="AccentBg" Color="#FFEDF6F5"/>
+        <SolidColorBrush x:Key="ToggleOnBg" Color="#FFD6EAE8"/>
+        <SolidColorBrush x:Key="ItemHover" Color="#FFE6F2F1"/>
+        <SolidColorBrush x:Key="ItemSelected" Color="#FFCCE4E3"/>
         <SolidColorBrush x:Key="RunGreen" Color="#FF2E9E55"/>
         <SolidColorBrush x:Key="DevFill" Color="#FFC27C0E"/>
         <SolidColorBrush x:Key="DevInk" Color="#FFFFFFFF"/>
-        <SolidColorBrush x:Key="ScrollTrack" Color="#FFF0F2F5"/>
-        <SolidColorBrush x:Key="ScrollThumb" Color="#FFC3C9D2"/>
-        <SolidColorBrush x:Key="ScrollThumbHover" Color="#FFA8B0BC"/>
+        <SolidColorBrush x:Key="ScrollTrack" Color="#FFE8EAEA"/>
+        <SolidColorBrush x:Key="ScrollThumb" Color="#FF9EB2B4"/>
+        <SolidColorBrush x:Key="ScrollThumbHover" Color="#FF7C9394"/>
 
         <!-- Festes Eingabefeld: Rahmen mit fester Höhe, darin eine TextBox ohne eigenen Rahmen und ohne Löschen-Knopf.
              So springt nichts beim Fokus. Nie eine nackte TextBox verwenden. -->

@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 
 namespace LogicAnalyzer.Core;
 
@@ -279,6 +279,11 @@ public static class Loc
         ["Sprache der Oberfläche"] = "Language of the user interface",
         ["Hell"] = "Light",
         ["Dunkel"] = "Dark",
+        ["Farbthema"] = "Color theme",
+        ["Graphit"] = "Graphite",
+        ["Messgerät"] = "Instrument",
+        ["Stahlblau"] = "Steel blue",
+        ["Monochrom"] = "Monochrome",
         ["Hell, dunkel oder wie in Windows eingestellt (Strg+Umschalt+L)"] = "Light, dark or as set in Windows (Ctrl+Shift+L)",
         ["Prüfsumme des Setups stimmt nicht – Download verworfen"] = "Setup checksum does not match – download discarded",
         ["Suche nach einer neuen Version …"] = "Looking for a new version …",
@@ -331,7 +336,7 @@ public static class Loc
         ["Firmware wählen"] = "Choose firmware",
         ["Einstellungen ▾"] = "Settings ▾",
         ["Update ▾"] = "Update ▾",
-        ["WLAN des ESP32 einrichten, Entwicklermodus umschalten"] = "Set up the ESP32's Wi-Fi, switch developer mode",
+        ["Farbthema wählen, WLAN des ESP32 einrichten, Entwicklermodus umschalten"] = "Choose the color theme. Set up the ESP32's Wi-Fi, switch developer mode",
         ["Neue App-Version suchen und installieren (Strg+U), Firmware des ESP32 aktualisieren (Strg+Umschalt+F)"] = "Look for and install a new app version (Ctrl+U), update the ESP32's firmware (Ctrl+Shift+F)",
         ["WLAN des ESP32 einrichten …"] = "Set up the ESP32's Wi-Fi …",
         ["Entwicklermodus einschalten (Strg+Umschalt+D)"] = "Turn developer mode on (Ctrl+Shift+D)",
