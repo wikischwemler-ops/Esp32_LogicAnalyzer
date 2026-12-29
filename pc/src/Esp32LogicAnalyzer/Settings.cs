@@ -31,7 +31,14 @@ internal sealed class Settings
     public static Settings Load()
     {
         if (Disabled) return new();
-        try { return File.Exists(FilePath) ? JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath)) ?? new() : new(); }
+        try
+        {
+            if (!File.Exists(FilePath)) return new();
+            var text = File.ReadAllText(FilePath);
+            var s = JsonSerializer.Deserialize<Settings>(text) ?? new();
+            s.Theme = ThemePalettes.UpgradeMode(s.Theme, text);
+            return s;
+        }
         catch { return new(); }
     }
 

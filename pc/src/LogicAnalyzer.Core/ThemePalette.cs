@@ -70,6 +70,16 @@ public static class ThemePalettes
     /// <summary>Unbekannte oder fehlende Angabe: Standard.</summary>
     public static string Mode(string? mode) => mode is LightMode or DarkMode or SystemMode ? mode : DefaultMode;
 
+    /// <summary>
+    /// Einstellungen von früher haben kein Farbthema und enthalten immer den alten Standard „dark“, auch wenn ihn
+    /// niemand gewählt hat. Sie starten einmal mit dem neuen Standard; „system“ und jede spätere Wahl bleiben.
+    /// </summary>
+    public static string UpgradeMode(string? mode, string settingsJson)
+    {
+        using var file = System.Text.Json.JsonDocument.Parse(settingsJson);
+        return mode == DarkMode && !file.RootElement.TryGetProperty("Colors", out _) ? DefaultMode : Mode(mode);
+    }
+
     private static ThemeColors Dark(string bg, string header, string surface, string surface2, string line, string text, string muted,
         string digits, string grid, string chartBg, string accent, string onAccent, string channel2, string ok = "#2EE59D") =>
         new(bg, header, surface, surface2, bg, line, text, muted, digits, grid, chartBg, accent, onAccent, "#4D9DFF", "#FF4D5E", "#FFC53D", channel2, ok, "#F56565");

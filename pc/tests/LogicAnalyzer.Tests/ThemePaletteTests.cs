@@ -45,6 +45,13 @@ public class ThemePaletteTests
         Assert.Equal("petrol", ThemePalettes.Get("quatsch").Id);
     }
 
+    [Theory]
+    [InlineData("dark", "{\"Theme\":\"dark\"}", "light")]
+    [InlineData("system", "{\"Theme\":\"system\"}", "system")]
+    [InlineData("dark", "{\"Theme\":\"dark\",\"Colors\":\"petrol\"}", "dark")]
+    public void Der_alte_Standard_wird_einmal_hell(string mode, string json, string expected) =>
+        Assert.Equal(expected, ThemePalettes.UpgradeMode(mode, json));
+
     private static void Check(string color, string on, double least)
     {
         double a = Luminance(color), b = Luminance(on);
