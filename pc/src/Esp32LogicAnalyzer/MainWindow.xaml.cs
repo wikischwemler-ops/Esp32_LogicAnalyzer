@@ -73,9 +73,10 @@ public partial class MainWindow : Window
         // Farben: hell, dunkel oder wie Windows; Umschalten ändert nur Farben, nichts verschiebt sich
         Theme.Changed += () => View.Refresh();
         Theme.SetTitleBar(this);
-        ThemeBox.SelectedIndex = _settings.Theme switch { "dark" => 1, "system" => 2, _ => 0 };
         Theme.Apply(_settings.Theme, _settings.Colors);
-        ThemeBox.SelectionChanged += (_, _) => { if (ThemeBox.SelectedItem is ComboBoxItem { Tag: string m }) Theme.Apply(m); };
+        _design = new DesignMenu(() => (Theme.Mode, Theme.Colors), (mode, id) => { Theme.Apply(mode, id); SaveSettings(); },
+            () => Theme.IsDark, id => Tr(ThemeName(id)), (german, english) => English ? english : german);
+        _design.Keys(this);
         FillDevices();
         FillLists(null);
         // Für ein gespeichertes Bild keine Geräte ansprechen
@@ -393,19 +394,15 @@ public partial class MainWindow : Window
         menu.Items.Add(MenuItem(Tr("WLAN des ESP32 einrichten …"), () => WifiSetup_Click(this, e)));
         // Richtung ausdrücklich nennen: ein „an/aus“ schaltet leicht das Falsche (die App fragt vorher das Gerät)
         int dev = _identity?.Dev ?? _portIds.Values.Select(i => i.Dev).DefaultIfEmpty(-1).Max();
-        var colors = new MenuItem { Header = Tr("Farbthema") };
-        foreach (var palette in ThemePalettes.All)
-        {
-            var item = MenuItem(Tr(ThemeName(palette.Id)), () => Theme.Apply(Theme.Mode, palette.Id));
-            item.IsChecked = palette.Id == Theme.Colors;
-            colors.Items.Add(item);
-        }
-        menu.Items.Add(colors);
         menu.Items.Add(dev == 1
             ? MenuItem(Tr("Entwicklermodus ausschalten (Strg+Umschalt+D)"), () => _ = ToggleDevMode(0))
             : MenuItem(Tr("Entwicklermodus einschalten (Strg+Umschalt+D)"), () => _ = ToggleDevMode(1)));
         menu.IsOpen = true;
     }
+
+    private readonly DesignMenu _design;
+
+    private void Design_Click(object sender, RoutedEventArgs e) => _design.Open(DesignButton);
 
     private static string ThemeName(string id) => id switch
     {
@@ -1359,7 +1356,7 @@ public partial class MainWindow : Window
     private const string HoldoffTip = "Hold-off wie am Oszilloskop: Nach einer Flanke löst der Trigger so lange nicht aus. Etwas länger als ein Paket und kürzer als der Abstand bis zum nächsten wählen – dann beginnt jedes Bild am Paketanfang.";
 
     /// <summary>Startoption --theme: light, dark oder system.</summary>
-    public void SetTheme(string mode) => ThemeBox.SelectedIndex = mode switch { "dark" => 1, "system" => 2, _ => 0 };
+    public void SetTheme(string mode) => Theme.Apply(mode);
 
     /// <summary>Startoption --colors: Kennung eines Farbthemas, z. B. graphit.</summary>
     public void SetColors(string id) => Theme.Apply(Theme.Mode, id);
@@ -1793,7 +1790,7 @@ public partial class MainWindow : Window
             case Key.D when Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift):
                 _ = ToggleDevMode(); e.Handled = true; break;
             case Key.L when Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift):
-                ThemeBox.SelectedIndex = (ThemeBox.SelectedIndex + 1) % ThemeBox.Items.Count; break; // Hell → Dunkel → System
+                Theme.Apply(Theme.Mode switch { "light" => "dark", "dark" => "system", _ => "light" }); SaveSettings(); break;
             case Key.U when ctrl: _ = OnUpdateRequested(); break;
             case Key.F when Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift): FirmwareUpdate_Click(this, e); break;
             case Key.C when Keyboard.Modifiers == ModifierKeys.None:
