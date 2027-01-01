@@ -1,0 +1,49 @@
+name: Installer
+# Builds firmware, program and setup on a clean Windows, installs the setup once and asks the
+# installed program for its version, as WikiHub does. It never publishes.
+on:
+  pull_request:
+    paths: ["pc/src/Esp32LogicAnalyzer/Esp32LogicAnalyzer.csproj", ".github/workflows/installer.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      # Outside the user's folder: paths of the tools can end up in the firmware.
+      PLATFORMIO_CORE_DIR: C:\pio
+      PYTHONUTF8: 1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install platformio
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Inno Setup
+        run: if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+      - run: powershell -ExecutionPolicy Bypass -File tools\build_installer.ps1
+      - name: Install it, ask for the version, remove it
+        run: |
+          $setup = Get-ChildItem artifacts\installer\*-Setup-*.exe | Select-Object -First 1
+          $dir = "$env:RUNNER_TEMP\try"
+          $p = Start-Process -PassThru $setup.FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=$dir"
+          $null = $p.Handle
+          if (-not $p.WaitForExit(300000)) { throw 'setup does not end' }
+          if ($p.ExitCode -ne 0) { throw "setup ended with $($p.ExitCode)" }
+          $said = (& "$dir\Esp32LogicAnalyzer.exe" --version | Out-String).Trim()
+          if ("Esp32LogicAnalyzer-Setup-$said.exe" -ne $setup.Name) { throw "--version says '$said', the setup is $($setup.Name)" }
+          foreach ($f in 'wikihub.json', 'firmware\esp32s3\firmware.bin', 'firmware\esp32\firmware.bin') {
+            if (-not (Test-Path "$dir\$f")) { throw "$f is missing" }
+          }
+          $u = Start-Process -PassThru "$dir\unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES'
+          if (-not $u.WaitForExit(120000)) { throw 'removal does not end' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: artifacts/installer/*.exe
+          if-no-files-found: error
