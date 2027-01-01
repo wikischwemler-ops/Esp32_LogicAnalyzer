@@ -38,6 +38,8 @@ public partial class App : Application
         TaskScheduler.UnobservedTaskException += (_, x) => LogCrash("Hintergrund", x.Exception);
         base.OnStartup(e);
         Theme.FollowWindows();
+        Motion.Paused = e.Args.Contains("--snapshot");
+        Motion.Attach(() => Theme.Colors);
         // Bilder haben eine feste Größe und entstehen außerhalb des Bildschirms
         ScreenFit.Enabled = !e.Args.Contains("--snapshot");
         Settings.Disabled = e.Args.Contains("--snapshot") && !e.Args.Contains("--run");

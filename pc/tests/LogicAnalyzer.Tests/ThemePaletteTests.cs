@@ -52,6 +52,18 @@ public class ThemePaletteTests
     public void Der_alte_Standard_wird_einmal_hell(string mode, string json, string expected) =>
         Assert.Equal(expected, ThemePalettes.UpgradeMode(mode, json));
 
+    [Fact]
+    public void EveryThemeIsThereOnceAndInFull()
+    {
+        Assert.Equal(17, ThemePalettes.All.Count);
+        Assert.Equal(17, ThemePalettes.All.Select(t => t.Id).Distinct().Count());
+        Assert.Equal(ThemePalettes.FlowId, ThemePalettes.Get(ThemePalettes.FlowId).Id);
+        foreach (var t in ThemePalettes.All)
+            foreach (var side in new[] { t.Dark, t.Light })
+                foreach (var p in typeof(ThemeColors).GetProperties().Where(p => p.PropertyType == typeof(string)))
+                    Assert.Matches("^#[0-9A-F]{6}$", (string)p.GetValue(side)!);
+    }
+
     private static void Check(string color, string on, double least)
     {
         double a = Luminance(color), b = Luminance(on);

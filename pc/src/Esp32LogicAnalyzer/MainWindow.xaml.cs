@@ -414,7 +414,14 @@ public partial class MainWindow : Window
         "stahlblau" => "Stahlblau",
         "windows11" => "Windows 11",
         "monochrom" => "Monochrom",
-        _ => "Petrol",
+        "petrol" => "Petrol",
+        "arctic" => "Arktis",
+        "harbor" => "Hafen",
+        "mint" => "Minze",
+        "blue" => "Blau",
+        "coral" => "Koralle",
+        "plum" => "Pflaume",
+        _ => ThemePalettes.Get(id).Name,
     };
 
     private void UpdateMenu_Click(object sender, RoutedEventArgs e)
