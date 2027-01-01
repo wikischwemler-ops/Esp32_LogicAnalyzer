@@ -4,9 +4,9 @@
 
 Macht aus einem ESP32 einen Logic Analyzer. Die Windows-App nimmt 8 digitale Signale auf, zeigt sie als Kurven und dekodiert UART, I²C und SPI. Ein normaler ESP32 über USB genügt; der ESP32-S3 geht auch über WLAN und nimmt länger auf.
 
-![Die App mit einer Demo-Aufnahme und drei Dekodern](docs/images/uebersicht.png)
+![Die App mit einer Demo-Aufnahme und drei Dekodern](docs/images/window-overview.png)
 
-![I²C vergrößert](docs/images/i2c.png)
+![I²C vergrößert](docs/images/window-i2c.png)
 
 ## Kurz gesagt
 

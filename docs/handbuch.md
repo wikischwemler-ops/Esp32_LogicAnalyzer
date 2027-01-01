@@ -84,31 +84,25 @@ Die Firmware für den ESP32-S3 baut, ist am S3 aber noch nicht getestet. WLAN is
 Eigene Windows-App in `pc/` (C#, WPF, .NET 10), nachgebaut nach dem Vorbild der bekannten
 Open-Source-Oberflächen für Logic Analyzer. Kein fremder Code, eigene Gestaltung.
 
-![Übersicht mit Demo-Aufnahme und drei Dekodern](images/uebersicht.png)
+![Übersicht mit Demo-Aufnahme und drei Dekodern](images/window-overview.png)
 *Demo-Aufnahme: I²C, SPI und UART hat die App selbst gefunden – die Datenpakete stehen direkt unter ihrem Signal, Pins, Baudrate und SPI-Modus in der Statuszeile.*
 
-![I²C vergrößert](images/i2c.png)
+![I²C vergrößert](images/window-i2c.png)
 *Vergrößert: I²C-Schreibzugriff auf Adresse 0x3C mit ACKs.*
 
-![Messcursor](images/uart-cursor.png)
+![Messcursor](images/window-uart-cursor.png)
 *Zwei Cursor messen ein UART-Zeichen: 86,8 µs = 10 Bit bei 115200 Baud. Ihre Zeiten stehen auch im Lineal.*
 
-![Ganzer Satz vom ESP32-S3](images/esp32-satz.png)
-*Laufende Aufnahme vom ESP32-S3 (UART-Testsignal GPIO47 per Draht auf D0, Testtakt 1 kHz auf D7), Trigger auf die fallende Flanke mit 50 % Vorlauf und 50 ms Hold-off, so beginnt jedes Bild mit dem „H“ des Pakets: 8 Signale mit je einer punktierten Bezugslinie auf Low, die UART-Daten (115200 Baud) direkt unter D0.*
-
-![Trigger auf eine Zeichenfolge](images/esp32-board.png)
-*Dasselbe Signal mit Trigger „Text“ auf „packet 7“: Gezeigt wird nur noch dieses Paket, die Triggerlinie steht am Anfang der Zeichenfolge.*
-
-![Zeichen im Paket markiert](images/trigger-hex.png)
+![Zeichen im Paket markiert](images/window-trigger-hex.png)
 *Im Paket „rld“ markiert, der Trigger steht auf denselben Zeichen als Hex.*
 
-![Dunkle Oberfläche](images/dunkel.png)
+![Dunkle Oberfläche](images/window-dark.png)
 *Dunkle Oberfläche mit I²C und den Cursorn: Die Kanalfarben sind heller, alles andere bleibt an seinem Platz.*
 
-![HTML-Export im Browser](images/html.png)
+![HTML-Export im Browser](images/window-html.png)
 *HTML-Export der Demo-Aufnahme im Browser: oben Kanäle ein und aus, unten wird der Puls unter der Maus gemessen.*
 
-![Bit- und Übertragungszeilen](images/bits.png)
+![Bit- und Übertragungszeilen](images/window-bits.png)
 *Dekoderzeilen „alle“: unter den I²C- und UART-Daten jedes Bit (Start, R/W, Stopp als Marken) und die ganze Übertragung, z. B. `Addr 0x3C W: 00 AF 81` oder `"Hallo ESP32!" (12 B)`.*
 
 - **Geräte:** Demo-Gerät ohne Hardware, ESP32 über COM (SUMP, 921600 Baud) oder über WLAN (Websocket `ws://<IP>/la/ws`). Beim Start und beim Aufklappen der Geräteliste fragt die App alle COM-Ports und das WLAN ab und wählt einen gefundenen Logic Analyzer selbst aus.
