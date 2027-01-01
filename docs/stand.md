@@ -2,7 +2,7 @@
 
 [English](en/status.md) · **Deutsch**
 
-Stand: PC-Programm 0.4.1 (letztes Release), Firmware 0.5.0.
+Stand: PC-Programm 0.5.0 (letztes Release), Firmware 0.5.0.
 
 ## Fertig
 - Projektmappe `pc/Esp32LogicAnalyzer.slnx`: Kern (`LogicAnalyzer.Core`), App (`Esp32LogicAnalyzer`, WPF), Tests (xUnit, 128 grün)
@@ -21,7 +21,7 @@ Stand: PC-Programm 0.4.1 (letztes Release), Firmware 0.5.0.
 - Automatische Erkennung UART (Kanal, Baudrate), I²C (SCL/SDA), SPI (CLK/MOSI/MISO/CS, Modus); einzelne Pins festlegbar; Suchlauf für Leitungen mit langen Sendepausen setzt den Trigger selbst
 - Helle oder dunkle Oberfläche (Standard Hell, dazu Dunkel und System; Strg+Umschalt+L; sechs Farbthemen im Menü Einstellungen; Startoptionen `--theme light|dark|system`, `--colors graphit`): Kanal-Fähnchen, getönte Spuren mit Fläche unter High, Kopfzeile je Dekoder, zweizeilige Werkzeugleiste
 - Firmware-Profil `esp32-4mb` für den normalen ESP32 mit eingebauten Testsignalen (GPIO23 UART, GPIO22 Takt), abschaltbar mit `CONFIG_LA_TESTSIGNAL=n`
-- Release 0.4.1 mit Installer für Windows, der die Firmware 0.5.0 für ESP32-S3 und ESP32 mitbringt (davor 0.4.0, 0.3.0, 0.2.0 und 0.1.1)
+- Release 0.5.0 mit Installer für Windows, der die Firmware 0.5.0 für ESP32-S3 und ESP32 mitbringt (davor 0.4.1, 0.4.0, 0.3.0, 0.2.0 und 0.1.1)
 - App-Updater: beim Start fragt die App GitHub nach einem neueren Release, meldet es in der Statuszeile und lädt und prüft (SHA-256) das Setup auf Klick, über „Update ▾“ oder Strg+U
 - Firmware-Update aus der App über den ROM-Bootloader, an der Buchse „COM“ und an der nativen USB-Buchse des S3: nur die App an 0x10000, Prüfung per MD5, danach fragt die App den neu gestarteten ESP32 nach seiner Version; Fortschrittsbalken in der Statuszeile. Die Firmware im Installer wird ohne WLAN-Zugangsdaten gebaut (`tools/build_firmware.ps1`)
 - Menüs „Einstellungen ▾“ (WLAN einrichten, Entwicklermodus) und „Update ▾“; den COM-Port findet die App auch, wenn als Gerät das WLAN gewählt ist
