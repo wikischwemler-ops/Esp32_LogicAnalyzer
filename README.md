@@ -4,9 +4,9 @@
 
 Turns an ESP32 into a logic analyzer. The Windows app captures 8 digital signals, shows them as waveforms and decodes UART, I²C and SPI. An ordinary ESP32 over USB is enough; the ESP32-S3 also works over Wi-Fi and captures longer.
 
-![The app with a demo capture and three decoders](docs/images/uebersicht.png)
+![The app with a demo capture and three decoders](docs/images/window-overview.png)
 
-![I²C zoomed in](docs/images/i2c.png)
+![I²C zoomed in](docs/images/window-i2c.png)
 
 ## Key points
 
