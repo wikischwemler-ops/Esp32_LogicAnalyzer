@@ -1,4 +1,4 @@
-# Requirements – PC interface “Esp32 LogicAnalyzer”
+# Requirements – PC interface “Esp32_LogicAnalyzer”
 
 **English** · [Deutsch](../anforderungen.md)
 

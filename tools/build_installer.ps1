@@ -1,4 +1,4 @@
-# Baut Esp32 LogicAnalyzer (eigenstaendig, win-x64) und den Installer.
+# Baut Esp32LogicAnalyzer (eigenstaendig, win-x64) und den Installer.
 # Aufruf im Repo-Ordner:  powershell -ExecutionPolicy Bypass -File tools\build_installer.ps1
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
@@ -17,7 +17,7 @@ foreach ($c in 'esp32s3', 'esp32') {
     if (-not (Test-Path "artifacts\firmware\$c\firmware.bin")) { throw "Firmware $c fehlt." }
 }
 
-Write-Host "Veroeffentliche Esp32 LogicAnalyzer $version ..."
+Write-Host "Veroeffentliche Esp32LogicAnalyzer $version ..."
 if (Test-Path artifacts\publish) { Remove-Item -Recurse -Force artifacts\publish }
 dotnet publish pc\src\Esp32LogicAnalyzer -c Release -r win-x64 --self-contained true -p:PublishReadyToRun=true -o artifacts\publish --nologo
 if ($LASTEXITCODE -ne 0) { throw 'Veroeffentlichen fehlgeschlagen.' }

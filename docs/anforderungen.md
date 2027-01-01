@@ -1,4 +1,4 @@
-# Anforderungen – PC-Oberfläche „Esp32 LogicAnalyzer“
+# Anforderungen – PC-Oberfläche „Esp32_LogicAnalyzer“
 
 [English](en/requirements.md) · **Deutsch**
 

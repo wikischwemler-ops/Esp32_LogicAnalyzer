@@ -1,4 +1,4 @@
-﻿Esp32 LogicAnalyzer
+﻿Esp32_LogicAnalyzer
 
 Windows interface for the logic analyzer on the ESP32 or ESP32-S3.
 

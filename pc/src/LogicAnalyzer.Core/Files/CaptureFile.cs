@@ -84,7 +84,7 @@ public static class VcdExport
         double perSample = integerNs ? Math.Round(ns) : 1e12 / c.SampleRate;
 
         w.WriteLine($"$date {DateTime.Now:yyyy-MM-dd HH:mm:ss} $end");
-        w.WriteLine("$version Esp32 LogicAnalyzer $end");
+        w.WriteLine("$version Esp32_LogicAnalyzer $end");
         w.WriteLine($"$timescale {unit} $end");
         w.WriteLine("$scope module logic $end");
         for (int ch = 0; ch < c.ChannelCount; ch++)
