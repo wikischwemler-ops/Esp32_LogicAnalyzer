@@ -6,7 +6,7 @@ Full manual. Short version: [README.md](../../README.md)
 
 Turn an ESP32 into a logic analyzer: a Windows app that captures 8 digital signals, shows them as waveforms and decodes UART, I²C and SPI. It works with an ordinary ESP32 over USB. The firmware is based on the open-source project [ok-home/logic_analyzer](https://github.com/ok-home/logic_analyzer).
 
-![Overview with a demo capture and three decoders](../images/uebersicht.png)
+![Overview with a demo capture and three decoders](../images/window-overview.png)
 *Demo capture: the app found I²C, SPI and UART by itself. Data packets appear directly below their signal; pins, baud rate and SPI mode are shown in the status bar.*
 
 ## Download and first steps
@@ -37,28 +37,22 @@ Turn an ESP32 into a logic analyzer: a Windows app that captures 8 digital signa
 ## The Windows app
 Written in C# (WPF, .NET 10) in `pc/`, modelled on the well-known open-source logic analyzer interfaces. No third-party code, own design.
 
-![I²C zoomed in](../images/i2c.png)
+![I²C zoomed in](../images/window-i2c.png)
 *Zoomed in: I²C write access to address 0x3C with ACKs.*
 
-![Measuring cursors](../images/uart-cursor.png)
+![Measuring cursors](../images/window-uart-cursor.png)
 *Two cursors measure one UART character: 86.8 µs = 10 bits at 115200 baud. Their times are in the ruler too.*
 
-![Whole sentence from the ESP32-S3](../images/esp32-satz.png)
-*Live capture from the ESP32-S3 (UART test signal GPIO47 wired to D0, 1 kHz test clock on D7), trigger on the falling edge with 50 % pre-trigger and 50 ms hold-off, so every screen starts with the “H” of the packet: 8 signals, each with a dotted reference line at low, and the UART data (115200 baud) directly below D0.*
-
-![Trigger on a character sequence](../images/esp32-board.png)
-*The same signal with the trigger set to “Text” and “packet 7”: only this packet is shown, and the trigger line marks the start of the sequence.*
-
-![Characters marked in the packet](../images/trigger-hex.png)
+![Characters marked in the packet](../images/window-trigger-hex.png)
 *“rld” marked in the packet; the trigger is set to the same characters as hex.*
 
-![Dark mode](../images/dunkel.png)
+![Dark mode](../images/window-dark.png)
 *Dark mode with I²C and the cursors: the channel colors are lighter, everything else keeps its place.*
 
-![HTML export in the browser](../images/html.png)
+![HTML export in the browser](../images/window-html.png)
 *HTML export of the demo capture in the browser: channels on or off at the top, the pulse under the mouse is measured at the bottom.*
 
-![Bit and transfer rows](../images/bits.png)
+![Bit and transfer rows](../images/window-bits.png)
 *Decoder rows “all”: under the I²C and UART data each bit (start, R/W, stop as marks) and the whole transfer, e.g. `Addr 0x3C W: 00 AF 81` or `"Hallo ESP32!" (12 B)`.*
 
 ### Capturing
