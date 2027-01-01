@@ -83,7 +83,7 @@ public partial class MainWindow : Window
         if (!Settings.Disabled) Loaded += async (_, _) => { await ScanPortsAsync(selectFound: true); await DiscoverWifiAsync(); };
         // nur beim normalen Start nach einer neuen Version fragen, nicht bei Vorführung, Bildern oder Export
         if (Environment.GetCommandLineArgs().Skip(1).All(x => !x.StartsWith("--", StringComparison.Ordinal)))
-            Loaded += async (_, _) => await CheckForUpdateAsync(manual: false);
+            Loaded += async (_, _) => { if (!WikiHub.UpdatesUs) await CheckForUpdateAsync(manual: false); };
         HostBox.Text = _settings.Host;
         foreach (ComboBoxItem it in RepeatBox.Items)
             if ((string)it.Tag == _settings.DotCrossingMs.ToString()) RepeatBox.SelectedItem = it;
@@ -1803,7 +1803,7 @@ public partial class MainWindow : Window
     private void Status(string text) => StatusText.Text = text;
 
     private void UpdateTitle() =>
-        Title = _filePath != null ? $"{Path.GetFileName(_filePath)} – Esp32 LogicAnalyzer" : "Esp32 LogicAnalyzer";
+        Title = _filePath != null ? $"{Path.GetFileName(_filePath)} – Esp32_LogicAnalyzer" : "Esp32_LogicAnalyzer";
 
     private void SaveSettings()
     {

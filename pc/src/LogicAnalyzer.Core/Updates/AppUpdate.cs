@@ -16,7 +16,8 @@ public sealed record ReleaseInfo(Version Version, string Tag, string SetupName, 
 public static class AppUpdate
 {
     public const string LatestUrl = "https://api.github.com/repos/wikischwemler-ops/Esp32_LogicAnalyzer/releases/latest";
-    private const string SetupPrefix = "Esp32LogicAnalyzer-Setup-";
+    /// <summary>Versionen bis 0.5.1 kennen nur den ersten Namen, deshalb heißt das Setup weiter so.</summary>
+    private static readonly string[] SetupPrefixes = ["Esp32LogicAnalyzer-Setup-", "Esp32_LogicAnalyzer-Setup-"];
 
     /// <summary>„v0.3.0“ oder „0.3.0+abc“ → 0.3.0; sonst null.</summary>
     public static Version? ParseVersion(string? text)
@@ -45,7 +46,7 @@ public static class AppUpdate
             foreach (var a in assets.EnumerateArray())
             {
                 string name = a.TryGetProperty("name", out var n) ? n.GetString() ?? "" : "";
-                if (!name.StartsWith(SetupPrefix, StringComparison.OrdinalIgnoreCase) || !name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) continue;
+                if (!SetupPrefixes.Any(known => name.StartsWith(known, StringComparison.OrdinalIgnoreCase)) || !name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) continue;
                 string url = a.TryGetProperty("browser_download_url", out var u) ? u.GetString() ?? "" : "";
                 if (!url.StartsWith("https://github.com/", StringComparison.Ordinal)) continue; // nur von GitHub laden
                 long size = a.TryGetProperty("size", out var s) && s.ValueKind == JsonValueKind.Number ? s.GetInt64() : 0;

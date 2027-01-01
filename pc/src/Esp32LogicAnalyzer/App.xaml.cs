@@ -37,6 +37,11 @@ public partial class App : Application
         AppDomain.CurrentDomain.UnhandledException += (_, x) => LogCrash("Programm", x.ExceptionObject);
         TaskScheduler.UnobservedTaskException += (_, x) => LogCrash("Hintergrund", x.Exception);
         base.OnStartup(e);
+        if (WikiHub.SayVersion(e.Args))
+        {
+            Shutdown();
+            return;
+        }
         Theme.FollowWindows();
         Motion.Paused = e.Args.Contains("--snapshot");
         Motion.Attach(() => Theme.Colors);

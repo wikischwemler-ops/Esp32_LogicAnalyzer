@@ -80,7 +80,7 @@ Abschalten mit `CONFIG_LA_TESTSIGNAL=n` in `firmware/sdkconfig.defaults.esp32`; 
 Am normalen ESP32 (Profil `esp32-4mb`) über USB getestet: Die App findet das Gerät selbst, nimmt auf, erkennt UART samt Baudrate, dekodiert den Testsatz und triggert auf Flanke, Text und Hex; der Dauerlauf läuft.
 Die Firmware für den ESP32-S3 baut, ist am S3 aber noch nicht getestet. WLAN ist noch nicht am Board getestet.
 
-## PC-Oberfläche „Esp32 LogicAnalyzer“ (Windows)
+## PC-Oberfläche „Esp32_LogicAnalyzer“ (Windows)
 Eigene Windows-App in `pc/` (C#, WPF, .NET 10), nachgebaut nach dem Vorbild der bekannten
 Open-Source-Oberflächen für Logic Analyzer. Kein fremder Code, eigene Gestaltung.
 

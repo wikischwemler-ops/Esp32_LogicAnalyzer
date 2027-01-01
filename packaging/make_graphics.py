@@ -1,4 +1,4 @@
-﻿"""Erzeugt Programmsymbol und Installer-Grafiken fÃ¼r Esp32 LogicAnalyzer.
+﻿"""Erzeugt Programmsymbol und Installer-Grafiken fÃ¼r Esp32_LogicAnalyzer.
 
 Aufruf (im Repo-Ordner):  uv run --with pillow python packaging/make_graphics.py
 Ergebnis: pc/src/Esp32LogicAnalyzer/Assets/app.ico + .png, packaging/wizard-*.bmp

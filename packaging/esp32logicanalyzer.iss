@@ -1,11 +1,11 @@
-﻿; Esp32 LogicAnalyzer - Installer (Inno Setup 6)
+﻿; Esp32_LogicAnalyzer - Installer (Inno Setup 6)
 ; Installation pro Benutzer, ohne Administratorrechte.
 ; Bauen: tools\build_installer.ps1
 
 #ifndef AppVersion
-  #define AppVersion "0.5.1"
+  #define AppVersion "0.5.2"
 #endif
-#define AppName "Esp32 LogicAnalyzer"
+#define AppName "Esp32_LogicAnalyzer"
 #define AppExe "Esp32LogicAnalyzer.exe"
 
 [Setup]
@@ -17,6 +17,7 @@ AppPublisher=wikischwemler-ops
 AppPublisherURL=https://github.com/wikischwemler-ops/Esp32_LogicAnalyzer
 DefaultDirName={localappdata}\Programs\Esp32LogicAnalyzer
 DefaultGroupName={#AppName}
+UsePreviousGroup=no
 UsePreviousTasks=yes
 ; Alle Seiten zeigen, auch beim Update
 DisableWelcomePage=no
@@ -52,8 +53,8 @@ Name: "de"; MessagesFile: "compiler:Languages\German.isl"; InfoBeforeFile: "info
 Name: "en"; MessagesFile: "compiler:Default.isl"; InfoBeforeFile: "info-en.txt"
 
 [Messages]
-de.WelcomeLabel2=Dieser Assistent installiert [name/ver] auf Ihrem Computer.%n%nEsp32 LogicAnalyzer nimmt digitale Signale mit einem ESP32 oder ESP32-S3 auf (USB oder WLAN), zeigt sie als Kurven und dekodiert UART, I²C und SPI.%n%nEs werden keine Administratorrechte benötigt.
-en.WelcomeLabel2=This will install [name/ver] on your computer.%n%nEsp32 LogicAnalyzer captures digital signals with an ESP32 or ESP32-S3 (USB or Wi-Fi), shows them as waveforms and decodes UART, I²C and SPI.%n%nNo administrator rights are required.
+de.WelcomeLabel2=Dieser Assistent installiert [name/ver] auf Ihrem Computer.%n%nEsp32_LogicAnalyzer nimmt digitale Signale mit einem ESP32 oder ESP32-S3 auf (USB oder WLAN), zeigt sie als Kurven und dekodiert UART, I²C und SPI.%n%nEs werden keine Administratorrechte benötigt.
+en.WelcomeLabel2=This will install [name/ver] on your computer.%n%nEsp32_LogicAnalyzer captures digital signals with an ESP32 or ESP32-S3 (USB or Wi-Fi), shows them as waveforms and decodes UART, I²C and SPI.%n%nNo administrator rights are required.
 
 [CustomMessages]
 de.AssocTask=.lacap-Dateien mit {#AppName} öffnen
@@ -67,11 +68,19 @@ Name: "assoc"; Description: "{cm:AssocTask}"; GroupDescription: "{cm:AdditionalI
 
 [Files]
 Source: "..\artifacts\publish\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "wikihub.json"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 
 [InstallDelete]
 ; Alte Programmdateien entfernen, Einstellungen (%APPDATA%\Esp32LogicAnalyzer) bleiben erhalten.
 Type: filesandordirs; Name: "{app}\*.dll"
+; Bis 0.5.1 hieß das Programm mit Leerzeichen: alte Verknüpfungen entfernen.
+Type: files; Name: "{group}\Esp32 LogicAnalyzer.lnk"
+Type: files; Name: "{group}\Esp32 LogicAnalyzer (Demo).lnk"
+Type: files; Name: "{group}\*Esp32 LogicAnalyzer*.lnk"
+Type: files; Name: "{userprograms}\Esp32 LogicAnalyzer\*.lnk"
+Type: dirifempty; Name: "{userprograms}\Esp32 LogicAnalyzer"
+Type: files; Name: "{autodesktop}\Esp32 LogicAnalyzer.lnk"
 
 [Registry]
 Root: HKA; Subkey: "Software\Classes\.lacap"; ValueType: string; ValueName: ""; ValueData: "Esp32LogicAnalyzer.Capture"; Flags: uninsdeletevalue; Tasks: assoc
