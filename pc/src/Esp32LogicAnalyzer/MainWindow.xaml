@@ -258,8 +258,10 @@
         <Border DockPanel.Dock="Top" Background="{DynamicResource Bar2Bg}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="8,4">
             <DockPanel LastChildFill="True">
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="DesignButton" Style="{StaticResource Tool}" Content="Design ▾" Click="Design_Click"
+                            ToolTip="Hell oder dunkel und die Farben (F12: nächstes Design, Strg+Umschalt+L: hell, dunkel, wie Windows)"/>
                     <Button x:Name="SettingsMenuButton" Style="{StaticResource Tool}" Content="Einstellungen ▾" Click="SettingsMenu_Click"
-                            ToolTip="Farbthema wählen, WLAN des ESP32 einrichten, Entwicklermodus umschalten"/>
+                            ToolTip="WLAN des ESP32 einrichten, Entwicklermodus umschalten"/>
                     <Button x:Name="UpdateMenuButton" Style="{StaticResource Tool}" Content="Update ▾" Click="UpdateMenu_Click"
                             ToolTip="Neue App-Version suchen und installieren (Strg+U), Firmware des ESP32 aktualisieren (Strg+Umschalt+F)"/>
                     <Rectangle Style="{StaticResource Divider}"/>
@@ -268,11 +270,6 @@
                     <Button Style="{StaticResource Tool}" Content="VCD" Click="ExportVcd_Click" ToolTip="Als Value Change Dump exportieren (Strg+E)"/>
                     <Button Style="{StaticResource Tool}" Content="CSV" Click="ExportCsv_Click" ToolTip="Signale oder dekodierte Daten als CSV exportieren (Strg+Umschalt+E)"/>
                     <Button Style="{StaticResource Tool}" Content="HTML" Click="ExportHtml_Click" ToolTip="Als HTML-Seite mit JSON-Daten exportieren: im Browser Kanäle wählen, scrollen und messen (Strg+Umschalt+H)"/>
-                    <ComboBox x:Name="ThemeBox" Width="84" Margin="8,0,2,0" ToolTip="Hell, dunkel oder wie in Windows eingestellt (Strg+Umschalt+L)">
-                        <ComboBoxItem Content="Hell" Tag="light"/>
-                        <ComboBoxItem Content="Dunkel" Tag="dark"/>
-                        <ComboBoxItem Content="System" Tag="system"/>
-                    </ComboBox>
                     <ComboBox x:Name="LanguageBox" Width="84" Margin="4,0,2,0" ToolTip="Sprache der Oberfläche">
                         <ComboBoxItem Content="English" Tag="en"/>
                         <ComboBoxItem Content="Deutsch" Tag="de"/>

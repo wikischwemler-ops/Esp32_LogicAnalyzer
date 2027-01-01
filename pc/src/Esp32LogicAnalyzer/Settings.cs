@@ -22,7 +22,8 @@ internal sealed class Settings
     public int DotCrossingMs { get; set; } = 100_000; // so lange braucht der Punkt einmal übers Bild, gleich bei jeder Zeitbasis
     public double TimePerDiv { get; set; } = 2e-3; // Zeit je Feld, 10 Felder
 
-    private static string FilePath => Path.Combine(
+    /// <summary>Anderer Ort über die Umgebungsvariable ESP32LA_SETTINGS (zum Testen und für Bilder).</summary>
+    private static string FilePath => Environment.GetEnvironmentVariable("ESP32LA_SETTINGS") is { Length: > 0 } other ? other : Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Esp32LogicAnalyzer", "settings.json");
 
     /// <summary>Beim Speichern eines Bildes (--snapshot) nichts lesen oder schreiben.</summary>

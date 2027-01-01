@@ -11,7 +11,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>0.5.0</Version>
+    <Version>0.5.1</Version>
     <Product>Esp32 LogicAnalyzer</Product>
     <Company>wikischwemler-ops</Company>
     <Description>Logic analyzer for the ESP32 and ESP32-S3</Description>
