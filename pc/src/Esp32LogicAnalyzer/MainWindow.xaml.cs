@@ -1,4 +1,5 @@
-﻿using static LogicAnalyzer.Core.Loc;
+using LogicAnalyzer.Core.View;
+using static LogicAnalyzer.Core.Loc;
 using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
@@ -73,11 +74,12 @@ public partial class MainWindow : Window
         Theme.Changed += () => View.Refresh();
         Theme.SetTitleBar(this);
         ThemeBox.SelectedIndex = _settings.Theme switch { "dark" => 1, "system" => 2, _ => 0 };
-        Theme.Apply(_settings.Theme);
+        Theme.Apply(_settings.Theme, _settings.Colors);
         ThemeBox.SelectionChanged += (_, _) => { if (ThemeBox.SelectedItem is ComboBoxItem { Tag: string m }) Theme.Apply(m); };
         FillDevices();
         FillLists(null);
-        Loaded += async (_, _) => { await ScanPortsAsync(selectFound: true); await DiscoverWifiAsync(); };
+        // Für ein gespeichertes Bild keine Geräte ansprechen
+        if (!Settings.Disabled) Loaded += async (_, _) => { await ScanPortsAsync(selectFound: true); await DiscoverWifiAsync(); };
         // nur beim normalen Start nach einer neuen Version fragen, nicht bei Vorführung, Bildern oder Export
         if (Environment.GetCommandLineArgs().Skip(1).All(x => !x.StartsWith("--", StringComparison.Ordinal)))
             Loaded += async (_, _) => await CheckForUpdateAsync(manual: false);
@@ -391,11 +393,36 @@ public partial class MainWindow : Window
         menu.Items.Add(MenuItem(Tr("WLAN des ESP32 einrichten …"), () => WifiSetup_Click(this, e)));
         // Richtung ausdrücklich nennen: ein „an/aus“ schaltet leicht das Falsche (die App fragt vorher das Gerät)
         int dev = _identity?.Dev ?? _portIds.Values.Select(i => i.Dev).DefaultIfEmpty(-1).Max();
+        var colors = new MenuItem { Header = Tr("Farbthema") };
+        foreach (var palette in ThemePalettes.All)
+        {
+            var item = MenuItem(Tr(ThemeName(palette.Id)), () => Theme.Apply(Theme.Mode, palette.Id));
+            item.IsChecked = palette.Id == Theme.Colors;
+            colors.Items.Add(item);
+        }
+        menu.Items.Add(colors);
         menu.Items.Add(dev == 1
             ? MenuItem(Tr("Entwicklermodus ausschalten (Strg+Umschalt+D)"), () => _ = ToggleDevMode(0))
             : MenuItem(Tr("Entwicklermodus einschalten (Strg+Umschalt+D)"), () => _ = ToggleDevMode(1)));
         menu.IsOpen = true;
     }
+
+    private static string ThemeName(string id) => id switch
+    {
+        "graphit" => "Graphit",
+        "messgeraet" => "Messgerät",
+        "stahlblau" => "Stahlblau",
+        "windows11" => "Windows 11",
+        "monochrom" => "Monochrom",
+        "petrol" => "Petrol",
+        "arctic" => "Arktis",
+        "harbor" => "Hafen",
+        "mint" => "Minze",
+        "blue" => "Blau",
+        "coral" => "Koralle",
+        "plum" => "Pflaume",
+        _ => ThemePalettes.Get(id).Name,
+    };
 
     private void UpdateMenu_Click(object sender, RoutedEventArgs e)
     {
@@ -1334,6 +1361,9 @@ public partial class MainWindow : Window
     /// <summary>Startoption --theme: light, dark oder system.</summary>
     public void SetTheme(string mode) => ThemeBox.SelectedIndex = mode switch { "dark" => 1, "system" => 2, _ => 0 };
 
+    /// <summary>Startoption --colors: Kennung eines Farbthemas, z. B. graphit.</summary>
+    public void SetColors(string id) => Theme.Apply(Theme.Mode, id);
+
     /// <summary>Startoption --mode: Betriebsart auto, normal oder single.</summary>
     public void SetMode(string mode) =>
         (mode == "normal" ? ModeNormal : mode == "single" ? ModeSingle : ModeAuto).IsChecked = true;
@@ -1783,6 +1813,7 @@ public partial class MainWindow : Window
         _settings.Device = PortOf(DeviceBox.SelectedItem as string);
         _settings.Language = English ? "en" : "de";
         _settings.Theme = Theme.Mode;
+        _settings.Colors = Theme.Colors;
         _settings.Host = HostBox.Text.Trim();
         if (SamplesBox.SelectedItem is ComboBoxItem { Tag: int c }) _settings.Samples = c;
         if (PositionBox.SelectedItem is ComboBoxItem { Tag: string pos }) _settings.TriggerPosition = int.Parse(pos);

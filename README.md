@@ -13,6 +13,7 @@ Turns an ESP32 into a logic analyzer. The Windows app captures 8 digital signals
 - Up to 40 MHz with the ESP32, up to 80 MHz and 5 million samples with the ESP32-S3
 - Trigger on edges, text or hex, with samples before the trigger
 - Measure with two cursors, export as an HTML page
+- Seventeen color themes, each light and dark
 - Finds the board by itself and updates its firmware
 
 ## Install

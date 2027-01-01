@@ -13,6 +13,7 @@ Macht aus einem ESP32 einen Logic Analyzer. Die Windows-App nimmt 8 digitale Sig
 - Bis 40 MHz mit dem ESP32, bis 80 MHz und 5 Mio. Messpunkte mit dem ESP32-S3
 - Trigger auf Flanke, Text oder Hex, mit Vorlauf
 - Messen mit zwei Cursorn, Export als HTML-Seite
+- Siebzehn Farbthemen, jeweils hell und dunkel
 - Findet das Board selbst und aktualisiert seine Firmware
 
 ## Installation

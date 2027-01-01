@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.IO;
 using System.Windows;
 using System.Windows.Media;
@@ -38,8 +38,11 @@ public partial class App : Application
         TaskScheduler.UnobservedTaskException += (_, x) => LogCrash("Hintergrund", x.Exception);
         base.OnStartup(e);
         Theme.FollowWindows();
+        Motion.Paused = e.Args.Contains("--snapshot");
+        Motion.Attach(() => Theme.Colors);
         // Bilder haben eine feste Größe und entstehen außerhalb des Bildschirms
         ScreenFit.Enabled = !e.Args.Contains("--snapshot");
+        Settings.Disabled = e.Args.Contains("--snapshot") && !e.Args.Contains("--run");
         var w = new MainWindow();
         if (e.Args.Contains("--snapshot"))
         {
@@ -62,6 +65,7 @@ public partial class App : Application
             else if (a[i] == "--holdoff" && i + 1 < a.Length) w.SetHoldoff(Num(a[++i]));
             else if (a[i] == "--mode" && i + 1 < a.Length) w.SetMode(a[++i]);
             else if (a[i] == "--theme" && i + 1 < a.Length) w.SetTheme(a[++i]);
+            else if (a[i] == "--colors" && i + 1 < a.Length) w.SetColors(a[++i]);
             else if (a[i] == "--rows" && i + 1 < a.Length) w.SetDecoderRows(a[++i]);
             else if (a[i] == "--show" && i + 1 < a.Length) w.ShowChannels(a[++i]);
             else if (a[i] == "--select" && i + 2 < a.Length) select = (Num(a[++i]), Num(a[++i]));

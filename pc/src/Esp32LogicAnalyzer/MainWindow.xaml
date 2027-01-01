@@ -1,4 +1,4 @@
-﻿<Window x:Class="Esp32LogicAnalyzer.MainWindow"
+<Window x:Class="Esp32LogicAnalyzer.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:Esp32LogicAnalyzer"
@@ -99,7 +99,7 @@
                             <Trigger Property="IsChecked" Value="True">
                                 <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentFill}"/>
                                 <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentFill}"/>
-                                <Setter Property="Foreground" Value="White"/>
+                                <Setter Property="Foreground" Value="{DynamicResource OnAccent}"/>
                                 <Setter Property="FontWeight" Value="SemiBold"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
@@ -259,7 +259,7 @@
             <DockPanel LastChildFill="True">
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button x:Name="SettingsMenuButton" Style="{StaticResource Tool}" Content="Einstellungen ▾" Click="SettingsMenu_Click"
-                            ToolTip="WLAN des ESP32 einrichten, Entwicklermodus umschalten"/>
+                            ToolTip="Farbthema wählen, WLAN des ESP32 einrichten, Entwicklermodus umschalten"/>
                     <Button x:Name="UpdateMenuButton" Style="{StaticResource Tool}" Content="Update ▾" Click="UpdateMenu_Click"
                             ToolTip="Neue App-Version suchen und installieren (Strg+U), Firmware des ESP32 aktualisieren (Strg+Umschalt+F)"/>
                     <Rectangle Style="{StaticResource Divider}"/>

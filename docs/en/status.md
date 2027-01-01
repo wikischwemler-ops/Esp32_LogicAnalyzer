@@ -19,7 +19,7 @@ As of PC app 0.4.1 (latest release), firmware 0.5.0.
 - Zooming out beyond the capture makes it longer; lost bytes are noticed after 1 s and the capture is repeated
 - Samples before the trigger in the firmware (ordinary ESP32): circular DMA, find the edge in the data, cut out the window; checked on the board at 0/10/50/90 %
 - Automatic detection of UART (channel, baud rate), I²C (SCL/SDA) and SPI (CLK/MOSI/MISO/CS, mode); single pins can be fixed; a search for lines with long pauses sets the trigger by itself
-- Light or dark interface (Dark by default, also Light and System; Ctrl+Shift+L; start option `--theme light|dark|system`): channel flags, tinted traces with the area below high filled, a header per decoder, two-row toolbar
+- Light or dark interface (Light by default, also Dark and System; Ctrl+Shift+L; six color themes in the Settings menu; start options `--theme light|dark|system`, `--colors graphit`): channel flags, tinted traces with the area below high filled, a header per decoder, two-row toolbar
 - Firmware profile `esp32-4mb` for the ordinary ESP32 with built-in test signals (GPIO23 UART, GPIO22 clock), switched off with `CONFIG_LA_TESTSIGNAL=n`
 - Release 0.4.1 with an installer for Windows that includes firmware 0.5.0 for the ESP32-S3 and ESP32 (before: 0.4.0, 0.3.0, 0.2.0 and 0.1.1)
 - App updater: at start the app asks GitHub for a newer release, shows it in the status line and downloads and checks (SHA-256) the setup on a click, via “Update ▾” or Ctrl+U
